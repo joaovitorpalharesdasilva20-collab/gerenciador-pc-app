@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="laranjaGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FF923E"/>
+      <stop offset="100%" stop-color="#DC5308"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="110" fill="url(#laranjaGrad)"/>
+  <path d="M 135 165 L 245 256 L 135 347" fill="none" stroke="#FFFFFF" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="275" y1="347" x2="395" y2="347" stroke="#FFFFFF" stroke-width="46" stroke-linecap="round"/>
+</svg>

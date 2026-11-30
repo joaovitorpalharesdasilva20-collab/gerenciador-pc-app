@@ -1,0 +1,9 @@
+# Pasta de Modelos 3D (.glb) — Arquitetura Híbrida Gerenciador PC
+
+O Gêmeo Digital 3D já modela em PBR detalhado todos os seus componentes reais (Rhino GB1796, Kalkan Aura LCD 240mm, 2x HyperX Predator, Patriot P300, RX 550, 2x Brazil PC 19", Suporte NB F80, Gamdias Hermes E2 Branco e Mouse Wireless RGB).
+
+Se você quiser encaixar um modelo 3D externo (.glb) baixado do Sketchfab, Kenney ou gerado a partir de foto no Hunyuan3D-2 / Tripo3D / Blender:
+1. Salve o arquivo `.glb` aqui dentro (ex.: `mouse.glb`, `gpu.glb`, `headset.glb`).
+2. Edite `modelos.json` apontando o slot desejado, por exemplo:
+   `"mouse": { "arquivo": "modelos/mouse.glb", "escala": 1.0, "rotY": 0 }`
+3. Recarregue o painel — o `THREE.GLTFLoader` local carrega, normaliza o tamanho/pivô e encaixa a peça automaticamente sem precisar de internet!

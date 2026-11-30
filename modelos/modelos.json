@@ -1,0 +1,12 @@
+{
+  "_comentario": "Coloque arquivos .glb otimizados (Sketchfab, Hunyuan3D-2, Tripo3D ou Blender) nesta pasta e aponte o caminho abaixo para substituir qualquer peça procedural pelo seu modelo 3D externo.",
+  "slots": {
+    "teclado": null,
+    "mouse": null,
+    "gpu": null,
+    "gabinete": null,
+    "water_cooler": null,
+    "webcam": null,
+    "headset": null
+  }
+}

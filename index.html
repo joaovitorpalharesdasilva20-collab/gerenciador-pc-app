@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Gerenciador PC</title>
+  <meta name="description" content="Controle seu computador pelo celular: ligar, desligar, saúde, discos, aplicativos, tela 60 FPS e assistente de voz.">
+  <meta name="theme-color" content="#08080a">
+  <meta name="color-scheme" content="dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Gerenciador PC">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="img/icone.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="preload" href="fonts/carlito-Regular.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="app.css?v=11">
+  <script src="tema.js"></script>
+</head>
+<body>
+  <div id="app">
+    <nav id="trilho" class="vidro" aria-label="Navegação"></nav>
+    <main id="conteudo">
+      <header id="topo"></header>
+      <section id="pagina" aria-live="polite"></section>
+    </main>
+  </div>
+  <nav id="barra" class="vidro" aria-label="Navegação"></nav>
+  <button id="fab" class="bt r g vidro" hidden></button>
+  <div id="voz" role="dialog" aria-modal="true" aria-label="Conversa por voz">
+    <div class="esfera"></div>
+    <div class="fala" id="voz-fala"></div>
+    <div class="acoes">
+      <button class="bt r g" id="voz-teclado"></button>
+      <button class="bt r g cheio" id="voz-fechar"></button>
+    </div>
+  </div>
+  <div id="fundo"><div id="folha" class="vidro" role="dialog" aria-modal="true"></div></div>
+  <div id="trava" role="dialog" aria-modal="true" aria-label="App travado"></div>
+  <div id="dica" role="tooltip"></div>
+  <div id="avisos" aria-live="assertive"></div>
+
+  <script src="lib/paho-mqtt.js"></script>
+  <script src="icones.js"></script>
+  <script src="conexao.js?v=4"></script>
+  <script src="voz.js"></script>
+  <script src="trava.js"></script>
+  <script src="video/capitulos.js"></script>
+  <script src="lib/three.min.js"></script>
+  <script src="lib/GLTFLoader.js"></script>
+  <script src="lib/three-postprocessing.js"></script>
+  <script src="hardware3d.js?v=7"></script>
+  <script src="hardware2d.js?v=3"></script>
+  <script src="tela_webrtc.js?v=1"></script>
+  <script src="app.js?v=12"></script>
+</body>
+</html>
+

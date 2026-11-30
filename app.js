@@ -1,0 +1,3821 @@
+/* Gerenciador PC - painel */
+(function () {
+  'use strict';
+  const $ = s => document.querySelector(s);
+  const I = window.icone;
+  const VERSAO = '1.3.0';
+
+  /* ------------------------------------------------------------------ armazenamento local */
+  const ler = (k, padrao) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; } };
+  const gravar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
+  const prefs = Object.assign({ voz: true, verTela: false, internet: true, vozNome: '', falarRespostas: true, falarSempre: true, vozPremium: false, aprender: true, travaTempo: 1, travaAcoes: true }, ler('gpc_prefs', {}));
+  const salvarPrefs = () => gravar('gpc_prefs', prefs);
+  if (!prefs.v13) { prefs.internet = true; prefs.v13 = true; salvarPrefs(); }  // 1.3: o assistente pesquisa na internet quando precisar
+  let par = null;   // carregados em iniciar() (podem estar criptografados pela trava)
+  let chat = [];
+  let infoPC = ler('gpc_info', null);
+  const salvarChat = () => { Trava.salvar('chat', chat.slice(-60)).catch(() => { }); };
+  const salvarPar = () => { Trava.salvar('par', par).catch(() => { }); };
+
+  /* ------------------------------------------------------------------ estado da aplicação */
+  let cx = null, pagina = 'inicio', timers = new Map(), ligandoAte = 0, historico = null, ultimoHistorico = 0;
+  const cache = {};
+  let ultimaFoiVoz = false, pensando = false;
+
+  
+  const TODAS_FERRAMENTAS = [
+    { id: 'tela', nome: 'Tela do PC', icone: 'tela', desc: 'Visualização da área de trabalho e cliques' },
+    { id: 'mouse', nome: 'Mouse e Teclado', icone: 'mouse', desc: 'Touchpad, atalhos e digitação remota' },
+    { id: 'saude', nome: 'Saúde do PC', icone: 'saude', desc: 'CPU, RAM, temperatura e processos' },
+    { id: 'armazenamento', nome: 'Armazenamento', icone: 'armazenamento', desc: 'Espaço em disco e limpeza de cache' },
+    { id: 'apps', nome: 'Programas', icone: 'apps', desc: 'Gerenciador de programas e desinstalação' },
+    { id: 'assistente', nome: 'Assistente IA', icone: 'assistente', desc: 'Conversa inteligente e comandos de voz' },
+    { id: 'memoria', nome: 'Memória da IA', icone: 'memoria', desc: 'Lembranças e preferências que a IA aprendeu' },
+    { id: 'controle', nome: 'Controles', icone: 'controle', desc: 'Atalhos rápidos, volume e energia' },
+    { id: 'relatorio', nome: 'Relatório', icone: 'relatorio', desc: 'Exportação e resumo técnico da máquina' },
+    { id: 'manual', nome: 'Manual / Ajuda', icone: 'manual', desc: 'Guia de uso e tutorial em vídeo' }
+  ];
+
+  function ferramentasOcultas() {
+    return Array.isArray(prefs.ferramentasOcultas) ? prefs.ferramentasOcultas : [];
+  }
+
+  function ferramentaVisivel(id) {
+    if (id === 'inicio' || id === 'ajustes' || id === 'menu') return true;
+    return !ferramentasOcultas().includes(id);
+  }
+
+  function alternarVisibilidadeFerramenta(id, forcarVisivel) {
+    let ocultas = ferramentasOcultas().slice();
+    if (forcarVisivel === true) {
+      ocultas = ocultas.filter(x => x !== id);
+    } else if (forcarVisivel === false) {
+      if (!ocultas.includes(id)) ocultas.push(id);
+    } else {
+      if (ocultas.includes(id)) {
+        ocultas = ocultas.filter(x => x !== id);
+      } else {
+        ocultas.push(id);
+      }
+    }
+    prefs.ferramentasOcultas = ocultas;
+    salvarPrefs();
+    render();
+  }
+
+  async function sincronizarFerramentasComPC() {
+    try {
+      await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ferramentas_ocultas: ferramentasOcultas() })
+      });
+      return true;
+    } catch (_) { return false; }
+  }
+
+  const PAGINAS = ['inicio', 'tela', 'mouse', 'saude', 'armazenamento', 'apps', 'assistente', 'memoria', 'controle', 'relatorio', 'manual', 'ajustes'];
+  const BARRA = ['inicio', 'tela', 'mouse', 'saude', 'menu'];
+
+  /* ------------------------------------------------------------------ formatação */
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const bytes = (b, casas) => {
+    if (b == null || isNaN(b)) return '—';
+    const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; b = +b;
+    while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
+    return b.toFixed(casas != null ? casas : (b >= 100 || i < 2 ? 0 : 1)).replace('.', ',') + ' ' + u[i];
+  };
+  const velocidade = b => b == null ? '—' : bytes(b, 1) + '/s';
+  const n1 = v => v == null || isNaN(v) ? '—' : (+v).toFixed(v >= 100 ? 0 : 1).replace('.', ',').replace(',0', '');
+  const duracao = s => {
+    if (s == null) return '—'; s = Math.max(0, Math.floor(s));
+    const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+    return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`;
+  };
+  const ha = ts => { const s = (Date.now() - ts) / 1000; return s < 60 ? 'agora' : 'há ' + duracao(s); };
+  const btn = (ic, dica, cls, attrs) => `<button class="bt ${cls || ''}" data-dica="${esc(dica)}" aria-label="${esc(dica)}" ${attrs || ''}>${I(ic)}</button>`;
+  const barra = (pct, cls) => `<div class="barra ${cls || ''}"><i style="width:${Math.max(0, Math.min(100, pct || 0))}%"></i></div>`;
+  const cab = (ic, dica, direita) => `<div class="cab"><div class="titulo" data-dica="${esc(dica)}" aria-label="${esc(dica)}" role="img">${I(ic)}</div><div class="esp"></div>${direita || ''}</div>`;
+  const carregando = () => `<div class="vazio"><span class="digitando"><i></i><i></i><i></i></span></div>`;
+  const vazio = (ic, texto) => `<div class="vazio">${I(ic, 'g')}<span>${esc(texto)}</span></div>`;
+
+  function grafico(valores, opcoes) {
+    opcoes = opcoes || {};
+    const vs = (valores || []).filter(v => v != null && !isNaN(v));
+    if (vs.length < 2) return '';
+    const L = 300, A = opcoes.altura || 60, max = opcoes.max || Math.max(...vs, 1), min = opcoes.min != null ? opcoes.min : 0;
+    const pts = vs.map((v, i) => [i / (vs.length - 1) * L, A - 3 - ((v - min) / Math.max(max - min, 1)) * (A - 8)]);
+    const linha = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+    return `<svg class="${opcoes.cls || ''}" viewBox="0 0 ${L} ${A}" preserveAspectRatio="none" aria-hidden="true"><path d="${linha} L ${L} ${A} L 0 ${A} Z" fill="currentColor" fill-opacity=".10"/><path d="${linha}" fill="none" style="stroke:var(--destaque)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+
+  function anel(pct, tamanho, espessura, centro) {
+    const r = (tamanho - espessura) / 2, c = 2 * Math.PI * r, p = Math.max(0, Math.min(100, pct || 0));
+    return `<svg width="${tamanho}" height="${tamanho}" viewBox="0 0 ${tamanho} ${tamanho}" aria-hidden="true" style="display:block">
+      <circle cx="${tamanho / 2}" cy="${tamanho / 2}" r="${r}" fill="none" stroke="currentColor" stroke-opacity=".14" stroke-width="${espessura}"/>
+      <circle cx="${tamanho / 2}" cy="${tamanho / 2}" r="${r}" fill="none" style="stroke:var(--destaque)" stroke-width="${espessura}" stroke-linecap="round" stroke-dasharray="${c * p / 100} ${c}" transform="rotate(-90 ${tamanho / 2} ${tamanho / 2})"/>
+      ${centro ? `<text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" fill="currentColor" font-family="Calibri, Carlito, sans-serif" font-weight="700" font-size="${tamanho / 3.4}">${centro}</text>` : ''}</svg>`;
+  }
+
+  /* ------------------------------------------------------------------ avisos, dicas e folhas */
+  function aviso(ic, texto, ms) {
+    const el = document.createElement('div');
+    el.className = 'aviso'; el.innerHTML = I(ic) + '<span>' + esc(texto) + '</span>';
+    $('#avisos').appendChild(el);
+    setTimeout(() => el.remove(), ms || 3800);
+  }
+  const erro = e => aviso('erro', e && e.message ? e.message : String(e), 5200);
+
+  let resolverFolha = null;
+  function folha(html, aoMontar, classe) {
+    $('#folha').className = 'vidro' + (classe ? ' ' + classe : '');
+    $('#folha').innerHTML = html;
+    $('#fundo').classList.add('on');
+    aoMontar && aoMontar($('#folha'));
+    return new Promise(ok => { resolverFolha = ok; });
+  }
+  function fecharFolha(valor) {
+    const v = $('#folha video'); if (v) { v.pause(); Voz.parar(); }
+    $('#fundo').classList.remove('on');
+    const r = resolverFolha; resolverFolha = null;
+    r && r(valor);
+  }
+  $('#fundo').addEventListener('click', e => { if (e.target.id === 'fundo') fecharFolha(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { fecharFolha(false); $('.visor.expandido') && $('.visor.expandido').classList.remove('expandido'); } });
+
+  /** Ação perigosa: pergunta e, com a trava ligada, confirma a identidade (biometria ou PIN). */
+  async function confirmar(ic, titulo, texto) {
+    if (!await perguntar(ic, titulo, texto)) return false;
+    return verificarIdentidade();
+  }
+  /** Pergunta simples de sim/não. */
+  async function perguntar(ic, titulo, texto) {
+    const p = folha(`<div class="grande"><div class="ico">${I(ic)}</div><h3>${esc(titulo)}</h3>${texto ? `<div class="suave">${esc(texto)}</div>` : ''}</div>
+      <div class="acoes">${btn('cancelar', 'Cancelar', 'g r', 'data-folha="nao"')}${btn('confirmar', 'Confirmar', 'g r cheio', 'data-folha="sim"')}</div>`);
+    if (ultimaFoiVoz && prefs.voz && Voz.suportaOuvir) {
+      Voz.falar(titulo + '? Diga sim ou não.', async () => {
+        if (!resolverFolha) return;
+        try { const r = Voz.confirmou(await Voz.ouvir()); if (r !== null && resolverFolha) fecharFolha(r); } catch (e) { }
+      });
+    }
+    return !!(await p);
+  }
+
+  /* ------------------------------------------------------------------ trava: PIN, Face ID e digital */
+  const ehApple = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
+  const icBio = () => ehApple ? 'biometria' : /Android/.test(navigator.userAgent) ? 'digital' : 'biometria';
+  const nomeBio = () => ehApple ? 'Face ID / Touch ID' : /Android/.test(navigator.userAgent) ? 'Digital ou rosto' : 'Windows Hello';
+
+  async function verificarIdentidade(forcar) {
+    if (!Trava.ativa() || (!prefs.travaAcoes && !forcar)) return true;
+    if (Trava.temBiometria()) { try { await Trava.confirmarBiometria(); return true; } catch (e) { } }
+    return pedirPin('Confirme com o seu PIN');
+  }
+
+  function htmlTeclado(comBio) {
+    const t = n => `<button type="button" class="tecla" data-tecla="${n}" aria-label="${n}">${n}</button>`;
+    return `<div class="pontos" aria-hidden="true">${'<i></i>'.repeat(6)}</div><div class="msg-pin" role="alert"></div>
+      <div class="teclado">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(t).join('')}
+      ${comBio ? `<button type="button" class="tecla esp" data-tecla="bio" data-dica="${esc(nomeBio())}" aria-label="${esc(nomeBio())}">${I(icBio(), 'g')}</button>` : '<span></span>'}
+      ${t(0)}<button type="button" class="tecla esp" data-tecla="apagar" data-dica="Apagar" aria-label="Apagar">${I('apagar')}</button></div>`;
+  }
+  /** Liga o teclado numérico. aoCompletar(pin) devolve true (ok) ou uma mensagem de erro. */
+  function montarTeclado(raiz, aoCompletar, aoBio) {
+    let pin = '', ocupado = false;
+    const pontos = raiz.querySelectorAll('.pontos i'), msg = raiz.querySelector('.msg-pin');
+    const desenhar = () => pontos.forEach((p, i) => p.classList.toggle('on', i < pin.length));
+    const digitar = async t => {
+      if (ocupado) return;
+      if (t === 'bio') return aoBio && aoBio();
+      if (t === 'apagar') { pin = pin.slice(0, -1); return desenhar(); }
+      if (pin.length >= 6) return;
+      pin += t; desenhar(); if (navigator.vibrate) navigator.vibrate(5);
+      if (pin.length === 6) {
+        ocupado = true; msg.textContent = '';
+        const r = await aoCompletar(pin);
+        ocupado = false;
+        if (r !== true) { msg.textContent = r || ''; raiz.querySelector('.pontos').classList.add('erro'); setTimeout(() => raiz.querySelector('.pontos').classList.remove('erro'), 450); pin = ''; desenhar(); }
+      }
+    };
+    raiz.addEventListener('click', e => { const b = e.target.closest('[data-tecla]'); if (b) { e.stopPropagation(); digitar(b.dataset.tecla); } });
+    const teclas = e => { if (!raiz.isConnected) return document.removeEventListener('keydown', teclas); if (/^\d$/.test(e.key)) digitar(e.key); else if (e.key === 'Backspace') digitar('apagar'); };
+    document.addEventListener('keydown', teclas);
+  }
+
+  function pedirPin(titulo) {
+    const p = folha(`<div class="grande"><div class="ico">${I('pin')}</div><h3>${esc(titulo)}</h3></div>${htmlTeclado(false)}
+      <div class="acoes">${btn('cancelar', 'Cancelar', 'g r', 'data-folha="nao"')}</div>`);
+    montarTeclado($('#folha'), async pin => { try { await Trava.destravarPin(pin); fecharFolha(true); return true; } catch (e) { return e.message; } });
+    return p;
+  }
+
+  async function criarPin() {
+    let primeiro = null;
+    const p = folha(`<div class="grande"><div class="ico">${I('pin')}</div><h3 id="titulo-pin">Crie um PIN de 6 números</h3></div>${htmlTeclado(false)}
+      <div class="acoes">${btn('cancelar', 'Cancelar', 'g r', 'data-folha="nao"')}</div>`);
+    montarTeclado($('#folha'), async pin => {
+      if (!primeiro) { primeiro = pin; $('#titulo-pin').textContent = 'Repita o PIN'; return ''; }
+      if (pin !== primeiro) { primeiro = null; $('#titulo-pin').textContent = 'Crie um PIN de 6 números'; return 'Os PINs não conferem'; }
+      fecharFolha(pin); return true;
+    });
+    return p;
+  }
+
+  let travaAberta = null;
+  function mostrarTrava() {
+    if (travaAberta) return travaAberta;
+    const el = $('#trava');
+    el.innerHTML = `<div class="caixa-trava">
+      <div class="orbe ligado" style="width:120px;height:120px;cursor:default"><div class="miolo" style="width:88px;height:88px">${I('trava', 'gg')}</div></div>
+      <b style="font-size:22px">Gerenciador PC</b>${htmlTeclado(Trava.temBiometria())}
+      <button type="button" class="link-suave" data-esqueci="1">Esqueci o PIN</button></div>`;
+    el.classList.add('on');
+    document.body.classList.add('travado');
+    travaAberta = new Promise(ok => {
+      const pronto = () => { el.classList.remove('on'); el.innerHTML = ''; document.body.classList.remove('travado'); travaAberta = null; ok(); };
+      const bio = async () => { try { await Trava.destravarBiometria(); pronto(); } catch (e) { const m = el.querySelector('.msg-pin'); if (m && e.name !== 'NotAllowedError') m.textContent = e.message; } };
+      montarTeclado(el, async pin => { try { await Trava.destravarPin(pin); pronto(); return true; } catch (e) { return e.message; } }, bio);
+      el.querySelector('[data-esqueci]').addEventListener('click', async () => {
+        if (!window.confirm('Sem o PIN não dá para abrir os dados guardados. Apagar o pareamento deste aparelho e começar de novo?')) return;
+        Trava.apagarTudo(); par = null; chat = []; pronto();
+      });
+      if (Trava.temBiometria()) setTimeout(bio, 350);
+    });
+    return travaAberta;
+  }
+  let escondidoEm = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      escondidoEm = Date.now();
+      return;
+    }
+    if (Trava.ativa() && escondidoEm && Date.now() - escondidoEm > (+prefs.travaTempo || 0) * 60000) {
+      Trava.bloquear();
+      mostrarTrava();
+    }
+    // Ao focar ou reabrir a aba, revalida túnel apenas em servidor local (evita 404 em hospedagem estática)
+    try {
+      const hostRemoto = /\.(pages\.dev|github\.io|vercel\.app|netlify\.app)$/i.test(location.hostname) || (cx && cx.modoRemotoEstatico);
+      if (!hostRemoto) {
+        fetch('/api/local?garantir=0&t=' + Date.now(), { cache: 'no-store' }).catch(() => {});
+      }
+      if (typeof folhaConectarAtiva !== 'undefined' && folhaConectarAtiva && $('#fundo.on')) {
+        const btnSrv = $('#bt-atualizar-servidor');
+        if (btnSrv) btnSrv.click();
+      }
+    } catch (e) { }
+  });
+
+  // dicas: passe o mouse ou segure o dedo sobre um ícone para ver o nome
+  const dica = $('#dica');
+  let dicaTimer = null;
+  function mostrarDica(el) {
+    const t = el.getAttribute('data-dica'); if (!t) return;
+    dica.textContent = t;
+    const r = el.getBoundingClientRect();
+    dica.classList.add('on');
+    const w = dica.offsetWidth;
+    let x = r.left + r.width / 2 - w / 2; x = Math.max(8, Math.min(window.innerWidth - w - 8, x));
+    let y = r.top - 40; if (y < 8) y = r.bottom + 8;
+    dica.style.left = x + 'px'; dica.style.top = y + 'px';
+  }
+  const esconderDica = () => dica.classList.remove('on');
+  document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const el = e.target.closest('[data-dica]'); if (el) mostrarDica(el); else esconderDica(); });
+  document.addEventListener('touchstart', e => {
+    const el = e.target.closest('[data-dica]'); clearTimeout(dicaTimer);
+    if (el) dicaTimer = setTimeout(() => { mostrarDica(el); if (navigator.vibrate) navigator.vibrate(8); setTimeout(esconderDica, 1600); }, 420);
+  }, { passive: true });
+  ['touchend', 'touchmove', 'scroll'].forEach(ev => document.addEventListener(ev, () => clearTimeout(dicaTimer), { passive: true }));
+  document.addEventListener('contextmenu', e => { if (e.target.closest('[data-dica]')) e.preventDefault(); });
+
+  /* ------------------------------------------------------------------ estado do PC */
+  const ESTADOS = {
+    ligado: ['Ligado', 'estado_ligado'], repouso: ['Em repouso', 'estado_repouso'], desligado: ['Desligado', 'estado_desligado'],
+    reiniciando: ['Reiniciando', 'estado_reiniciando'], sem_sinal: ['Sem sinal', 'estado_sem_sinal'], ligando: ['Ligando', 'ligar'], conectando: ['Conectando', 'conexao']
+  };
+  function estadoPC() {
+    if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && cx && (cx.httpAtivo || cx.online)) return 'ligado';
+    if (!cx || !cx.online) return 'conectando';
+    const e = cx.estado;
+    if (ligandoAte > Date.now() && (!e || e.estado !== 'ligado')) return 'ligando';
+    if (!e) return cx && cx.httpAtivo ? 'ligado' : 'sem_sinal';
+    if (e.estado === 'ligado' && Date.now() - e.ts > 150000) return (cx && cx.httpAtivo) ? 'ligado' : 'sem_sinal';
+    return ESTADOS[e.estado] ? e.estado : 'sem_sinal';
+  }
+  const pcLigado = () => estadoPC() === 'ligado';
+  const espOnline = () => !!(cx && cx.esp && cx.esp.online && (cx.demo || Date.now() / 1000 - (cx.esp.ts || 0) < 180));
+
+  function bateriaPonte() {
+    const candidatos = [];
+    const esp = cx && cx.esp;
+    if (esp) {
+      const nv = esp.bateria_nivel != null ? esp.bateria_nivel : (esp.bateria && esp.bateria.nivel != null ? esp.bateria.nivel : null);
+      if (nv != null && !isNaN(Number(nv))) {
+        candidatos.push({
+          nivel: Math.max(0, Math.min(100, Math.round(Number(nv)))),
+          carregando: Boolean(esp.bateria_carregando != null ? esp.bateria_carregando : (esp.bateria && esp.bateria.carregando)),
+          ts: Number(esp.bateria_ts || (esp.bateria && esp.bateria.ts) || esp.ts || 0),
+          modelo: esp.modelo || 'Motorola',
+          fonte: 'ponte-mqtt'
+        });
+      }
+    }
+    const pushPC = (pb, fonte) => {
+      if (pb && pb.nivel != null && !isNaN(Number(pb.nivel))) {
+        candidatos.push({
+          nivel: Math.max(0, Math.min(100, Math.round(Number(pb.nivel)))),
+          carregando: Boolean(pb.carregando),
+          ts: Number(pb.ts || pb.timestamp || 0),
+          modelo: pb.modelo || 'Motorola',
+          fonte
+        });
+      }
+    };
+    if (cx && cx.resumo && cx.resumo.ponte_bateria) pushPC(cx.resumo.ponte_bateria, 'pc-resumo');
+    if (cx && cx.estado && cx.estado.ponte_bateria) pushPC(cx.estado.ponte_bateria, 'pc-estado');
+    if (!candidatos.length) {
+      return { disponivel: false, nivel: null, carregando: false, ts: 0, modelo: 'Motorola', online: espOnline(), alertaBaixa: false, classeCor: 'off' };
+    }
+    candidatos.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    const best = candidatos[0];
+    const online = espOnline() || (best.ts > 0 && (Date.now() / 1000 - best.ts) < 300);
+    const classeCor = best.carregando ? 'ok' : (best.nivel >= 50 ? 'ok' : (best.nivel >= 20 ? 'aviso' : 'critico'));
+    return {
+      disponivel: true,
+      nivel: best.nivel,
+      carregando: best.carregando,
+      ts: best.ts,
+      modelo: best.modelo,
+      online,
+      alertaBaixa: best.nivel < 20 && !best.carregando,
+      classeCor
+    };
+  }
+
+  function ehAppInstalado() {
+    return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+  }
+
+  function htmlCardPonteMotorola() {
+    const bp = bateriaPonte();
+    const online = bp.online;
+    const pctTxt = bp.disponivel ? `${bp.nivel}%` : '—';
+    const estadoTxt = !bp.disponivel
+      ? (online ? 'Ponte online · aguardando leitura da bateria…' : 'Ponte offline ou sem leitura recente')
+      : (bp.carregando ? 'Carregando na tomada ⚡' : (bp.alertaBaixa ? 'Bateria baixa — conecte o carregador!' : 'Na bateria · pronto para Wake-on-LAN'));
+    const quandoTxt = bp.ts ? `Atualizado ${ha(bp.ts * 1000)}` : (online ? 'Conectada 24/7' : '');
+    return `
+      <section class="cartao vidro c12 card-ponte-bat ${bp.alertaBaixa ? 'alerta-critico' : ''}" data-a="ponte-detalhe" role="button" tabindex="0" aria-label="Detalhes da bateria da Ponte Motorola">
+        <div class="ponte-bat-linha">
+          <div class="ponte-bat-ico ${bp.classeCor}">${I('bateria')}</div>
+          <div class="ponte-bat-info">
+            <div class="ponte-bat-topo">
+              <b>Ponte ${esc(bp.modelo)}</b>
+              <span class="chip ${online ? 'on' : ''}">${online ? '● Online 24/7' : 'Offline'}</span>
+            </div>
+            <span class="suave peq" data-live="ponte-bat-estado">${esc(estadoTxt)}${quandoTxt ? ' · ' + esc(quandoTxt) : ''}</span>
+          </div>
+          <div class="ponte-bat-num ${bp.classeCor}">
+            <span data-live="ponte-bat-pct">${esc(pctTxt)}</span>${bp.carregando ? '<small>⚡</small>' : ''}
+          </div>
+        </div>
+        ${bp.disponivel ? `<div class="barra fina ponte-bat-barra ${bp.classeCor}"><i data-live-bar="ponte-bat" style="width:${bp.nivel}%"></i></div>` : ''}
+        ${bp.alertaBaixa ? `<div class="ponte-bat-alerta">⚠️ Bateria da ponte abaixo de 20% fora do carregador. Conecte o ${esc(bp.modelo)} na tomada para manter o Ligar à distância ativo.</div>` : ''}
+      </section>`;
+  }
+
+  function folhaPonteDetalhe() {
+    const bp = bateriaPonte();
+    const online = bp.online;
+    const esp = cx && cx.esp;
+    const ipTxt = (esp && esp.ip) ? esp.ip : 'Rede local';
+    const verTxt = (esp && esp.versao) ? String(esp.versao).replace(/^android-/, 'v') : 'ADB/MQTT';
+    folha(`<div class="grande">
+        <div class="ico">${I('bateria')}</div>
+        <h3>Ponte ${esc(bp.modelo)}</h3>
+        <p class="suave" style="margin:6px 0 0">${online ? 'Conectada 24/7 (Wake-on-LAN ativo)' : 'Sem sinal recente da ponte'}</p>
+      </div>
+      <div class="ponte-detalhe-box">
+        <div class="linha sep"><span>Nível de bateria</span><b class="ponte-txt-${bp.classeCor}">${bp.disponivel ? bp.nivel + '%' : 'Aguardando leitura'}</b></div>
+        <div class="linha sep"><span>Energia</span><b>${bp.disponivel ? (bp.carregando ? '⚡ Carregando' : '🔋 Na bateria') : '—'}</b></div>
+        <div class="linha sep"><span>Última leitura</span><b>${bp.ts ? ha(bp.ts * 1000) : '—'}</b></div>
+        <div class="linha sep"><span>Rede / Versão</span><b>${esc(ipTxt)} · ${esc(verTxt)}</b></div>
+      </div>
+      ${bp.alertaBaixa ? `<div class="ponte-bat-alerta" style="margin-top:12px">⚠️ Bateria crítica (${bp.nivel}%). Conecte o ${esc(bp.modelo)} na tomada!</div>` : ''}
+      <div class="acoes" style="margin-top:16px">
+        ${!pcLigado() ? `<button type="button" class="bt cheio" data-a="ligar">${I('ligar', 'p')}<span>Ligar PC</span></button>` : ''}
+        <button type="button" class="bt" data-folha="nao">Fechar</button>
+      </div>`);
+  }
+
+  function folhaGuiaIphone() {
+    const urlAtual = location.origin + location.pathname;
+    const ehTemp = /trycloudflare\.com$/i.test(location.hostname);
+    folha(`<div class="grande">
+        <div class="ico">${I('qrcode')}</div>
+        <h3>Instalar como App no iPhone</h3>
+        <p class="suave" style="margin:6px 0 0">Tenha o ícone do Gerenciador PC na Tela de Início sem barras do navegador.</p>
+      </div>
+      ${ehTemp ? `<div class="ponte-bat-alerta" style="margin:12px 0">⚠️ Este é um link temporário <b>trycloudflare.com</b> (pode dar "servidor não existe" no Safari e muda ao reiniciar). Use sempre o seu link fixo permanente!</div>` : ''}
+      <ol class="guia-iphone-passos">
+        <li>Abra o <b>link fixo</b> no <b>Safari</b> (ou no <b>Chrome</b> no iOS 16.4+).</li>
+        <li>Toque no botão <b>Compartilhar</b> (quadrado com seta para cima ⬆️).</li>
+        <li>Role e toque em <b>Adicionar à Tela de Início</b> → <b>Adicionar</b>.</li>
+        <li>Abra pelo novo ícone <b>PC</b> na sua tela principal e cole o código de pareamento uma única vez.</li>
+      </ol>
+      <div class="campo" style="margin-top:10px"><input type="text" id="url-app-fixo" value="${esc(urlAtual)}" readonly aria-label="Endereço do aplicativo"></div>
+      <div class="acoes" style="margin-top:14px">
+        <button type="button" class="bt cheio" data-a="copiar-url-app">${I('copiar', 'p')}<span>Copiar Link</span></button>
+        <button type="button" class="bt" data-folha="nao">Fechar</button>
+      </div>`);
+  }
+
+  /* ------------------------------------------------------------------ navegação */
+  function irPara(p) {
+    if (p === 'menu') return abrirMenu();
+    if (!PAGINAS.includes(p)) p = 'inicio';
+    pagina = p;
+    if (location.hash !== '#/' + p) history.replaceState(null, '', '#/' + p);
+    timers.forEach(t => clearInterval(t)); timers.clear();
+    render();
+    window.scrollTo({ top: 0 });
+  }
+  window.abrirMonitorTela = function (numMonitor) {
+    const m = parseInt(numMonitor, 10);
+    if (m >= 1 && m <= 3) telaMonitor = m;
+    irPara('tela');
+  };
+  // um timer por nome e por página: render() chama montar() várias vezes e não pode criar timers repetidos
+  const repetir = (nome, fn, ms) => { if (!timers.has(nome)) timers.set(nome, setInterval(() => { if (!document.hidden) fn(); }, ms)); };
+
+  function nomePagina(p) {
+    const f = TODAS_FERRAMENTAS.find(x => x.id === p);
+    return f ? f.nome : nomeIcone(p);
+  }
+
+  function abrirMenu() {
+    const pagsVisiveis = PAGINAS.filter(p => ferramentaVisivel(p));
+    const descPorId = {};
+    TODAS_FERRAMENTAS.forEach(f => { descPorId[f.id] = f.desc; });
+    descPorId.inicio = 'Energia, status e visão geral';
+    descPorId.ajustes = 'Pareamento, IA, trava e tema';
+    const cards = pagsVisiveis.map(p => `
+      <button type="button" class="menu-card ${p === pagina ? 'ativo' : ''}" data-ir="${p}" aria-label="${esc(nomePagina(p))}">
+        <span class="menu-ico">${I(p)}</span>
+        <b>${esc(nomePagina(p))}</b>
+        <span>${esc(descPorId[p] || '')}</span>
+      </button>`).join('');
+    const bannerIphone = !ehAppInstalado() ? `
+      <button type="button" class="banner-instalar-iphone" data-a="guia-iphone">
+        <span>📲</span>
+        <div><b>Colocar como App no iPhone</b><small>Toque para ver o passo a passo no Safari / Chrome</small></div>
+      </button>` : '';
+    folha(`<div class="linha sep" style="margin-bottom:14px">
+        <span class="linha">${I('menu', 'g')}<h3 style="margin:0">Todas as Funções</h3></span>
+        <div class="linha" style="gap:6px">
+          ${btn('pincel', 'Aparência e Tema', 'p r', 'data-a="aparencia"')}
+          ${btn('qrcode', 'Conectar / PWA', 'p r', 'data-a="qr-celular"')}
+          ${btn('ajustes', 'Personalizar', 'p r', 'data-a="personalizar-ferramentas"')}
+        </div>
+      </div>
+      ${bannerIphone}
+      <div class="menu-grade">${cards}</div>`);
+  }
+
+  const ROTULOS_BARRA = { inicio: 'Início', tela: 'Tela', mouse: 'Mouse', saude: 'Saúde', menu: 'Menu' };
+
+  function renderNav() {
+    const btTrilho = p => `<button class="nav ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}">${I(p)}</button>`;
+    const btBarra = p => `<button class="nav nav-tab ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}">${I(p)}<span class="nav-rotulo">${esc(ROTULOS_BARRA[p] || nomePagina(p))}</span></button>`;
+    const est = estadoPC();
+    const pagsVisiveis = PAGINAS.filter(p => p !== 'ajustes' && ferramentaVisivel(p));
+    const barraVisivel = BARRA.filter(p => p === 'menu' || p === 'inicio' || ferramentaVisivel(p));
+    const foraDaBarra = !barraVisivel.includes(pagina);
+    $('#trilho').innerHTML = `<div style="margin-bottom:10px" data-dica="${esc(ESTADOS[est][0])}">${anel(est === 'ligado' ? 100 : est === 'ligando' ? 40 : 0, 46, 4)}</div>` +
+      pagsVisiveis.map(btTrilho).join('') + '<div class="esp"></div>' + btTrilho('ajustes');
+    $('#barra').innerHTML = barraVisivel.map(p => p === 'menu'
+      ? `<button class="nav nav-tab ${foraDaBarra ? 'ativo' : ''}" data-ir="menu" data-dica="Mais funções" aria-label="Mais funções">${I('menu')}<span class="nav-rotulo">Menu</span></button>`
+      : btBarra(p)).join('');
+  }
+
+  function renderTopo() {
+    const est = estadoPC(), [rotulo] = ESTADOS[est];
+    const nome = (cx && cx.estado && cx.estado.nome) || (par && par.n) || 'Gerenciador PC';
+    const clsPonto = est === 'ligado' ? 'on' : est === 'ligando' ? 'alerta' : '';
+    const subTitulo = `${rotulo}${cx && cx.demo ? ' · demo' : (cx && cx.modoRemotoEstatico ? ' · PWA' : '')}`;
+    const bp = bateriaPonte();
+    const pillPonteBat = `
+      <button type="button" class="luz-ponte-bat ${bp.classeCor} ${bp.alertaBaixa ? 'pulsando' : ''}" data-a="ponte-detalhe" data-dica="${esc(bp.disponivel ? `Ponte ${bp.modelo}: ${bp.nivel}%${bp.carregando ? ' (Carregando)' : ''}` : `Ponte ${bp.modelo}: ${bp.online ? 'online' : 'offline'}`)}" aria-label="Bateria da ponte Motorola">
+        ${I('bateria', 'p')}<span>${bp.disponivel ? `${bp.nivel}%${bp.carregando ? '⚡' : ''}` : (bp.online ? 'ON' : 'OFF')}</span>
+      </button>`;
+    $('#topo').innerHTML = `
+      <div class="pag" data-dica="${esc(nomeIcone(pagina))}" role="img" aria-label="${esc(nomeIcone(pagina))}">${I(pagina)}</div>
+      <div class="nome">
+        <b>${esc(nome)}</b>
+        <span><i class="status-ponto ${clsPonto}" aria-hidden="true"></i><span data-live="topo-status">${esc(subTitulo)}</span></span>
+      </div>
+      <div class="luzes">
+        ${pillPonteBat}
+        ${prefs.voz ? `<button type="button" class="luz voz-topo" data-a="voz-rapida" data-dica="Falar comando de voz" aria-label="Falar comando de voz">${I('microfone')}</button>` : ''}
+        <button type="button" class="luz ${pagina === 'assistente' ? 'on' : ''}" data-ir="assistente" data-dica="Assistente IA" aria-label="Assistente IA">${I('assistente')}</button>
+        <button type="button" class="luz ocultar-mobile" data-a="qr-celular" data-dica="Conectar celular por QR Code" aria-label="Conectar celular por QR Code">${I('qrcode')}</button>
+        <button type="button" class="luz ajuda ocultar-mobile ${viuAjuda() ? '' : 'chamando'}" data-a="ajuda" data-dica="Ajuda em vídeo" aria-label="Ajuda em vídeo">${I('ajuda')}</button>
+        <div class="luz ${cx && cx.online ? 'on' : ''}" data-dica="${cx && cx.online ? 'Conexão segura ativa' : 'Sem conexão com o servidor'}" role="img" aria-label="Conexão">${I('conexao')}</div>
+        <div class="luz ocultar-mobile ${espOnline() ? 'on' : ''}" data-dica="${espOnline() ? 'Ponte de ligação online' : 'Ponte de ligação offline'}" role="img" aria-label="Ponte">${I('ponte')}</div>
+      </div>`;
+  }
+
+  function usuarioEditando() {
+    if ($('#fundo.on')) return true;
+    const el = document.activeElement;
+    if (!el) return false;
+    const tag = (el.tagName || '').toUpperCase();
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+  }
+
+  function atualizarTelemetriaDOM() {
+    if (pagina !== 'inicio') return false;
+    const setTxt = (k, val) => { const el = document.querySelector(`#pagina [data-live="${k}"]`); if (el) el.textContent = val; };
+    const setBar = (k, pct) => {
+      const el = document.querySelector(`#pagina [data-live-bar="${k}"]`);
+      if (el && pct != null && !isNaN(pct)) el.style.width = Math.max(0, Math.min(100, pct)) + '%';
+    };
+    const bp = bateriaPonte();
+    if (bp.disponivel) {
+      setTxt('ponte-bat-pct', `${bp.nivel}%`);
+      setBar('ponte-bat', bp.nivel);
+      const qTxt = bp.ts ? ` · Atualizado ${ha(bp.ts * 1000)}` : '';
+      const eTxt = bp.carregando ? 'Carregando na tomada ⚡' : (bp.alertaBaixa ? 'Bateria baixa — conecte o carregador!' : 'Na bateria · pronto para Wake-on-LAN');
+      setTxt('ponte-bat-estado', eTxt + qTxt);
+    }
+    const r = cx && cx.resumo;
+    if (!r || !pcLigado()) return bp.disponivel;
+    if (!document.querySelector('#pagina [data-live="cpu"]')) return false;
+    setTxt('uptime', `ligado há ${duracao(r.uptime_s)}`);
+    setTxt('cpu', n1(r.cpu));
+    setBar('cpu', r.cpu);
+    setTxt('ram', n1(r.ram_pct));
+    setTxt('ram-extra', bytes(r.ram_usada));
+    setBar('ram', r.ram_pct);
+    setTxt('temp', r.temp_cpu != null ? String(Math.round(r.temp_cpu)) : '—');
+    setBar('temp', r.temp_cpu);
+    setTxt('disco', r.disco_sistema_pct != null ? n1(r.disco_sistema_pct) : '—');
+    setBar('disco', r.disco_sistema_pct);
+    setTxt('rede', velocidade(r.rede_down));
+    setTxt('rede-extra', '↑ ' + velocidade(r.rede_up));
+    setTxt('uptime-val', duracao(r.uptime_s));
+    return true;
+  }
+
+  let estadoDesenhado = null;  // estado do PC quando a página foi desenhada
+  function render() {
+    estadoDesenhado = estadoPC();
+    renderNav();
+    const pareado = !!(par || (cx && cx.demo));
+    $('#barra').style.display = pareado ? '' : 'none';
+    $('#trilho').style.visibility = pareado ? '' : 'hidden';
+    if (!pareado) { $('#topo').innerHTML = ''; $('#pagina').innerHTML = telaBoasVindas(); $('#fab').hidden = true; return; }
+    renderTopo();
+    if (pagina !== 'tela' && window.TelaWebRTC && window.TelaWebRTC.ativo()) {
+      window.TelaWebRTC.desconectar(true);
+    }
+    const pg = PAG[pagina];
+    $('#pagina').innerHTML = pg.html();
+    if (window.Hardware2D && window.Hardware2D.hidratar3D) {
+      const dadosSaude = cache.saude || (relatorio && relatorio.s) || null;
+      document.querySelectorAll('#pagina .diagrama-hw-wrapper[id]').forEach(w => {
+        window.Hardware2D.hidratar3D(w.id, dadosSaude);
+      });
+    }
+    pg.montar && pg.montar();
+    // Botão flutuante #fab mantido oculto para nunca sobrepor controles no celular (voz integrada na cápsula do topo)
+    const fab = $('#fab');
+    if (fab) {
+      fab.hidden = true;
+      fab.innerHTML = I('microfone', 'g');
+      fab.setAttribute('aria-label', 'Falar um comando');
+    }
+  }
+  // Atualiza sem destruir o DOM/teclado durante telemetria: faz patch cirúrgico na Home ou protege campos em edição
+  const atualizarSe = (...ps) => {
+    if (estadoPC() !== estadoDesenhado) return render();
+    if (pagina === 'inicio' && ps.includes('inicio') && atualizarTelemetriaDOM()) {
+      renderTopo();
+      return;
+    }
+    if (ps.includes(pagina) && !usuarioEditando()) return render();
+    renderNav();
+    renderTopo();
+  };
+
+  /* ------------------------------------------------------------------ ações comuns */
+  async function ligar() {
+    if (!cx) return;
+    const e = estadoPC();
+    if (e === 'ligado') { aviso('ok', 'O PC já está ligado'); falarSe('O PC já está ligado.'); return; }
+    if (!espOnline()) {
+      falarSe('A ponte de ligação está offline, então não consigo ligar o PC à distância.');
+      await folha(`<div class="grande"><div class="ico">${I('ponte')}</div><h3>Ponte de ligação offline</h3>
+        <div class="suave">Para ligar o PC desligado ou hibernado é preciso a placa ESP32 instalada nele (veja o guia em LEIA-ME, parte 4). Ela precisa estar na tomada e conectada ao Wi-Fi.</div></div>
+        <div class="acoes">${btn('manual', 'Manual', 'g r', 'data-ir="manual"')}${btn('ok', 'Entendi', 'g r cheio', 'data-folha="ok"')}</div>`);
+      return;
+    }
+    try {
+      await cx.comandoEsp('ligar');
+      ligandoAte = Date.now() + 180000;
+      aviso('ligar', 'Ligando o PC…');
+      falarSe('Ligando a máquina.');
+      render();
+      const fim = setTimeout(() => { if (ligandoAte) { ligandoAte = 0; aviso('alerta', 'O PC não respondeu em 3 minutos. Confira a ponte e a energia.', 7000); render(); } }, 180000);
+      const sair = cx.on('estado', st => {
+        if (st.estado === 'ligado') { ligandoAte = 0; clearTimeout(fim); sair(); aviso('ok', 'PC ligado'); falarSe('Máquina ligada.'); render(); }
+      });
+    } catch (err) { erro(err); }
+  }
+
+  const MODOS = {
+    desligar: ['desligar', 'Desligar o PC agora?'], reiniciar: ['reiniciar', 'Reiniciar o PC agora?'], hibernar: ['hibernar', 'Hibernar o PC?'],
+    suspender: ['suspender', 'Suspender o PC?'], bloquear: ['bloquear', 'Bloquear a tela?'], desbloquear: ['trava', 'Desbloquear o PC agora?'], agendar: ['agendar', 'Agendar desligamento?'], cancelar: ['cancelar', 'Cancelar desligamento agendado?']
+  };
+  async function energia(modo, minutos, jaConfirmado) {
+    if (!pcLigado()) { aviso('alerta', 'O PC não está ligado'); falarSe('O PC não está ligado.'); return; }
+    if (modo === 'desbloquear') {
+      try {
+        await cx.pedir('desbloquear');
+        aviso('trava', 'Digitando senha e desbloqueando...');
+        falarSe('Desbloqueando o computador.');
+      } catch (e) { erro(e); }
+      return;
+    }
+    const [ic, pergunta] = MODOS[modo];
+    const sensivel = !['bloquear', 'cancelar'].includes(modo);
+    if (sensivel && !jaConfirmado) {
+      const txt = modo === 'agendar' ? `O PC vai desligar em ${minutos} minutos.` : modo === 'hibernar' ? 'Tudo que está aberto fica salvo.' : modo === 'desligar' ? 'Programas abertos serão fechados.' : '';
+      if (!await confirmar(ic, pergunta, txt)) return;
+    }
+    try {
+      await cx.pedir('energia', { modo, minutos });
+      const msgs = { desligar: 'Desligando o PC', reiniciar: 'Reiniciando o PC', hibernar: 'Hibernando o PC', suspender: 'Suspendendo o PC', bloquear: 'Tela bloqueada', agendar: `Desliga em ${minutos} min`, cancelar: 'Desligamento cancelado' };
+      aviso(ic, msgs[modo]); falarSe(msgs[modo] + '.');
+    } catch (e) { erro(e); }
+  }
+
+  let midiaTocando = false;
+  async function midia(tecla) {
+    try {
+      const t = String(tecla).toLowerCase().trim();
+      if (t === 'play' || t === 'pause' || t === 'pausa' || t === 'play_pause') {
+        midiaTocando = !midiaTocando;
+        aviso(midiaTocando ? 'pause' : 'play', midiaTocando ? 'Pausando mídia…' : 'Reproduzindo mídia…');
+      } else {
+        aviso(tecla, nomeIcone(tecla));
+      }
+      await cx.pedir('midia', { tecla: t });
+      render();
+    } catch (e) { erro(e); }
+  }
+
+  function falarSe(texto) { if (ultimaFoiVoz && prefs.voz && prefs.falarRespostas) Voz.falar(texto); }
+
+  /* ------------------------------------------------------------------ comandos de voz / texto */
+  async function executarFrase(frase) {
+    const cmd = Voz.interpretar(frase);
+    if (cmd) {
+      switch (cmd.tipo) {
+        case 'ligar': await ligar(); return '';
+        case 'energia': await energia(cmd.modo, cmd.minutos); return '';
+        case 'midia': if (!pcLigado()) { falarSe('O PC não está ligado.'); return ''; } await midia(cmd.tecla); aviso(cmd.tecla, nomeIcone(cmd.tecla)); return '';
+        case 'status': {
+          if (!pcLigado()) { const t = 'O PC está ' + ESTADOS[estadoPC()][0].toLowerCase() + '.'; falarSe(t); aviso(ESTADOS[estadoPC()][1], t); return t; }
+          const r = cx.resumo || await cx.pedir('resumo');
+          const t = `Processador em ${Math.round(r.cpu)} por cento, memória em ${Math.round(r.ram_pct)} por cento${r.temp_cpu ? ', temperatura de ' + Math.round(r.temp_cpu) + ' graus' : ''}. Ligado há ${duracao(r.uptime_s)}.`;
+          falarSe(t); aviso('saude', t, 6000); return t;
+        }
+        case 'abrir':
+          if (!pcLigado()) { falarSe('O PC não está ligado.'); return ''; }
+          try { const r = await cx.pedir('abrir_app', { nome: cmd.nome }); aviso('abrir', 'Abrindo ' + r.aberto); falarSe('Abrindo ' + r.aberto + '.'); return ''; }
+          catch (e) { break; } // deixa a IA tentar
+        case 'agendar_app':
+          if (!pcLigado()) { falarSe('O PC não está ligado.'); return ''; }
+          try {
+            const txt = 'Abrir ' + cmd.nome;
+            const r = await cx.pedir('criar_lembrete', { texto: txt, minutos: cmd.minutos, acao: 'abrir_app', alvo: cmd.nome });
+            const msgConfirm = `Agendado para abrir ${cmd.nome} às ${r.quando}.`;
+            aviso('lembrete', msgConfirm, 6000);
+            falarSe(msgConfirm);
+            return msgConfirm;
+          } catch (e) { break; }
+      }
+    }
+    if (!pcLigado()) { const t = 'O PC está ' + ESTADOS[estadoPC()][0].toLowerCase() + '. Diga "ligar máquina" para ligar.'; falarSe(t); aviso('info', t, 5000); return t; }
+    const r = await perguntarIA(frase, ultimaFoiVoz);
+    if (r && r.texto && ultimaFoiVoz && prefs.falarRespostas) return r.texto;
+    return '';
+  }
+
+  async function perguntarIA(texto, porVoz) {
+    chat.push({ papel: 'user', texto, ts: Date.now() }); salvarChat();
+    pensando = true; if (pagina === 'assistente') render();
+    try {
+      const msgs = chat.slice(-20).map(m => ({ papel: m.papel, texto: m.texto }));
+      const vaiFalar = prefs.voz && (porVoz ? prefs.falarRespostas : prefs.falarSempre);
+      const r = await cx.pedir('assistente', { mensagens: msgs, voz: !!porVoz, ver_tela: prefs.verTela, internet: prefs.internet, aprender: prefs.aprender, voz_premium: !!(vaiFalar && prefs.vozPremium) }, { tempo: 150000 });
+      if (r.audio) Voz.guardarAudio(r.texto, r.audio);
+      chat.push({ papel: 'assistant', texto: r.texto, pendentes: (r.pendentes || []).map(p => Object.assign({ estado: 'aguardando' }, p)), viuTela: r.viu_tela, acoes: r.acoes || [], aprendeu: r.aprendeu || [], ts: Date.now() });
+      salvarChat();
+      if ((r.aprendeu || []).length) { memoriaCache = null; }
+      if (!porVoz && vaiFalar) Voz.falar(r.texto);
+      if (pagina !== 'assistente' && !$('#voz').classList.contains('on')) aviso('assistente', r.texto, 8000);
+      return r;
+    } catch (e) {
+      chat.push({ papel: 'assistant', texto: e.message, erro: true, ts: Date.now() }); salvarChat();
+      if (pagina !== 'assistente') erro(e);
+      return { texto: e.message };
+    } finally { pensando = false; if (pagina === 'assistente') render(); }
+  }
+
+  async function executarPendente(i, j) {
+    const p = chat[i] && chat[i].pendentes && chat[i].pendentes[j]; if (!p) return;
+    try {
+      switch (p.acao) {
+        case 'desligar': case 'reiniciar': case 'hibernar': case 'suspender': case 'bloquear': await energia(p.acao, null, true); break;
+        case 'agendar': await energia('agendar', p.minutos || 30, true); break;
+        case 'desinstalar': aviso('desinstalar', 'Desinstalando ' + p.alvo); await cx.tarefa('desinstalar', { app_id: p.app_id }); aviso('ok', p.alvo + ' removido'); break;
+        case 'encerrar': await cx.pedir('encerrar', { nome: p.alvo }); aviso('ok', 'Processo encerrado'); break;
+        case 'limpar_temp': { const r = await cx.tarefa('limpar_temp'); aviso('ok', bytes(r.liberado) + ' liberados'); break; }
+        case 'esvaziar_lixeira': { const r = await cx.pedir('esvaziar_lixeira'); aviso('ok', bytes(r.liberado) + ' liberados'); break; }
+        case 'atualizar_app': aviso('atualizar', 'Atualizando…'); await cx.tarefa('atualizar_app', { id: p.alvo }); aviso('ok', 'Atualizado'); break;
+        case 'atualizar_todos': aviso('atualizar', 'Atualizando tudo…'); await cx.tarefa('atualizar_todos'); aviso('ok', 'Tudo atualizado'); break;
+      }
+      p.estado = 'feito';
+    } catch (e) { p.estado = 'erro'; erro(e); }
+    salvarChat(); if (pagina === 'assistente') render();
+  }
+
+  async function ouvirUmaVez() {
+    if (!prefs.voz) {
+      prefs.voz = true;
+      salvarPrefs();
+    }
+    const fab = $('#fab');
+    if (Voz.ouvindo) { Voz.parar(); fab.classList.remove('ouvindo'); return; }
+    Voz.desbloquear();
+    ultimaFoiVoz = true;
+    fab.classList.add('ouvindo');
+    aviso('microfone', 'Ouvindo… Fale agora', 3000);
+    try {
+      const frase = await Voz.ouvir(t => { if (t) { $('#avisos').innerHTML = ''; aviso('microfone', t, 3000); } });
+      fab.classList.remove('ouvindo');
+      if (!frase) return;
+      aviso('microfone', 'Você disse: "' + frase + '"', 4000);
+      const resposta = await executarFrase(frase);
+      if (resposta) Voz.falar(resposta);
+    } catch (e) {
+      fab.classList.remove('ouvindo');
+      erro(e);
+      aviso('alerta', e.message || 'Erro ao ouvir microfone', 6000);
+    }
+  }
+
+  /* modo conversa contínua, como uma ligação com a IA */
+  let conversaAtiva = false;
+  async function modoConversa() {
+    if (!Voz.suportaOuvir) { erro(new Error('Este navegador não reconhece voz. No iPhone use o Safari; no Android, o Chrome.')); return; }
+    const caixa = $('#voz'), fala = $('#voz-fala');
+    conversaAtiva = true; ultimaFoiVoz = true;
+    caixa.className = 'on ouvindo';
+    $('#voz-fechar').innerHTML = I('cancelar', 'g'); $('#voz-fechar').setAttribute('aria-label', 'Encerrar conversa');
+    $('#voz-teclado').innerHTML = I('teclado', 'g'); $('#voz-teclado').setAttribute('aria-label', 'Modo texto');
+    let silencios = 0;
+    while (conversaAtiva) {
+      caixa.className = 'on ouvindo'; fala.textContent = '…';
+      let frase = '';
+      try { frase = await Voz.ouvir(t => { fala.textContent = t; }); } catch (e) { fala.textContent = e.message; await new Promise(s => setTimeout(s, 2500)); break; }
+      if (!conversaAtiva) break;
+      if (!frase) { if (++silencios >= 3) break; continue; }
+      silencios = 0;
+      if (/^(tchau|encerrar|sair|parar|obrigad[oa],? (e )?tchau)$/i.test(Voz.normalizar(frase))) break;
+      caixa.className = 'on pensando'; fala.textContent = frase;
+      let resposta = '';
+      try { resposta = await executarFrase(frase); } catch (e) { resposta = e.message; }
+      if (!conversaAtiva) break;
+      if (resposta) {
+        caixa.className = 'on falando'; fala.textContent = resposta;
+        await new Promise(ok => Voz.falar(resposta, ok));
+      }
+    }
+    fecharConversa();
+  }
+  function fecharConversa() { conversaAtiva = false; Voz.parar(); $('#voz').className = ''; if (pagina === 'assistente') render(); }
+  $('#voz-fechar').addEventListener('click', fecharConversa);
+  $('#voz-teclado').addEventListener('click', () => { fecharConversa(); irPara('assistente'); setTimeout(() => $('#msg') && $('#msg').focus(), 100); });
+  $('#fab').addEventListener('click', ouvirUmaVez);
+
+  /* ------------------------------------------------------------------ páginas */
+  const PAG = {};
+
+  let camAtiva = false, camAuto = false, camUltima = null, camBuscando = false;
+  let camFullHD = prefs.camFullHD || false;
+
+  async function capturarCam() {
+    if (camBuscando || !pcLigado()) return;
+    camBuscando = true;
+    try {
+      let r = null;
+      const larguraReq = camFullHD ? 1920 : 640;
+      const qualReq = camFullHD ? 80 : 55;
+
+      // 1. Tenta rota HTTP direta se estiver no mesmo host / túnel Cloudflare (instantâneo, sem delay de MQTT)
+      if (window.location.protocol.startsWith('http')) {
+        try {
+          const ctrl = new AbortController();
+          const tId = setTimeout(() => ctrl.abort(), camFullHD ? 4000 : 2000);
+          const res = await fetch(`/api/webcam?largura=${larguraReq}&qualidade=${qualReq}&fullhd=${camFullHD ? 1 : 0}`, { signal: ctrl.signal });
+          clearTimeout(tId);
+          if (res.ok) r = await res.json();
+        } catch (_) {}
+      }
+      // 2. Se não conseguiu via HTTP, pede via canal MQTT seguro (otimizado para pacote único)
+      if (!r || !r.jpeg) {
+        r = await cx.pedir('webcam', { largura: larguraReq, qualidade: qualReq, fullhd: camFullHD, aprimorar: true }, { tempo: 8000 });
+      }
+      if (r && r.jpeg) {
+        camUltima = r;
+        const imgEl = $('#img-cam');
+        if (imgEl) imgEl.src = 'data:image/jpeg;base64,' + r.jpeg;
+        const imgFs = $('#img-cam-fs');
+        if (imgFs) imgFs.src = 'data:image/jpeg;base64,' + r.jpeg;
+
+        const resTxt = r.largura ? `${r.largura}x${r.altura} · ` : '';
+        const horaTxt = new Date().toLocaleTimeString('pt-BR');
+        const tsEl = $('#cam-ts');
+        if (tsEl) tsEl.textContent = resTxt + horaTxt;
+        const tsFs = $('#cam-fs-ts');
+        if (tsFs) tsFs.textContent = resTxt + horaTxt;
+      } else if (r && r.erro) {
+        aviso('alerta', r.erro, 4000);
+      }
+    } catch (e) {
+      camAuto = false;
+    } finally {
+      camBuscando = false;
+    }
+  }
+
+  function abrirCamTelaCheia() {
+    camAtiva = true;
+    camAuto = true;
+    camFullHD = true;
+    prefs.camFullHD = true;
+    salvarPrefs();
+
+    let overlay = document.getElementById('cam-fullscreen-overlay');
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'cam-fullscreen-overlay';
+      overlay.className = 'cam-fullscreen-overlay';
+      document.body.appendChild(overlay);
+    }
+
+    function atualizarModal() {
+      const resTxt = camUltima && camUltima.largura ? `${camUltima.largura}x${camUltima.altura} · ` : '';
+      const horaTxt = new Date().toLocaleTimeString('pt-BR');
+      overlay.innerHTML = `
+        <div class="cam-fs-topbar">
+          <div class="linha" style="gap:10px; flex-wrap:wrap;">
+            <span class="cam-tag"><span class="${camAuto ? 'ponto-vivo' : ''}"></span><b>${camAuto ? 'AO VIVO' : 'PAUSADO'}</b></span>
+            <span class="chip on" style="font-weight:700;">${camFullHD ? '1080p FULL HD' : 'HD 720p'}</span>
+            <span class="suave peq" id="cam-fs-ts">${resTxt}${horaTxt}</span>
+          </div>
+          <div class="linha" style="gap:8px; flex-wrap:wrap;">
+            <button class="bt ${camFullHD ? 'ativo cheio' : ''}" id="bt-fs-fhd" title="Alternar Full HD">
+              ${I('expandir')}<span>${camFullHD ? 'Full HD 1080p' : 'HD Padrão'}</span>
+            </button>
+            <button class="bt ${camAuto ? 'ativo cheio' : ''}" id="bt-fs-auto" title="${camAuto ? 'Pausar' : 'Ao vivo'}">
+              ${I(camAuto ? 'pausar' : 'ao_vivo')}<span>${camAuto ? 'Pausar' : 'Ao vivo'}</span>
+            </button>
+            <button class="bt" id="bt-fs-download" title="Salvar Foto">${I('baixar')}<span>Salvar Foto</span></button>
+            <button class="bt" id="bt-fs-fechar" title="Sair da tela cheia">${I('cancelar')}<span>Sair</span></button>
+          </div>
+        </div>
+        <div class="cam-fs-body">
+          <img id="img-cam-fs" alt="Webcam Full HD" src="${camUltima && camUltima.jpeg ? 'data:image/jpeg;base64,' + camUltima.jpeg : ''}">
+        </div>
+      `;
+
+      overlay.querySelector('#bt-fs-fhd').onclick = () => {
+        camFullHD = !camFullHD;
+        prefs.camFullHD = camFullHD;
+        salvarPrefs();
+        aviso('camera', camFullHD ? 'Modo Full HD ativado (1080p)' : 'Modo HD Padrão', 2000);
+        atualizarModal();
+        capturarCam();
+      };
+      overlay.querySelector('#bt-fs-auto').onclick = () => {
+        camAuto = !camAuto;
+        atualizarModal();
+        if (camAuto) capturarCam();
+      };
+      overlay.querySelector('#bt-fs-download').onclick = () => {
+        if (!camUltima || !camUltima.jpeg) return;
+        const a = document.createElement('a');
+        a.href = 'data:image/jpeg;base64,' + camUltima.jpeg;
+        a.download = `webcam-fullhd-${Date.now()}.jpg`;
+        a.click();
+        aviso('ok', 'Foto Full HD salva com sucesso!');
+      };
+      overlay.querySelector('#bt-fs-fechar').onclick = () => {
+        overlay.classList.remove('visivel');
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        }
+      };
+    }
+
+    atualizarModal();
+    overlay.classList.add('visivel');
+    if (overlay.requestFullscreen) {
+      overlay.requestFullscreen().catch(() => {});
+    }
+    capturarCam();
+  }
+
+  PAG.inicio = {
+    html() {
+      const est = estadoPC(), [rotulo, ic] = ESTADOS[est];
+      const r = cx && cx.resumo, on = est === 'ligado';
+      const cls = on ? 'ligado' : est === 'ligando' ? 'ligando' : 'apagado';
+      const traco = est === 'repouso' ? 'stroke-dasharray="4 14"' : est === 'ligando' ? 'stroke-dasharray="150 600"' : '';
+      const subt = on && r ? `ligado há ${duracao(r.uptime_s)}` : cx && cx.estado ? 'última notícia ' + ha(cx.estado.ts) : '';
+      const acoes = on
+        ? '<div class="acoes-energia">' + ['desligar', 'reiniciar', 'hibernar', 'suspender', 'bloquear', 'desbloquear'].map(m => btn(m === 'desbloquear' ? 'trava' : m, m === 'desbloquear' ? 'Desbloquear PC' : nomeIcone(m), '', `data-energia="${m}"`)).join('') + '</div>'
+        : est === 'ligando' ? '' : btn('ligar', 'Ligar à distância', 'g cheio texto', 'data-a="ligar" style="padding:0 26px"').replace('</button>', '<span>Ligar</span></button>');
+      const h = historico && historico.amostras ? historico.amostras.slice(-48) : [];
+      const tile = (icn, dicaT, valor, unid, pct, serie, extra, acao, liveKey, extraKey) => `
+        <div class="metrica ${on ? '' : 'suave'} ${acao ? 'clicavel' : ''}" data-dica="${esc(dicaT)}" ${acao ? `data-a="${acao}"` : ''}>
+          <div class="topo">${I(icn)}<span class="peq suave"${extraKey ? ` data-live="${extraKey}"` : ''}>${extra || ''}</span></div>
+          <div class="num"><span${liveKey ? ` data-live="${liveKey}"` : ''}>${valor}</span><small>${unid || ''}</small></div>
+          ${pct != null ? `<div class="barra fina"><i${liveKey ? ` data-live-bar="${liveKey}"` : ''} style="width:${Math.max(0, Math.min(100, pct || 0))}%"></i></div>` : ''}
+          ${serie ? grafico(serie, { cls: 'faisca', altura: 34, max: 100 }) : ''}
+        </div>`;
+      const rr = on && r ? r : null;
+
+      // Card da Webcam na área central
+      const camSecao = on ? `
+        <section class="cartao vidro c12" style="padding: 16px;">
+          <div class="linha" style="justify-content: space-between; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+            <div class="linha" style="gap: 8px;">
+              <span class="chip on">${I('camera', 'p')}<b>Webcam ao Vivo</b></span>
+              <span class="chip ${camFullHD ? 'on' : ''}" style="font-weight:700;">${camFullHD ? 'Full HD 1080p' : 'HD 720p'}</span>
+              <span class="suave peq">Verificação visual do computador e ambiente</span>
+            </div>
+            <div class="linha" style="gap: 8px; flex-wrap:wrap;">
+              <button class="bt ${camFullHD ? 'ativo cheio' : ''}" data-a="cam-fullhd" data-dica="Alternar modo Full HD (1080p)" aria-label="Full HD">
+                ${I('expandir')}<span>${camFullHD ? 'Full HD 1080p' : 'Full HD'}</span>
+              </button>
+              <button class="bt" data-a="cam-tela-cheia" data-dica="Abrir câmera em tela cheia Full HD" aria-label="Tela Cheia">
+                ${I('ver_tela')}<span>Tela cheia</span>
+              </button>
+              ${btn('recarregar', 'Atualizar Foto', '', 'data-a="cam-snap"')}
+              <button class="bt ${camAuto ? 'ativo cheio' : ''}" data-a="cam-auto" data-dica="Transmissão contínua da webcam" aria-label="Ao vivo">
+                ${I(camAuto ? 'pausar' : 'ao_vivo')}<span>${camAuto ? 'Pausar' : 'Ao vivo'}</span>
+              </button>
+              <button class="bt" data-a="cam-fechar" data-dica="Ocultar webcam">${I('cancelar')}</button>
+            </div>
+          </div>
+          <div class="painel-cam" id="box-cam" data-a="cam-tela-cheia" style="cursor:pointer" title="Toque para abrir em tela cheia Full HD">
+            ${camUltima && camUltima.jpeg 
+              ? `<img id="img-cam" alt="Transmissão da Webcam" src="data:image/jpeg;base64,${camUltima.jpeg}">`
+              : `<div class="vazio" style="padding: 30px 0;"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq" style="margin-top:10px">Conectando à câmera…</span></div>`
+            }
+            <div class="cam-overlay">
+              <div class="linha" style="justify-content: space-between; width: 100%;">
+                <div class="cam-tag">
+                  <span class="${camAuto ? 'ponto-vivo' : ''}"></span>
+                  <span>${camAuto ? (camFullHD ? 'AO VIVO · FULL HD' : 'AO VIVO') : 'WEBCAM PC'}</span>
+                </div>
+                <div class="cam-tag" id="cam-ts">
+                  ${camUltima ? (camUltima.largura ? `${camUltima.largura}x${camUltima.altura} · ` : '') + new Date((camUltima.ts || Date.now() / 1000) * 1000).toLocaleTimeString('pt-BR') : 'Conectando'}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>` : '';
+
+      return `<div class="grade">
+        <section class="cartao vidro c12 heroi">
+          <button class="orbe ${cls}" data-a="orbe" aria-label="${esc(rotulo)}" data-dica="${on ? 'Opções de energia' : 'Ligar o PC'}">
+            <svg class="anel" viewBox="0 0 210 210"><circle cx="105" cy="105" r="98" fill="none" stroke="currentColor" stroke-opacity=".13" stroke-width="6"/>
+              <circle cx="105" cy="105" r="98" fill="none" style="stroke:var(--destaque)" stroke-width="6" stroke-linecap="round" ${traco} opacity="${on || est === 'ligando' ? 1 : est === 'repouso' ? .8 : .25}"/></svg>
+            <div class="miolo">${I(ic)}</div>
+          </button>
+          <div class="info-heroi">
+            <div class="estado-txt">${esc(rotulo)}</div>
+            <div class="suave" data-live="uptime">${esc(subt)}</div>
+            <div class="chips">
+              <span class="chip" data-dica="Conexão segura">${I('seguranca', 'p')}${cx && cx.demo ? 'demo' : 'AES-256'}</span>
+              <span class="chip" data-dica="Ponte de ligação">${I('ponte', 'p')}${espOnline() ? 'online' : 'offline'}</span>
+              ${rr && rr.bateria ? `<span class="chip" data-dica="Bateria">${I('bateria', 'p')}${rr.bateria.pct}%</span>` : ''}
+              ${on ? `<button class="chip ${camAtiva ? 'on' : ''}" data-a="cam-toggle" style="cursor:pointer">${I('camera', 'p')}Webcam</button>` : ''}
+            </div>
+            <div class="linha botoes-heroi">${acoes}</div>
+          </div>
+        </section>
+        ${camAtiva ? camSecao : ''}
+        <section class="cartao vidro c12 atalhos-polegar-box">
+          <div class="atalhos-polegar">
+            <button type="button" class="atalho-pol" data-ir="tela">${I('tela')}<span>Tela 60 FPS</span></button>
+            <button type="button" class="atalho-pol" data-ir="mouse">${I('mouse')}<span>Mouse/Tecl.</span></button>
+            <button type="button" class="atalho-pol" data-ir="saude">${I('saude')}<span>Setup 3D</span></button>
+            <button type="button" class="atalho-pol" data-ir="assistente">${I('assistente')}<span>Assistente</span></button>
+          </div>
+        </section>
+        ${htmlCardPonteMotorola()}
+        ${on ? htmlBannerSaudeTempoReal(rr, cache.saude) : ''}
+        <section class="cartao vidro c12">
+          <div class="metricas">
+            ${tile('cpu', 'Processador (Toque para diagnóstico de processos)', rr ? n1(rr.cpu) : '—', '%', rr && rr.cpu, h.map(a => a.cpu), '', 'diagnostico-recursos', 'cpu')}
+            ${tile('ram', 'Memória RAM (Toque para ver consumo e liberar RAM)', rr ? n1(rr.ram_pct) : '—', '%', rr && rr.ram_pct, h.map(a => a.ram), rr ? bytes(rr.ram_usada) : '', 'diagnostico-recursos', 'ram', 'ram-extra')}
+            ${tile('temp', 'Temperatura do processador', rr && rr.temp_cpu != null ? Math.round(rr.temp_cpu) : '—', '°C', rr && rr.temp_cpu, h.map(a => a.temp), '', '', 'temp')}
+            ${tile('disco', 'Disco do sistema', rr && rr.disco_sistema_pct != null ? n1(rr.disco_sistema_pct) : '—', '%', rr && rr.disco_sistema_pct, null, '', '', 'disco')}
+            ${tile('rede', 'Rede (download / upload)', rr ? velocidade(rr.rede_down) : '—', '', null, null, rr ? '↑ ' + velocidade(rr.rede_up) : '', '', 'rede', 'rede-extra')}
+            ${tile('uptime', 'Tempo ligado', rr ? duracao(rr.uptime_s) : '—', '', null, null, '', '', 'uptime-val')}
+          </div>
+        </section>
+        ${htmlCardBrilhoVolume(false)}
+      </div>`;
+    },
+    montar() {
+      if (pcLigado()) {
+        montarControlesHardwareEventos();
+        carregarHardwareControles();
+      }
+      if (pcLigado() && Date.now() - ultimoHistorico > 300000) {
+        ultimoHistorico = Date.now();
+        cx.pedir('historico').then(h => { historico = h; if (pagina === 'inicio') render(); }).catch(() => { });
+      }
+      if (camAtiva && pcLigado()) {
+        if (!camUltima) capturarCam();
+        repetir('cam', () => { if (camAuto && camAtiva && !camBuscando) capturarCam(); }, 650);
+      }
+    }
+  };
+
+  function avaliarSaudeTempoReal(rr, s) {
+    const cpu = s && s.cpu ? Number(s.cpu.uso) : (rr && rr.cpu != null ? Number(rr.cpu) : null);
+    const ramPct = s && s.ram ? Number(s.ram.pct) : (rr && rr.ram_pct != null ? Number(rr.ram_pct) : null);
+    const temp = s && s.cpu && s.cpu.temp != null ? Number(s.cpu.temp) : (rr && rr.temp_cpu != null ? Number(rr.temp_cpu) : null);
+    let discoPct = rr && rr.disco_sistema_pct != null ? Number(rr.disco_sistema_pct) : null;
+    let ssdLivreGB = null;
+    const parts = (s && s.particoes) || (cache.arm && cache.arm.particoes) || [];
+    const partC = parts.find(p => String(p.unidade || '').toUpperCase().startsWith('C:'));
+    if (partC) {
+      if (partC.pct != null) discoPct = Number(partC.pct);
+      if (partC.livre != null) ssdLivreGB = Number(partC.livre) / (1024 ** 3);
+    }
+
+    const criticos = [];
+    const atencoes = [];
+    const recs = [];
+
+    if (ramPct != null) {
+      if (ramPct > 90) {
+        criticos.push(`RAM crítica (${n1(ramPct)}%)`);
+        recs.push('RAM acima de 90%: clique em "Otimizar Agora" ou encerre abas/apps pesados para evitar travamentos.');
+      } else if (ramPct >= 78) {
+        atencoes.push(`RAM elevada (${n1(ramPct)}%)`);
+        recs.push('RAM acima de 78%: revise processos em 2º plano ou clique em "Otimizar Agora" para liberar memória.');
+      }
+    }
+    if (ssdLivreGB != null) {
+      if (ssdLivreGB < 10) {
+        criticos.push(`SSD C: crítico (${ssdLivreGB.toFixed(1).replace('.', ',')} GB livres)`);
+        recs.push('SSD com menos de 10 GB livres: limpe temporários agora e mova vídeos/downloads para o HD D:.');
+      } else if (ssdLivreGB < 20) {
+        atencoes.push(`SSD C: baixo (${ssdLivreGB.toFixed(1).replace('.', ',')} GB livres)`);
+        recs.push('Mantenha o SSD com mais de 25 GB livres para velocidade máxima do TRIM.');
+      }
+    } else if (discoPct != null) {
+      if (discoPct >= 95) {
+        criticos.push(`SSD C: quase lotado (${n1(discoPct)}%)`);
+        recs.push('Disco C: acima de 95%: limpe temporários imediatamente para evitar lentidão.');
+      } else if (discoPct >= 86) {
+        atencoes.push(`SSD C: elevado (${n1(discoPct)}%)`);
+        recs.push('Disco C: acima de 86%: recomenda-se limpar caches descartáveis em breve.');
+      }
+    }
+    if (temp != null) {
+      if (temp > 88) {
+        criticos.push(`CPU muito quente (${Math.round(temp)} °C)`);
+        recs.push('Temperatura crítica (>88 °C): reduza a carga agora e verifique a ventilação/cooler.');
+      } else if (temp >= 80) {
+        atencoes.push(`Temperatura elevada (${Math.round(temp)} °C)`);
+        recs.push('Temperatura acima de 80 °C: acompanhe a refrigeração durante tarefas pesadas.');
+      }
+    }
+    if (cpu != null && cpu >= 92) {
+      atencoes.push(`CPU saturada (${n1(cpu)}%)`);
+      recs.push('Uso de CPU acima de 92%: abra "Ver Processos" para identificar o processo que está travando.');
+    }
+    if (s && Array.isArray(s.processos) && s.processos.length && (criticos.length || atencoes.length)) {
+      const top = s.processos[0];
+      recs.push(`Maior consumo no momento: ${top.nome} (${bytes(top.mem)} · ${n1(top.cpu)}% CPU).`);
+    }
+
+    if (criticos.length) {
+      return {
+        classe: 'vermelho',
+        badge: 'NÃO RECOMENDADO CONTINUAR',
+        titulo: 'Estado Crítico — Risco de Travamento',
+        resumo: criticos.join(' · '),
+        recs
+      };
+    }
+    if (atencoes.length) {
+      return {
+        classe: 'amarelo',
+        badge: 'OTIMIZAR EM BREVE',
+        titulo: 'Atenção — Desempenho Sob Carga',
+        resumo: atencoes.join(' · '),
+        recs
+      };
+    }
+    return {
+      classe: 'verde',
+      badge: 'PODE CONTINUAR',
+      titulo: 'PC Saudável e Rápido',
+      resumo: 'CPU, RAM e SSD dentro dos parâmetros ideais em tempo real.',
+      recs: ['Sistema fluido e pronto para uso contínuo. Use "Otimizar Agora" sempre que quiser liberar RAM e temporários.']
+    };
+  }
+
+  function htmlBannerSaudeTempoReal(rr, s) {
+    if (!rr && !s) return '';
+    const ev = avaliarSaudeTempoReal(rr, s);
+    return `<section class="cartao vidro c12 saude-banner-rt ${ev.classe}" aria-live="polite">
+      <div class="saude-rt-topo">
+        <div class="saude-rt-info">
+          <div class="linha" style="gap:8px;flex-wrap:wrap;align-items:center">
+            <span class="saude-rt-dot"></span>
+            <b style="font-size:16px">${esc(ev.titulo)}</b>
+            <span class="saude-rt-badge">${esc(ev.badge)}</span>
+          </div>
+          <div class="suave peq" style="margin-top:4px">${esc(ev.resumo)}</div>
+        </div>
+        <div class="linha" style="gap:8px;flex-wrap:wrap">
+          <button class="bt cheio" data-a="otimizar-rapido" style="gap:6px">${I('energia', 'p')}<span>Otimizar Agora</span></button>
+          <button class="bt" data-a="diagnostico-recursos" style="gap:6px">${I('ram', 'p')}<span>Ver Processos</span></button>
+        </div>
+      </div>
+      <ul class="saude-rec-lista">${ev.recs.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+    </section>`;
+  }
+
+  PAG.saude = {
+    html() {
+      const s = cache.saude;
+      if (s && s.hardware) window._ultimoHw = s.hardware;
+      if (!pcLigado()) return offline();
+      if (!s) return carregando();
+      const h = historico && historico.amostras || [];
+      const alertas = s.alertas.length ? s.alertas.map(a => `<div class="alerta">${I(a.icone || 'alerta')}<span>${esc(a.texto)}</span></div>`).join('') : `<div class="linha suave">${I('ok')}<span>Nenhum problema encontrado</span></div>`;
+      const sensores = (s.temperaturas || []).slice(0, 12).map(t => `<div class="linha sep"><span class="suave">${esc(t.nome)}${t.grupo && t.grupo !== 'acpi' ? ' · ' + esc(String(t.grupo).split('/').pop().trim()) : ''}</span><b>${Math.round(t.valor)} °C</b></div>`).join('');
+      const gpus = (s.gpu || []).map(g => `<div class="col"><b>${esc(g.nome)}</b>
+        <div class="linha sep"><span class="linha" data-dica="Uso">${I('gpu', 'p')}${g.uso != null ? Math.round(g.uso) + '%' : '—'}</span><span class="linha" data-dica="Temperatura">${I('temp', 'p')}${g.temp != null ? Math.round(g.temp) + ' °C' : '—'}</span><span class="linha" data-dica="Memória de vídeo">${I('ram', 'p')}${g.mem_total_mb ? bytes(g.mem_usada_mb * 1048576) + ' / ' + bytes(g.mem_total_mb * 1048576) : '—'}</span></div>
+        ${g.uso != null ? barra(g.uso, 'fina') : ''}</div>`).join('') || vazio('gpu', 'Sem dados da placa de vídeo');
+      return `<div class="grade">
+        ${htmlBannerSaudeTempoReal(cx && cx.resumo, s)}
+        <section class="cartao vidro c4">${cab('pontuacao', 'Pontuação de saúde')}
+          <div class="col" style="align-items:center">${anel(s.pontuacao, 150, 12, s.pontuacao)}</div>
+          <div class="col" style="margin-top:14px">${alertas}</div></section>
+        <section class="cartao vidro c8">${cab('cpu', 'Processador', `<span class="suave peq">${esc(s.processador || '')}</span>`)}
+          <div class="linha sep" style="align-items:flex-end">
+            <div class="num g">${n1(s.cpu.uso)}<small>%</small></div>
+            <div class="col" style="align-items:flex-end;gap:4px">
+              <span class="linha" data-dica="Temperatura">${I('temp', 'p')}<b>${s.cpu.temp != null ? Math.round(s.cpu.temp) + ' °C' : '—'}</b></span>
+              <span class="linha suave peq" data-dica="Frequência">${s.cpu.freq_mhz ? (s.cpu.freq_mhz / 1000).toFixed(2).replace('.', ',') + ' GHz' : ''} · ${s.nucleos}N/${s.threads}T</span>
+            </div></div>
+          <div class="nucleos" style="margin-top:12px" data-dica="Uso de cada núcleo">${s.cpu.nucleos.map(v => `<i style="height:${Math.max(4, v)}%"></i>`).join('')}</div>
+          <div style="margin-top:14px" data-dica="Histórico de 24 horas">${grafico(h.map(a => a.cpu), { altura: 70, max: 100 }) || ''}</div></section>
+        <section class="cartao vidro c6">${cab('ram', 'Memória RAM')}
+          <div class="linha sep"><div class="num">${n1(s.ram.pct)}<small>%</small></div><span class="suave">${bytes(s.ram.usada)} / ${bytes(s.ram.total)}</span></div>
+          <div style="margin:10px 0">${barra(s.ram.pct)}</div>
+          <div class="linha sep suave peq"><span>Memória virtual</span><span>${n1(s.ram.swap_pct)}% de ${bytes(s.ram.swap_total)}</span></div>
+          <div style="margin-top:12px">${grafico(h.map(a => a.ram), { altura: 56, max: 100 })}</div></section>
+        <section class="cartao vidro c6">${cab('temp', 'Temperaturas')}
+          <div class="col">${sensores || vazio('temp', 'Instale o LibreHardwareMonitor para ver as temperaturas (veja o LEIA-ME)')}</div>
+          ${h.some(a => a.temp) ? `<div style="margin-top:12px">${grafico(h.map(a => a.temp), { altura: 56, min: 20, max: 100 })}</div>` : ''}</section>
+        <section class="cartao vidro c6">${cab('gpu', 'Placa de vídeo')}<div class="col">${gpus}</div></section>
+        <section class="cartao vidro c6">${cab('disco', 'Discos físicos')}<div class="lista">${discosFisicos(s.discos)}</div></section>
+        <section class="cartao vidro c6">${cab('rede', 'Rede')}
+          <div class="linha sep"><div class="col" style="gap:2px"><span class="suave peq">↓</span><div class="num">${velocidade(s.rede.down)}</div></div>
+          <div class="col" style="gap:2px;align-items:flex-end"><span class="suave peq">↑</span><div class="num">${velocidade(s.rede.up)}</div></div></div></section>
+        <section class="cartao vidro c6">${cab('bateria', 'Bateria')}
+          ${s.bateria ? `<div class="linha sep"><div class="num">${s.bateria.pct}<small>%</small></div><span class="suave">${s.bateria.carregando ? 'na tomada' : s.bateria.restante_min ? duracao(s.bateria.restante_min * 60) + ' restantes' : 'na bateria'}</span></div><div style="margin-top:10px">${barra(s.bateria.pct)}</div>` : vazio('bateria', 'Computador sem bateria')}</section>
+        <section class="cartao vidro c12">${cab('hardware', 'Mapa 3D/2D do Sistema & Conectores de Hardware')}
+          ${window.Hardware2D ? window.Hardware2D.renderizarSecao(s.hardware || window._ultimoHw, 'hw2d-saude') : ''}
+        </section>
+        <section class="cartao vidro c12">${cab('processos', 'Processos', btn('recarregar', 'Atualizar', 'p r', 'data-a="saude"'))}
+          <div class="lista">${(s.processos || []).map(p => `<div class="item"><div class="ico">${I('processos')}</div><div class="meio"><b>${esc(p.nome)}</b><span>${p.pids.length > 1 ? p.pids.length + ' processos · ' : ''}${bytes(p.mem)}</span></div>
+            <b style="min-width:54px;text-align:right">${n1(p.cpu)}%</b>${btn('encerrar', 'Encerrar processo', 'p r', `data-encerrar="${esc(p.nome)}"`)}</div>`).join('')}</div></section>
+      </div>`;
+    },
+    montar() {
+      if (!pcLigado()) return;
+      const buscar = () => {
+        if (saudeBuscando) return;  // não empilha pedidos se o PC estiver lento
+        saudeBuscando = true;
+        cx.pedir('saude').then(s => { cache.saude = s; if (pagina === 'saude' && !document.querySelector('#fundo.on')) render(); })
+          .catch(e => { if (!cache.saude) erro(e); }).finally(() => { saudeBuscando = false; });
+      };
+      if (!cache.saude) buscar();
+      repetir('saude', buscar, 3000);
+      if (!historico || Date.now() - ultimoHistorico > 300000) { ultimoHistorico = Date.now(); cx.pedir('historico').then(h => { historico = h; }).catch(() => { }); }
+    }
+  };
+
+  function discosFisicos(discos) {
+    if (discos == null) return `<div class="vazio"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq">Lendo a saúde dos discos…</span></div>`;
+    if (!discos.length) return vazio('disco', 'Sem dados físicos (rode o agente como administrador)');
+    return discos.map(d => {
+      const ok = !d.saude || /healthy|íntegro|ok/i.test(d.saude);
+      return `<div class="item"><div class="ico" data-dica="${ok ? 'Disco saudável' : 'Atenção: ' + esc(d.saude)}">${I(ok ? 'ok' : 'alerta')}</div>
+        <div class="meio"><b>${esc(d.nome)}</b><span>${esc([d.tipo && d.tipo !== 'Unspecified' ? d.tipo : '', d.barramento, bytes(d.tamanho)].filter(Boolean).join(' · '))}</span></div>
+        <div class="col" style="gap:2px;align-items:flex-end;font-size:14px">
+          ${d.temp != null ? `<span class="linha" data-dica="Temperatura">${I('temp', 'p')}${d.temp} °C</span>` : ''}
+          ${d.desgaste != null ? `<span class="linha" data-dica="Desgaste do SSD">${I('pontuacao', 'p')}${d.desgaste}%</span>` : ''}
+          ${d.horas != null ? `<span class="linha suave" data-dica="Horas ligado">${I('uptime', 'p')}${Math.round(d.horas).toLocaleString('pt-BR')} h</span>` : ''}
+        </div></div>`;
+    }).join('');
+  }
+
+  function offline() {
+    const est = estadoPC();
+    return `<section class="cartao vidro"><div class="vazio">${I(ESTADOS[est][1], 'gg')}<b style="font-size:20px">${esc(ESTADOS[est][0])}</b>
+      <span>Esta função precisa do PC ligado.</span>${est !== 'ligando' && est !== 'conectando' ? btn('ligar', 'Ligar à distância', 'g cheio texto', 'data-a="ligar" style="padding:0 26px"').replace('</button>', '<span>Ligar</span></button>') : ''}</div></section>`;
+  }
+
+  let pastaAtual = null, pastaDados = null, pastaCarregando = false;
+  let armBuscando = false, armTimer = null;
+  let saudeBuscando = false;
+  PAG.armazenamento = {
+    html() {
+      if (!pcLigado()) return offline();
+      const a = cache.arm;
+      if (!a) return carregando();
+      const parts = a.particoes.map(p => `<section class="cartao vidro c6">${cab('disco', 'Unidade ' + p.unidade, `<b style="font-size:22px">${esc(p.unidade.replace(/\\$/, ''))}</b>`)}
+        <div class="linha sep"><div class="num">${n1(p.pct)}<small>%</small></div><span class="suave">${bytes(p.livre)} livres de ${bytes(p.total)}</span></div>
+        <div style="margin-top:10px">${barra(p.pct)}</div>${p.pct >= 85 ? `<div class="linha peq" style="margin-top:10px">${I('alerta', 'p')}Pouco espaço livre</div>` : ''}</section>`).join('');
+      const pd = pastaDados;
+      const maior = pd && pd.itens.length ? pd.itens[0].tamanho : 1;
+      const itensPasta = pastaCarregando ? carregando() : pd ? (pd.itens.map(i => `<div class="item ${i.pasta ? 'toque' : ''}" ${i.pasta ? `data-pasta="${esc(i.caminho)}"` : ''}>
+          <div class="ico">${I(i.pasta ? 'pasta' : 'instalados')}</div><div class="meio"><b>${esc(i.nome)}</b>${barra(i.tamanho / maior * 100, 'fina')}</div><b style="min-width:72px;text-align:right">${bytes(i.tamanho)}</b></div>`).join('') || vazio('pasta', 'Pasta vazia')) :
+        `<div class="vazio">${btn('pasta', 'Analisar pasta do usuário', 'g r cheio', 'data-a="analisar"')}</div>`;
+      return `<div class="grade">${parts}
+        <section class="cartao vidro c6">${cab('lixeira', 'Lixeira')}
+          <div class="linha sep"><div class="num">${bytes(a.lixeira.tamanho)}</div>${btn('lixeira', 'Esvaziar lixeira', 'g r perigo', 'data-a="lixeira"' + (a.lixeira.tamanho ? '' : ' disabled'))}</div>
+          <span class="suave peq">${a.lixeira.itens} itens</span></section>
+        <section class="cartao vidro c6">${cab('limpar', 'Arquivos temporários')}
+          <div class="linha sep"><div class="num">${bytes(a.temporarios)}</div>${btn('limpar', 'Limpar temporários', 'g r perigo', 'data-a="limpar"')}</div>
+          <span class="suave peq">Apaga só os que têm mais de 1 dia</span></section>
+        <section class="cartao vidro c12">${cab('disco', 'Discos físicos')}<div class="lista">${discosFisicos(a.fisicos)}</div></section>
+        <section class="cartao vidro c12">${cab('pasta', 'O que ocupa espaço', pd ? `${pd.pai ? btn('voltar', 'Pasta anterior', 'p r', `data-pasta="${esc(pd.pai)}"`) : ''}${btn('recarregar', 'Analisar de novo', 'p r', `data-pasta="${esc(pd.caminho)}"`)}` : '')}
+          ${pd ? `<div class="suave peq" style="margin:-6px 0 10px;word-break:break-all">${esc(pd.caminho)}${pd.parcial ? ' · resultado parcial' : ''}</div>` : ''}
+          <div class="lista">${itensPasta}</div></section>
+      </div>`;
+    },
+    montar() {
+      // a saúde dos discos chega depois (leitura lenta no PC): pergunta de novo até vir
+      if (!pcLigado() || armBuscando || (cache.arm && (cache.arm.fisicos != null || armTimer))) return;
+      armBuscando = true;
+      cx.pedir('armazenamento').then(a => {
+        armBuscando = false; cache.arm = a;
+        if (a.fisicos == null) armTimer = setTimeout(() => { armTimer = null; if (pagina === 'armazenamento') PAG.armazenamento.montar(); }, 5000);
+        if (pagina === 'armazenamento') render();
+      }).catch(e => { armBuscando = false; erro(e); });
+    }
+  };
+  async function analisarPasta(caminho) {
+    pastaCarregando = true; render();
+    try { pastaDados = await cx.tarefa('analisar_pasta', { caminho }); pastaAtual = pastaDados.caminho; }
+    catch (e) { erro(e); } finally { pastaCarregando = false; if (pagina === 'armazenamento') render(); }
+  }
+
+  let abaApps = 'instalados', buscaApps = '';
+  PAG.apps = {
+    html() {
+      if (!pcLigado()) return offline();
+      const seg = ['instalados', 'atualizacoes', 'atalhos'].map(a => btn(a, nomeIcone(a), abaApps === a ? 'ativo' : '', `data-aba="${a}"`)).join('');
+      const busca = `<div class="campo" style="flex:1;min-width:180px">${I('buscar')}<input id="busca-apps" type="search" placeholder="Buscar" value="${esc(buscaApps)}" aria-label="Buscar"></div>`;
+      let corpo = carregando();
+      const filtro = l => buscaApps ? l.filter(a => a.nome.toLowerCase().includes(buscaApps.toLowerCase())) : l;
+      if (abaApps === 'instalados' && cache.apps) {
+        const l = filtro(cache.apps.lista);
+        corpo = `<div class="suave peq" style="margin-bottom:8px">${l.length} programas</div><div class="lista">${l.map(a => `<div class="item"><div class="ico">${I('instalados')}</div>
+          <div class="meio"><b>${esc(a.nome)}</b><span>${esc([a.versao, a.editor, a.tamanho ? bytes(a.tamanho) : '', a.instalado].filter(Boolean).join(' · '))}</span></div>
+          ${a.desinstalavel ? btn('desinstalar', 'Desinstalar', 'p r', `data-desinstalar="${esc(a.id)}" data-nome="${esc(a.nome)}"`) : ''}</div>`).join('') || vazio('buscar', 'Nada encontrado')}</div>`;
+        if (cache.apps.aviso) corpo = vazio('info', cache.apps.aviso);
+      } else if (abaApps === 'atualizacoes' && cache.upd) {
+        const l = filtro(cache.upd.lista);
+        corpo = cache.upd.aviso ? vazio('info', cache.upd.aviso) : l.length ? `<div class="linha sep" style="margin-bottom:10px"><span class="suave peq">${l.length} atualizações</span>${btn('atualizacoes', 'Atualizar todos', 'cheio', 'data-a="atualizar-todos"')}</div>
+          <div class="lista">${l.map(a => `<div class="item"><div class="ico">${I('atualizacoes')}</div><div class="meio"><b>${esc(a.nome)}</b><span>${esc(a.versao)} → ${esc(a.nova)}</span></div>
+          ${btn('atualizar', 'Atualizar', 'p r', `data-atualizar="${esc(a.id)}" data-nome="${esc(a.nome)}"`)}</div>`).join('')}</div>` : vazio('ok', 'Tudo atualizado');
+      } else if (abaApps === 'atalhos' && cache.atalhos) {
+        const l = filtro(cache.atalhos.lista);
+        corpo = `<div class="atalhos">${l.map(a => `<div class="item toque" data-abrir="${esc(a.id)}" data-nome="${esc(a.nome)}" data-dica="Abrir no PC"><div class="meio"><b>${esc(a.nome)}</b></div>${I('abrir', 'p')}</div>`).join('') || vazio('buscar', 'Nada encontrado')}</div>`;
+      }
+      return `<section class="cartao vidro"><div class="linha" style="flex-wrap:wrap;margin-bottom:14px"><div class="segmentos">${seg}</div>${busca}${btn('recarregar', 'Atualizar lista', 'r', 'data-a="recarregar-apps"')}</div>${corpo}</section>`;
+    },
+    montar() {
+      if (!pcLigado()) return;
+      const inp = $('#busca-apps');
+      if (inp) inp.addEventListener('input', () => { buscaApps = inp.value; const pos = inp.selectionStart; render(); const n = $('#busca-apps'); n.focus(); n.setSelectionRange(pos, pos); });
+      carregarApps(false);
+    }
+  };
+  function carregarApps(forcar) {
+    const fim = () => { if (pagina === 'apps') render(); };
+    if (abaApps === 'instalados' && (forcar || !cache.apps)) { if (forcar) { cache.apps = null; fim(); } cx.pedir('apps', {}, { tempo: 40000 }).then(r => { cache.apps = r; fim(); }).catch(erro); }
+    if (abaApps === 'atualizacoes' && (forcar || !cache.upd)) { if (forcar) { cache.upd = null; fim(); } cx.tarefa('atualizacoes').then(r => { cache.upd = r; fim(); }).catch(e => { cache.upd = { lista: [], aviso: e.message }; fim(); }); }
+    if (abaApps === 'atalhos' && (forcar || !cache.atalhos)) { if (forcar) { cache.atalhos = null; fim(); } cx.pedir('atalhos', {}, { tempo: 40000 }).then(r => { cache.atalhos = r; fim(); }).catch(erro); }
+  }
+
+  let telaAuto = false, telaMonitor = 1, telaUltima = null, telaBuscando = false;
+  PAG.tela = {
+    html() {
+      if (!pcLigado()) return offline();
+      const t = telaUltima;
+      const img = t ? (t.jpeg ? `<img id="img-tela" alt="Tela do PC" src="data:image/jpeg;base64,${t.jpeg}">` : telaDemo()) : carregando();
+      const numMons = Math.max((t && t.monitores) || 0, 3);
+      const mons = numMons > 1 ? `<div class="segmentos">${Array.from({ length: numMons }, (_, i) => `<button class="bt ${telaMonitor === i + 1 ? 'ativo' : ''}" data-monitor="${i + 1}" data-dica="Monitor ${i + 1}" aria-label="Monitor ${i + 1}"><b>${i + 1}</b></button>`).join('')}</div>` : '';
+      const perf = (window.TelaWebRTC && window.TelaWebRTC.obterPerfil()) || 'equilibrado';
+      const perfis = `<div class="segmentos rtc-perfis" role="group" aria-label="Qualidade WebRTC">
+        <button class="bt ${perf === 'ultra' ? 'ativo' : ''}" data-rtc-perfil="ultra" data-dica="Ultra: 60 FPS · 1080p"><b>60</b></button>
+        <button class="bt ${perf === 'equilibrado' ? 'ativo' : ''}" data-rtc-perfil="equilibrado" data-dica="Equilibrado: 30 FPS · 720p"><b>30</b></button>
+        <button class="bt ${perf === 'eco' ? 'ativo' : ''}" data-rtc-perfil="eco" data-dica="Eco 4G: 15 FPS · 540p"><b>4G</b></button>
+      </div>`;
+      return `<section class="cartao vidro">
+        <div class="linha tela-controles-bar" style="margin-bottom:12px">
+          ${btn(telaAuto ? 'pausar' : 'ao_vivo', telaAuto ? 'Pausar' : 'Ao vivo', telaAuto ? 'ativo' : '', 'data-a="tela-auto"')}
+          ${btn('recarregar', 'Atualizar', '', 'data-a="tela"')}${mons}${perfis}<div class="esp ocultar-mobile" style="flex:1"></div>
+          ${btn('vol_mais', 'Áudio WebRTC', '', 'data-a="rtc-audio"')}
+          ${btn('hardware', 'Google Remote (60 FPS)', 'cheio', 'data-a="abrir-google-remote"')}
+          ${btn('mouse', 'Controlar Mouse/Teclado', '', 'data-ir="mouse"')}
+          ${btn('analisar', 'Analisar com IA', '', 'data-a="tela-ia"')}${btn('expandir', 'Expandir', '', 'data-a="tela-expandir"')}${btn('baixar', 'Baixar imagem', '', 'data-a="tela-baixar"')}
+        </div>
+        <div class="visor" id="visor" style="cursor:crosshair" data-dica="Toque ou arraste na tela para controlar o PC">${img}<div class="marca">${telaAuto ? `<span class="chip">${I('ao_vivo', 'p')}</span>` : ''}${t ? `<span class="chip">${new Date((t.ts || Date.now() / 1000) * 1000).toLocaleTimeString('pt-BR')}</span>` : ''}</div></div>
+        <div class="tela-barra-mobile">
+          <button type="button" class="bt cheio" data-ir="mouse">${I('mouse', 'p')}<span>Mouse & Teclado</span></button>
+          <button type="button" class="bt" data-a="rtc-audio">${I('vol_mais', 'p')}<span>Áudio</span></button>
+          <button type="button" class="bt" data-a="tela-expandir">${I('expandir', 'p')}<span>Tela Cheia</span></button>
+        </div>
+        <div class="linha suave peq" style="margin-top:10px;justify-content:space-between;flex-wrap:wrap;gap:8px">
+          <span id="tela-dica-rodape">${I('seguranca', 'p')}WebRTC 60 FPS + Áudio + Mouse/Teclado completos direto no visor!</span>
+          <span class="linha" style="gap:14px">
+            <a href="#" data-a="rtc-turn" style="color:var(--branco-70);text-decoration:none;font-size:12px">⚙️ TURN 4G</a>
+            <span class="linha">${I('mouse', 'p')}<a href="#/mouse" style="color:var(--destaque);text-decoration:none;font-weight:700">Abrir Trackpad Completo →</a></span>
+          </span>
+        </div>
+      </section>`;
+    },
+    montar() {
+      if (!pcLigado()) return;
+      const visor = $('#visor');
+
+      // Inicia motor WebRTC 60 FPS automaticamente (com fallback inteligente de 6.5s para o modo compatibilidade)
+      if (window.TelaWebRTC && cx && !cx.demo && visor) {
+        telaAuto = true;
+        window.TelaWebRTC.conectar(cx, visor, {
+          monitor: telaMonitor,
+          perfil: window.TelaWebRTC.obterPerfil(),
+          audio: true,
+          onFallback(motivo) {
+            const dica = $('#tela-dica-rodape');
+            if (dica) dica.innerHTML = `${I('seguranca', 'p')}Modo compatibilidade ativo (${esc(motivo)}). Toque na imagem para clicar!`;
+            if (!telaUltima) capturarTela();
+          }
+        });
+      } else if (!telaUltima) {
+        capturarTela();
+      }
+
+      // Polling de fallback só executa quando WebRTC NÃO está ativo
+      repetir('tela', () => {
+        if (window.TelaWebRTC && window.TelaWebRTC.ativo()) return;
+        if (telaAuto && !telaBuscando) capturarTela();
+      }, 150);
+
+      // Função Mesa Digitalizadora (modo fallback JPEG): Toque direto move e clica
+      if (visor) {
+        visor.addEventListener('click', e => {
+          if (window.TelaWebRTC && window.TelaWebRTC.ativo()) return;
+          const img = $('#img-tela');
+          if (!img) return;
+          const rect = img.getBoundingClientRect();
+          const clickX = e.clientX - rect.left;
+          const clickY = e.clientY - rect.top;
+          if (clickX >= 0 && clickX <= rect.width && clickY >= 0 && clickY <= rect.height) {
+            const relX = clickX / rect.width;
+            const relY = clickY / rect.height;
+            if (cx) {
+              cx.pedir('mouse', { tipo: 'posicao_absoluta', relX, relY }).catch(() => {});
+              aviso('mouse', 'Clicado na tela do PC!');
+              if (navigator.vibrate) navigator.vibrate(20);
+            }
+          }
+        });
+      }
+    }
+  };
+  async function capturarTela() {
+    telaBuscando = true;
+    try {
+      telaUltima = await cx.pedir('tela', { monitor: telaMonitor, largura: window.innerWidth > 900 ? 1280 : 960, qualidade: telaAuto ? 48 : 60 }, { tempo: 10000 });
+      const imgEl = $('#img-tela');
+      if (imgEl && telaUltima && telaUltima.jpeg) {
+        imgEl.src = `data:image/jpeg;base64,${telaUltima.jpeg}`;
+        const marcaChips = document.querySelectorAll('#visor .marca .chip');
+        if (marcaChips.length > 0) {
+          const chipHora = marcaChips[marcaChips.length - 1];
+          chipHora.textContent = new Date((telaUltima.ts || Date.now() / 1000) * 1000).toLocaleTimeString('pt-BR');
+        }
+      } else if (pagina === 'tela') {
+        render();
+      }
+    }
+    catch (e) { telaAuto = false; erro(e); } finally { telaBuscando = false; }
+  }
+  function telaDemo() {
+    return `<svg viewBox="0 0 1280 720" style="width:100%;display:block" role="img" aria-label="Tela de exemplo"><rect width="1280" height="720" fill="#0e2a6b"/><rect x="0" y="672" width="1280" height="48" fill="rgba(255,255,255,.12)"/>
+      <rect x="160" y="90" width="760" height="470" rx="14" fill="rgba(255,255,255,.92)"/><rect x="160" y="90" width="760" height="40" rx="14" fill="#fff"/>
+      <rect x="190" y="160" width="420" height="22" rx="8" fill="#0b1f4b" opacity=".8"/><rect x="190" y="200" width="680" height="12" rx="6" fill="#0b1f4b" opacity=".25"/><rect x="190" y="225" width="620" height="12" rx="6" fill="#0b1f4b" opacity=".25"/>
+      <rect x="190" y="270" width="320" height="200" rx="12" fill="#0b1f4b" opacity=".15"/><rect x="540" y="270" width="330" height="200" rx="12" fill="#0b1f4b" opacity=".15"/>
+      <rect x="980" y="120" width="230" height="160" rx="14" fill="rgba(255,255,255,.18)"/><circle cx="620" cy="696" r="14" fill="#fff" opacity=".8"/><circle cx="660" cy="696" r="14" fill="#fff" opacity=".5"/></svg>`;
+  }
+
+  PAG.assistente = {
+    html() {
+      const msgs = chat.map((m, i) => {
+        if (m.papel === 'user') return `<div class="balao eu">${esc(m.texto)}</div>`;
+        const pend = (m.pendentes || []).map((p, j) => `<div class="pendente">${I(MODOS[p.acao] ? MODOS[p.acao][0] : p.acao === 'desinstalar' ? 'desinstalar' : p.acao === 'encerrar' ? 'encerrar' : p.acao === 'limpar_temp' ? 'limpar' : p.acao === 'esvaziar_lixeira' ? 'lixeira' : 'atualizar')}<span>${esc(p.descricao || p.acao)}</span>
+          ${p.estado === 'aguardando' ? btn('cancelar', 'Cancelar', 'p r', `data-pend-nao="${i}:${j}"`) + btn('confirmar', 'Confirmar', 'p r cheio', `data-pend="${i}:${j}"`) : I(p.estado === 'feito' ? 'ok' : p.estado === 'erro' ? 'erro' : 'cancelar')}</div>`).join('');
+        const icAcao = { escrever_texto: 'teclado', enviar: 'enviar', apertar_teclas: 'teclado', focar_janela: 'janela', fechar: 'fechar_janela', controlar_janela: 'janela',
+          abrir_arquivo_ou_pasta: 'pasta', criar_documento: 'documento', copiar_texto: 'copiar', definir_volume: 'vol_mais', pesquisar_no_navegador: 'buscar',
+          criar_lembrete: 'lembrete', abrir_programa: 'abrir', abrir_site: 'site', midia: 'play', esquecer: 'apagar' };
+        const feitos = (m.acoes || []).map(a => `<span class="chip-acao ${a.ok ? '' : 'falhou'}">${I(icAcao[a.acao] || 'ok', 'p')}${esc(a.texto)}</span>`).join('');
+        const aprendeu = (m.aprendeu || []).map(r => `<span class="chip-acao memo" data-ir="memoria">${I('aprendeu', 'p')}${esc(r)}</span>`).join('');
+        return `<div class="balao ia">${m.erro ? I('erro', 'p') : ''}${esc(m.texto)}${pend}${feitos || aprendeu ? `<div class="chips-acao">${feitos}${aprendeu}</div>` : ''}${m.viuTela ? `<div class="mini">${I('ver_tela', 'p')}</div>` : ''}</div>`;
+      }).join('');
+      const toggle = (ic, k, dicaT) => btn(ic, dicaT, prefs[k] ? 'ativo' : '', `data-pref="${k}"`);
+      return `<section class="cartao vidro">
+        <div class="linha" style="flex-wrap:wrap;margin-bottom:10px">
+          ${btn(prefs.voz ? 'microfone' : 'microfone_off', prefs.voz ? 'Assistente de voz ativo' : 'Assistente de voz desativado', prefs.voz ? 'ativo' : '', 'data-pref="voz"')}
+          ${toggle('ver_tela', 'verTela', prefs.verTela ? 'Visão da tela ativada' : 'Visão da tela desativada')}
+          ${toggle('internet', 'internet', prefs.internet ? 'Internet ativada' : 'Internet desativada')}
+          <div style="flex:1"></div>${btn('lixeira', 'Apagar conversa', '', 'data-a="limpar-chat"')}
+        </div>
+        <div class="chat" id="chat">${msgs || vazio('assistente', pcLigado() ? 'Pergunte qualquer coisa sobre o PC ou peça uma ação.' : 'O assistente funciona com o PC ligado.')}${pensando ? '<div class="balao ia"><span class="digitando"><i></i><i></i><i></i></span></div>' : ''}</div>
+        <form class="entrada" id="form-chat" autocomplete="off">
+          ${prefs.voz ? btn('conversa', 'Conversa por voz', 'r g cheio', 'type="button" data-a="conversa"') : ''}
+          <div class="campo"><input id="msg" placeholder="${pcLigado() ? 'Mensagem' : 'Diga ou digite: ligar máquina'}" aria-label="Mensagem" enterkeyhint="send"></div>
+          ${prefs.voz ? btn('microfone', 'Ditar', 'r g', 'type="button" data-a="ditar"') : ''}${btn('enviar', 'Enviar', 'r g', 'type="submit"')}
+        </form></section>`;
+    },
+    montar() {
+      const c = $('#chat'); if (c) c.scrollTop = c.scrollHeight;
+      $('#form-chat').addEventListener('submit', async e => {
+        e.preventDefault(); const t = $('#msg').value.trim(); if (!t) return;
+        ultimaFoiVoz = false; $('#msg').value = '';
+        if (Voz.interpretar(t) || !pcLigado()) { chat.push({ papel: 'user', texto: t, ts: Date.now() }); salvarChat(); render(); const r = await executarFrase(t); if (r) { chat.push({ papel: 'assistant', texto: r, ts: Date.now() }); salvarChat(); render(); } return; }
+        perguntarIA(t, false);
+      });
+    }
+  };
+
+  /* ------------------------------------------------------------------ touchpad / mouse remoto */
+  PAG.mouse = {
+    html() {
+      if (!pcLigado()) return offline();
+      return `<section class="cartao vidro">
+        <div class="mouse-cab">
+          <div class="linha" style="gap:8px;min-width:0">
+            <span class="chip on">Conectado</span>
+            <span class="suave peq">${esc((cx && cx.estado && cx.estado.ip) || 'Remoto')}</span>
+          </div>
+          <div class="mouse-cab-acoes">
+            <button class="bt cheio" data-ir="tela" type="button">${I('tela', 'p')}<span>Tela</span></button>
+            <button class="bt" id="btn-visao" type="button" data-dica="Controle por Webcam (Olhos e Mãos)">${I('camera', 'p')}<span>Câmera</span></button>
+            <label class="mouse-sens-box" for="mouse-sens">
+              ${I('mouse', 'p')}
+              <select id="mouse-sens" aria-label="Sensibilidade do cursor">
+                <option value="1">1x</option>
+                <option value="1.5" selected>1.5x</option>
+                <option value="2">2x</option>
+                <option value="2.5">2.5x</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div class="trackpad-area" id="trackpad">
+          <div class="trackpad-centro">
+            ${I('mouse')}
+            <b style="font-size:16px">Deslize para mover o cursor do PC</b>
+            <span class="suave peq">1 dedo move e clica · 2 dedos rolam ou dão zoom</span>
+          </div>
+          <div id="trackpad-scroll-badge" class="trackpad-scroll-badge" style="display:none">
+            <span id="trackpad-scroll-icone" style="font-size:15px;line-height:1">↕</span>
+            <span id="trackpad-scroll-txt">Rolando tela…</span>
+          </div>
+        </div>
+        <div class="trackpad-botoes" style="margin-bottom:12px">
+          <button class="btn-mouse" id="btn-mouse-esq" type="button">Clique Esquerdo</button>
+          <button class="btn-mouse" id="btn-mouse-dir" type="button">Clique Direito</button>
+        </div>
+        <div class="teclado-barra">
+          <div class="teclado-linha-input">
+            <div class="campo">
+              ${I('teclado', 'p')}
+              <input type="text" id="teclado-celular" placeholder="Digitar no PC ao vivo…" aria-label="Digitar no PC ao vivo" enterkeyhint="send" autocomplete="off">
+            </div>
+            <button class="bt cheio r" id="btn-teclado-enviar" type="button" data-dica="Enviar (Enter)" aria-label="Enviar">${I('enviar')}</button>
+          </div>
+          <div class="teclado-acoes-grid">
+            <button class="bt" id="btn-teclado-enter" type="button" data-dica="Apertar Enter no PC">Enter ↵</button>
+            <button class="bt" id="btn-teclado-backspace" type="button" data-dica="Apagar (Backspace)">⌫ Apagar</button>
+            <button class="bt" data-mouse-atalho="ctrl+c" type="button" data-dica="Copiar (Ctrl+C)">Ctrl+C</button>
+            <button class="bt" data-mouse-atalho="ctrl+v" type="button" data-dica="Colar (Ctrl+V)">Ctrl+V</button>
+            <button class="bt" data-mouse-atalho="alt+tab" type="button" data-dica="Trocar janela (Alt+Tab)">Alt+Tab</button>
+            <button class="bt" data-mouse-atalho="win+d" type="button" data-dica="Área de Trabalho (Win+D)">Win+D</button>
+          </div>
+        </div>
+      </section>`;
+    },
+    montar() {
+      if (!pcLigado()) return;
+      const pad = $('#trackpad');
+      if (!pad) return;
+
+      const pointers = new Map();
+      let ultimoX = 0, ultimoY = 0;
+      let inicioX = 0, inicioY = 0;
+      let inicioTempo = 0;
+      let movendo = false;
+      let ultimoCliqueTempo = 0;
+      let acumuladoX = 0, acumuladoY = 0;
+      let envioTimer = null;
+      let sens = 1.5;
+
+      // Gestos com 2 dedos: Rolagem Natural e Pinch-to-Zoom
+      let modoGesto = 'nenhum'; // 'nenhum' | 'pendente' | 'scroll' | 'zoom'
+      let inicioDistancia = 0;
+      let ultimaDistancia = 0;
+      let inicioCentroY = 0;
+      let ultimoScrollY = 0;
+      let acumuladoScroll = 0;
+      let acumuladoZoom = 0;
+      let gestoTimer = null;
+      let ultimoVibracaoTempo = 0;
+
+      const badge = $('#trackpad-scroll-badge');
+      const badgeTxt = $('#trackpad-scroll-txt');
+      const badgeIcone = $('#trackpad-scroll-icone');
+
+      function atualizarBadge(ativo, tipo, valor) {
+        if (!badge) return;
+        if (!ativo) {
+          badge.style.display = 'none';
+          pad.classList.remove('rolando');
+          return;
+        }
+        badge.style.display = 'flex';
+        pad.classList.add('rolando');
+        if (tipo === 'zoom') {
+          if (valor > 0.5) {
+            badgeIcone.textContent = '🔍+';
+            badgeTxt.textContent = 'Zoom In (+)';
+          } else if (valor < -0.5) {
+            badgeIcone.textContent = '🔍-';
+            badgeTxt.textContent = 'Zoom Out (-)';
+          } else {
+            badgeIcone.textContent = '🔍';
+            badgeTxt.textContent = 'Zoom';
+          }
+        } else if (tipo === 'scroll') {
+          if (valor < -0.5) {
+            badgeIcone.textContent = '↓';
+            badgeTxt.textContent = 'Rolando para baixo';
+          } else if (valor > 0.5) {
+            badgeIcone.textContent = '↑';
+            badgeTxt.textContent = 'Rolando para cima';
+          } else {
+            badgeIcone.textContent = '↕';
+            badgeTxt.textContent = 'Rolando tela';
+          }
+        }
+      }
+
+      const selSens = $('#mouse-sens');
+      if (selSens) {
+        selSens.addEventListener('change', () => { sens = parseFloat(selSens.value) || 1.5; });
+      }
+
+      function enviarMouse(tipo, dx, dy, wheel) {
+        if (!cx || cx.demo) return;
+        cx.pedir('mouse', { tipo, dx: Math.round(dx || 0), dy: Math.round(dy || 0), wheel: wheel || 0 }).catch(() => {});
+      }
+
+      function flushMovimento() {
+        if (acumuladoX !== 0 || acumuladoY !== 0) {
+          enviarMouse('mover', acumuladoX, acumuladoY);
+          acumuladoX = 0;
+          acumuladoY = 0;
+        }
+      }
+
+      pad.addEventListener('pointerdown', e => {
+        try { pad.setPointerCapture(e.pointerId); } catch (_) {}
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (pointers.size === 1) {
+          ultimoX = e.clientX;
+          ultimoY = e.clientY;
+          inicioX = e.clientX;
+          inicioY = e.clientY;
+          inicioTempo = Date.now();
+          movendo = false;
+          modoGesto = 'nenhum';
+        } else if (pointers.size >= 2) {
+          // Segundo dedo na tela: ativa modo gesto 2 dedos (scroll ou zoom)
+          movendo = true;
+          acumuladoX = 0;
+          acumuladoY = 0;
+          acumuladoScroll = 0;
+          acumuladoZoom = 0;
+          modoGesto = 'pendente';
+
+          const pts = Array.from(pointers.values());
+          inicioDistancia = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          ultimaDistancia = inicioDistancia;
+          inicioCentroY = (pts[0].y + pts[1].y) / 2;
+          ultimoScrollY = inicioCentroY;
+
+          if (navigator.vibrate) navigator.vibrate(12);
+        }
+      });
+
+      pad.addEventListener('pointermove', e => {
+        if (!pointers.has(e.pointerId)) return;
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        // Gestos com 2 dedos: Zoom ou Scroll
+        if (pointers.size >= 2 && modoGesto !== 'nenhum') {
+          const pts = Array.from(pointers.values());
+          const distAtual = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const centroYAtual = (pts[0].y + pts[1].y) / 2;
+
+          // Se ainda está pendente, determina se é Pinch (Zoom) ou Scroll
+          if (modoGesto === 'pendente') {
+            const diffDist = Math.abs(distAtual - inicioDistancia);
+            const diffY = Math.abs(centroYAtual - inicioCentroY);
+
+            // Afastar ou aproximar dedos na diagonal = Zoom
+            if (diffDist > 16 && diffDist > diffY * 0.6) {
+              modoGesto = 'zoom';
+              atualizarBadge(true, 'zoom', distAtual - inicioDistancia);
+            } else if (diffY > 12) {
+              modoGesto = 'scroll';
+              atualizarBadge(true, 'scroll', centroYAtual - inicioCentroY);
+            }
+          }
+
+          if (modoGesto === 'zoom') {
+            const deltaDist = distAtual - ultimaDistancia;
+            ultimaDistancia = distAtual;
+
+            // Afastar os dedos (deltaDist > 0) => Zoom In (+) (wheel positivo no Windows)
+            // Aproximar os dedos (deltaDist < 0) => Zoom Out (-) (wheel negativo no Windows)
+            acumuladoZoom += deltaDist * 2.8;
+            atualizarBadge(true, 'zoom', deltaDist);
+
+            if (!gestoTimer) {
+              gestoTimer = setTimeout(() => {
+                gestoTimer = null;
+                if (Math.abs(acumuladoZoom) >= 1) {
+                  const zoomToSend = Math.round(acumuladoZoom * 40);
+                  enviarMouse('zoom', 0, 0, zoomToSend);
+                  acumuladoZoom = 0;
+
+                  const agora = Date.now();
+                  if (agora - ultimoVibracaoTempo > 85) {
+                    ultimoVibracaoTempo = agora;
+                    if (navigator.vibrate) navigator.vibrate(10);
+                  }
+                }
+              }, 20);
+            }
+            return;
+          }
+
+          if (modoGesto === 'scroll') {
+            const dy = centroYAtual - ultimoScrollY;
+            ultimoScrollY = centroYAtual;
+
+            // Rolagem Natural (Padrão Mac / Trackpad):
+            // Dedos para cima (dy < 0) => rola conteúdo para baixo (wheel negativo)
+            // Dedos para baixo (dy > 0) => rola conteúdo para cima (wheel positivo)
+            acumuladoScroll += dy * sens * 3.5;
+            atualizarBadge(true, 'scroll', dy);
+
+            if (!gestoTimer) {
+              gestoTimer = setTimeout(() => {
+                gestoTimer = null;
+                if (Math.abs(acumuladoScroll) >= 1) {
+                  const wheelToSend = Math.round(acumuladoScroll * 40);
+                  enviarMouse('rolar', 0, 0, wheelToSend);
+                  acumuladoScroll = 0;
+
+                  const agora = Date.now();
+                  if (agora - ultimoVibracaoTempo > 90) {
+                    ultimoVibracaoTempo = agora;
+                    if (navigator.vibrate) navigator.vibrate(10);
+                  }
+                }
+              }, 16);
+            }
+            return;
+          }
+          return;
+        }
+
+        // Modo Movimento com 1 dedo
+        if (pointers.size === 1 && modoGesto === 'nenhum') {
+          if (!e.buttons && e.pointerType === 'mouse') return;
+          const dx = (e.clientX - ultimoX) * sens;
+          const dy = (e.clientY - ultimoY) * sens;
+          ultimoX = e.clientX;
+          ultimoY = e.clientY;
+
+          const distTotal = Math.hypot(e.clientX - inicioX, e.clientY - inicioY);
+          if (distTotal > 5) movendo = true;
+
+          acumuladoX += dx;
+          acumuladoY += dy;
+
+          if (!envioTimer) {
+            envioTimer = setTimeout(() => {
+              envioTimer = null;
+              flushMovimento();
+            }, 16);
+          }
+        }
+      });
+
+      function finalizarPonteiro(e) {
+        try { pad.releasePointerCapture(e.pointerId); } catch (_) {}
+        pointers.delete(e.pointerId);
+
+        if (modoGesto !== 'nenhum') {
+          if (pointers.size < 2) {
+            if (modoGesto === 'zoom' && Math.abs(acumuladoZoom) >= 1) {
+              enviarMouse('zoom', 0, 0, Math.round(acumuladoZoom));
+              acumuladoZoom = 0;
+            } else if (modoGesto === 'scroll' && Math.abs(acumuladoScroll) >= 1) {
+              enviarMouse('rolar', 0, 0, Math.round(acumuladoScroll));
+              acumuladoScroll = 0;
+            }
+            modoGesto = 'nenhum';
+            atualizarBadge(false);
+            movendo = true;
+          }
+          return;
+        }
+
+        if (pointers.size === 0) {
+          flushMovimento();
+
+          const duracao = Date.now() - inicioTempo;
+          const distTotal = Math.hypot(e.clientX - inicioX, e.clientY - inicioY);
+
+          // Se foi um toque rápido sem arrastar, interpreta como clique
+          if (!movendo && distTotal < 10 && duracao < 300) {
+            const agora = Date.now();
+            if (agora - ultimoCliqueTempo < 320) {
+              // Toque duplo detectado
+              enviarMouse('duplo_clique');
+              if (navigator.vibrate) navigator.vibrate(25);
+              ultimoCliqueTempo = 0;
+            } else {
+              ultimoCliqueTempo = agora;
+              setTimeout(() => {
+                if (ultimoCliqueTempo === agora) {
+                  enviarMouse('clique_esquerdo');
+                  if (navigator.vibrate) navigator.vibrate(15);
+                }
+              }, 260);
+            }
+          }
+        }
+      }
+
+      pad.addEventListener('pointerup', finalizarPonteiro);
+      pad.addEventListener('pointercancel', finalizarPonteiro);
+
+      // Previne pull-to-refresh e gestos conflitantes do navegador em touchscreens
+      pad.addEventListener('touchmove', e => {
+        if (e.touches && e.touches.length >= 2) {
+          e.preventDefault();
+        }
+      }, { passive: false });
+
+      // Suporte a rolar com a rodinha do mouse no trackpad
+      pad.addEventListener('wheel', e => {
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 120 : -120;
+        enviarMouse('rolar', 0, 0, delta);
+      }, { passive: false });
+
+      // Botão de alternar controle por Câmera (Webcam)
+      const btnVisao = $('#btn-visao');
+      if (btnVisao) {
+        cx.pedir('visao_situacao').then(r => {
+          if (r && r.ativo) btnVisao.classList.add('ativo');
+        }).catch(() => {});
+
+        btnVisao.addEventListener('click', async () => {
+          try {
+            const r = await cx.pedir('visao_alternar');
+            if (r.ativo) {
+              btnVisao.classList.add('ativo');
+              aviso('ok', 'Controle por Câmera ativado (olhos e mãos)');
+            } else {
+              btnVisao.classList.remove('ativo');
+              aviso('info', 'Controle por Câmera desativado');
+            }
+          } catch (err) {
+            erro(err);
+          }
+        });
+      }
+
+      // Botões físicos de clique
+      const btnEsq = $('#btn-mouse-esq');
+      const btnDir = $('#btn-mouse-dir');
+      if (btnEsq) btnEsq.addEventListener('click', () => {
+        enviarMouse('clique_esquerdo');
+        if (navigator.vibrate) navigator.vibrate(15);
+      });
+      if (btnDir) btnDir.addEventListener('click', () => {
+        enviarMouse('clique_direito');
+        if (navigator.vibrate) navigator.vibrate([15, 30, 15]);
+      });
+
+      // Teclado remoto integrado com digitação instantânea ao vivo no PC
+      const inputTeclado = $('#teclado-celular');
+      const btnEnviarTexto = $('#btn-teclado-enviar');
+      const btnEnter = $('#btn-teclado-enter');
+      const btnBack = $('#btn-teclado-backspace');
+
+      let ultimoTextoDigitado = '';
+
+      if (inputTeclado) {
+        inputTeclado.addEventListener('input', e => {
+          if (e.isComposing) return;
+          const novoTexto = inputTeclado.value;
+
+          if (novoTexto.length > ultimoTextoDigitado.length) {
+            let charInserido = '';
+            if (novoTexto.startsWith(ultimoTextoDigitado)) {
+              charInserido = novoTexto.slice(ultimoTextoDigitado.length);
+            } else {
+              charInserido = e.data || novoTexto.slice(-1);
+            }
+            if (charInserido && cx && !cx.demo) {
+              cx.pedir('digitar', { texto: charInserido, enviar: false }).catch(() => {});
+            }
+          } else if (novoTexto.length < ultimoTextoDigitado.length) {
+            const qtdApagada = ultimoTextoDigitado.length - novoTexto.length;
+            for (let i = 0; i < qtdApagada; i++) {
+              if (cx && !cx.demo) cx.pedir('teclas', { combinacao: 'backspace' }).catch(() => {});
+            }
+          }
+
+          ultimoTextoDigitado = novoTexto;
+        });
+
+        inputTeclado.addEventListener('compositionend', e => {
+          const comp = e.data || '';
+          if (comp && cx && !cx.demo) {
+            cx.pedir('digitar', { texto: comp, enviar: false }).catch(() => {});
+          }
+          ultimoTextoDigitado = inputTeclado.value;
+        });
+
+        inputTeclado.addEventListener('keydown', e => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            if (cx && !cx.demo) cx.pedir('teclas', { combinacao: 'enter' }).catch(() => {});
+            inputTeclado.value = '';
+            ultimoTextoDigitado = '';
+            if (navigator.vibrate) navigator.vibrate(15);
+          }
+        });
+      }
+
+      if (btnEnviarTexto) {
+        btnEnviarTexto.addEventListener('click', () => {
+          if (cx && !cx.demo) cx.pedir('teclas', { combinacao: 'enter' }).catch(() => {});
+          if (inputTeclado) { inputTeclado.value = ''; ultimoTextoDigitado = ''; }
+          if (navigator.vibrate) navigator.vibrate(15);
+        });
+      }
+
+      if (btnEnter) btnEnter.addEventListener('click', () => {
+        if (cx && !cx.demo) cx.pedir('teclas', { combinacao: 'enter' }).catch(() => {});
+        if (inputTeclado) { inputTeclado.value = ''; ultimoTextoDigitado = ''; }
+        if (navigator.vibrate) navigator.vibrate(15);
+      });
+
+      if (btnBack) btnBack.addEventListener('click', () => {
+        if (cx && !cx.demo) cx.pedir('teclas', { combinacao: 'backspace' }).catch(() => {});
+        if (inputTeclado && inputTeclado.value.length > 0) {
+          inputTeclado.value = inputTeclado.value.slice(0, -1);
+          ultimoTextoDigitado = inputTeclado.value;
+        }
+        if (navigator.vibrate) navigator.vibrate(15);
+      });
+
+      document.querySelectorAll('#pagina [data-mouse-atalho]').forEach(btAtalho => {
+        btAtalho.addEventListener('click', () => {
+          const comb = btAtalho.dataset.mouseAtalho;
+          if (comb && cx && !cx.demo) cx.pedir('teclas', { combinacao: comb }).catch(() => {});
+          if (navigator.vibrate) navigator.vibrate(15);
+        });
+      });
+    }
+  };
+
+  let minutosTimer = 30;
+  PAG.controle = {
+    html() {
+      const on = pcLigado();
+      const esp = cx && cx.esp;
+      return `<div class="grade">
+        <section class="cartao vidro c6">${cab('energia', 'Energia')}
+          <div class="grupo-bt">${['desligar', 'reiniciar', 'hibernar', 'suspender', 'bloquear'].map(m => btn(m, nomeIcone(m), '', `data-energia="${m}"` + (on ? '' : ' disabled'))).join('')}</div></section>
+        <section class="cartao vidro c6">${cab('ponte', 'Ligar à distância', `<span class="chip">${espOnline() ? 'online' : 'offline'}${esp && esp.led != null ? ' · LED ' + (esp.led ? 'aceso' : 'apagado') : ''}</span>`)}
+          <div class="grupo-bt">${btn('ligar', 'Ligar à distância', 'cheio', 'data-a="ligar"' + (on ? ' disabled' : ''))}${btn('pulso', 'Apertar botão', '', 'data-esp="pulso"')}${btn('wol', 'Wake-on-LAN', '', 'data-esp="wol"')}${btn('forcar', 'Forçar desligamento', 'perigo', 'data-esp="forcar"')}</div></section>
+        <section class="cartao vidro c6">${cab('agendar', 'Desligar com timer')}
+          <div class="linha"><input type="range" id="timer" min="5" max="240" step="5" value="${minutosTimer}" aria-label="Minutos"><b id="timer-txt" style="min-width:76px;text-align:right">${duracao(minutosTimer * 60)}</b></div>
+          <div class="linha" style="margin-top:14px;justify-content:flex-end">${btn('cancelar', 'Cancelar desligamento', '', 'data-energia="cancelar"' + (on ? '' : ' disabled'))}${btn('agendar', 'Agendar', 'cheio', 'data-a="agendar"' + (on ? '' : ' disabled'))}</div></section>
+        <section class="cartao vidro c6">${cab('play', 'Mídia')}
+          <div class="grupo-bt" style="grid-template-columns:repeat(3,1fr)">
+            ${btn('anterior', 'Anterior', '', 'data-midia="anterior"' + (on ? '' : ' disabled'))}
+            ${btn(midiaTocando ? 'pause' : 'play', midiaTocando ? 'Pausar' : 'Tocar / Pausar', 'destaque', 'data-midia="play" data-dica="Tocar ou Pausar"' + (on ? '' : ' disabled'))}
+            ${btn('proxima', 'Próxima', '', 'data-midia="proxima"' + (on ? '' : ' disabled'))}
+            ${btn('vol_menos', 'Vol -', '', 'data-midia="vol_menos"' + (on ? '' : ' disabled'))}
+            ${btn('mudo', 'Mudo', '', 'data-midia="mudo"' + (on ? '' : ' disabled'))}
+            ${btn('vol_mais', 'Vol +', '', 'data-midia="vol_mais"' + (on ? '' : ' disabled'))}
+          </div></section>
+        <section class="cartao vidro c12">${cab('site', 'Abrir site no PC')}
+          <form class="linha" id="form-site"><div class="campo" style="flex:1">${I('site', 'p')}<input id="site" type="url" inputmode="url" placeholder="youtube.com" aria-label="Endereço"></div>${btn('abrir', 'Abrir no PC', 'cheio', 'type="submit"' + (on ? '' : ' disabled'))}</form></section>
+        <section class="cartao vidro c12">${cab('hardware', 'Google Chrome Remote Desktop (Área de Trabalho Remota)', `<span class="chip on">60 FPS</span>`)}
+          <div class="linha" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+            <span class="suave peq">Controle o PC pelo Google com áudio e vídeo fluidos em tempo real. O Windows é destrancado automaticamente.</span>
+            <div class="linha" style="gap:8px">
+              ${btn('hardware', 'Abrir Remote Desktop', 'cheio', 'data-a="abrir-google-remote"' + (on ? '' : ' disabled'))}
+              ${btn('recarregar', 'Reiniciar Serviço Google', '', 'data-a="reiniciar-google-remote"' + (on ? '' : ' disabled'))}
+            </div>
+          </div></section>
+        <section class="cartao vidro c6">${cab('janela', 'Janelas abertas', btn('recarregar', 'Atualizar lista', 'p r', 'data-a="janelas"' + (on ? '' : ' disabled')))}
+          <div class="lista">${!on ? vazio('janela', 'Ligue o PC') : !janelasPC ? carregando() : janelasPC.erro ? vazio('erro', janelasPC.erro) : (janelasPC.janelas || []).map((j, i) => `<div class="item"><div class="ico">${I('janela')}</div>
+            <div class="meio"><b>${esc(j.titulo)}</b><span>${esc(j.programa || '')}${j.minimizada ? ' · minimizada' : ''}${j.titulo === janelasPC.ativa ? ' · na frente' : ''}</span></div>
+            ${btn('abrir', 'Trazer para frente', 'p r', `data-jan="focar" data-jan-i="${i}"`)}${btn('minimizar', 'Minimizar', 'p r', `data-jan="minimizar" data-jan-i="${i}"`)}${btn('fechar_janela', 'Fechar', 'p r perigo', `data-jan="fechar" data-jan-i="${i}"`)}</div>`).join('') || vazio('janela', 'Nenhuma janela aberta')}</div></section>
+        <section class="cartao vidro c6">${cab('teclado', 'Escrever no PC')}
+          <div class="col"><span class="suave peq">Escreve na janela que está na frente do PC (ou traga uma janela para frente na lista ao lado).</span>
+          <textarea class="campo" id="digitar-txt" rows="3" placeholder="Texto para escrever no PC" aria-label="Texto para escrever no PC"></textarea>
+          <div class="linha" style="justify-content:flex-end">${btn('teclado', 'Escrever', '', 'data-a="digitar"' + (on ? '' : ' disabled'))}${btn('enviar', 'Escrever e enviar (Enter)', 'cheio', 'data-a="digitar-enviar"' + (on ? '' : ' disabled'))}</div></div></section>
+        ${htmlCardBrilhoVolume(true)}
+      </div>`;
+    },
+    montar() {
+      if (pcLigado()) {
+        montarControlesHardwareEventos();
+        carregarHardwareControles();
+      }
+      const r = $('#timer');
+      r.addEventListener('input', () => { minutosTimer = +r.value; $('#timer-txt').textContent = duracao(minutosTimer * 60); });
+      if (pcLigado() && !janelasPC && !janelasBuscando) carregarJanelas();
+      $('#form-site').addEventListener('submit', async e => {
+        e.preventDefault(); const u = $('#site').value.trim(); if (!u) return;
+        try { await cx.pedir('abrir_url', { url: u }); aviso('ok', 'Aberto no PC'); $('#site').value = ''; } catch (err) { erro(err); }
+      });
+    }
+  };
+
+  /* Executa chamada protegida contra rejeição de ação desconhecida de agente antigo */
+  async function pedirHardware(acao, args, opcoes) {
+    if (!cx) return null;
+    return new Promise((resolve, reject) => {
+      let resolvido = false;
+      let timerEspera = null;
+
+      // Listener temporário de mensagens para capturar se a resposta de sucesso vier após o erro
+      const handlerOrig = cx.esperando.get;
+      
+      cx.pedir(acao, args, opcoes).then(res => {
+        if (!resolvido) {
+          resolvido = true;
+          if (timerEspera) clearTimeout(timerEspera);
+          resolve(res);
+        }
+      }).catch(err => {
+        const msg = String(err && err.message ? err.message : err);
+        if (msg.includes('ação desconhecida')) {
+          // O agente antigo respondeu primeiro, dá 1 segundo para o daemon_hardware responder
+          timerEspera = setTimeout(() => {
+            if (!resolvido) {
+              resolvido = true;
+              resolve({ ok: true }); // Fallback gracioso
+            }
+          }, 800);
+        } else {
+          if (!resolvido) {
+            resolvido = true;
+            reject(err);
+          }
+        }
+      });
+    });
+  }
+  let brilhoAtual = 80, monitoresBrilho = [];
+  let volumeMasterAtual = 70, masterMudo = false, appsMixer = [];
+  let hardwareControlesBuscando = false;
+
+  async function carregarHardwareControles() {
+    if (!cx || !pcLigado() || hardwareControlesBuscando) return;
+    hardwareControlesBuscando = true;
+    try {
+      if (cx.demo) {
+        brilhoAtual = 80;
+        monitoresBrilho = [{ index: 0, nome: 'Monitor Principal', brilho: 80 }];
+        volumeMasterAtual = 65;
+        masterMudo = false;
+        appsMixer = [
+          { nome: 'chrome.exe', pid: 1234, volume: 80, mudo: false },
+          { nome: 'spotify.exe', pid: 5678, volume: 60, mudo: false }
+        ];
+      } else {
+        const [resB, resA] = await Promise.all([
+          cx.pedir('obter_brilho').catch(() => null),
+          cx.pedir('obter_audio').catch(() => null)
+        ]);
+        if (resB && resB.ok) {
+          brilhoAtual = resB.brilho != null ? resB.brilho : brilhoAtual;
+          monitoresBrilho = resB.monitores || [];
+        }
+        if (resA && resA.ok) {
+          volumeMasterAtual = resA.master != null ? resA.master : volumeMasterAtual;
+          masterMudo = !!resA.mudo;
+          appsMixer = resA.apps || [];
+        }
+      }
+      atualizarSlidersHardwareDOM();
+    } catch (_) {}
+    finally {
+      hardwareControlesBuscando = false;
+    }
+  }
+
+  function atualizarSlidersHardwareDOM() {
+    // Atualiza elementos de brilho
+    const sBrilho = document.querySelectorAll('.slider-brilho-master');
+    sBrilho.forEach(s => { s.value = brilhoAtual; });
+    const tBrilho = document.querySelectorAll('.txt-brilho-master');
+    tBrilho.forEach(t => { t.textContent = brilhoAtual + '%'; });
+
+    // Atualiza elementos de volume
+    const sVol = document.querySelectorAll('.slider-volume-master');
+    sVol.forEach(s => { s.value = volumeMasterAtual; });
+    const tVol = document.querySelectorAll('.txt-volume-master');
+    tVol.forEach(t => { t.textContent = volumeMasterAtual + '%'; });
+  }
+
+  function htmlCardBrilhoVolume(expandido = false) {
+    if (!pcLigado()) return '';
+    const monsHtml = (monitoresBrilho.length > 1) ? monitoresBrilho.map(m => `
+      <div class="linha sep peq" style="margin-top:8px">
+        <span class="suave">${esc(m.nome)}</span>
+        <div class="linha" style="gap:8px;flex:1;max-width:200px">
+          <input type="range" class="slider-brilho-mon" min="0" max="100" value="${m.brilho != null ? m.brilho : brilhoAtual}" data-mon-idx="${m.index}">
+          <b style="min-width:38px;text-align:right" id="txt-brilho-mon-${m.index}">${m.brilho != null ? m.brilho + '%' : '—'}</b>
+        </div>
+      </div>
+    `).join('') : '';
+
+    const appsHtml = appsMixer.length ? appsMixer.map(a => `
+      <div class="item" style="padding:6px 0">
+        <div class="ico">${I('apps')}</div>
+        <div class="meio" style="min-width:0">
+          <b>${esc(a.nome.replace(/\.exe$/i, ''))}</b>
+          <div class="linha" style="gap:8px">
+            <input type="range" class="slider-vol-app" min="0" max="100" value="${a.volume}" data-app-nome="${esc(a.nome)}" data-app-pid="${a.pid}">
+            <b style="min-width:38px;text-align:right" id="txt-vol-app-${a.pid}">${a.volume}%</b>
+          </div>
+        </div>
+        <button class="bt p r ${a.mudo ? 'perigo' : ''}" data-app-mudo="${esc(a.nome)}" data-app-pid="${a.pid}" data-dica="${a.mudo ? 'Desmutar' : 'Mutar'}">${I('mudo')}</button>
+      </div>
+    `).join('') : '<div class="suave peq">Nenhum aplicativo reproduzindo áudio no momento.</div>';
+
+    return `
+      <section class="cartao vidro c12">
+        ${cab('tela', 'Brilho dos Monitores & Volume Master')}
+        <div class="grade" style="gap:16px">
+          <div class="col c6">
+            <div class="linha sep" style="margin-bottom:6px">
+              <span class="linha">${I('tela', 'p')}<b>Brilho dos Monitores</b></span>
+              <b class="txt-brilho-master">${brilhoAtual}%</b>
+            </div>
+            <input type="range" class="slider-brilho-master" min="0" max="100" value="${brilhoAtual}">
+            ${monsHtml}
+          </div>
+          <div class="col c6">
+            <div class="linha sep" style="margin-bottom:6px">
+              <span class="linha">${I(masterMudo ? 'mudo' : 'vol_mais', 'p')}<b>Volume Master do PC</b></span>
+              <div class="linha" style="gap:6px">
+                <button class="bt p r ${masterMudo ? 'perigo' : ''}" id="btn-master-mudo" type="button">${I('mudo')}</button>
+                <b class="txt-volume-master">${volumeMasterAtual}%</b>
+              </div>
+            </div>
+            <input type="range" class="slider-volume-master" min="0" max="100" value="${volumeMasterAtual}">
+          </div>
+        </div>
+        ${expandido ? `
+          <div style="margin-top:16px;border-top:1px solid var(--branco-12);padding-top:12px">
+            <div class="linha sep" style="margin-bottom:8px">
+              <span class="linha peq suave"><b>Mixer Individual por Aplicativo</b> (Chrome, Spotify, Jogos)</span>
+              ${btn('recarregar', 'Atualizar Mixer', 'p r', 'data-a="recarregar-mixer"')}
+            </div>
+            <div class="lista" id="lista-mixer-apps">${appsHtml}</div>
+          </div>
+        ` : ''}
+      </section>
+    `;
+  }
+
+  function montarControlesHardwareEventos() {
+    if (!pcLigado()) return;
+
+    // Sliders de Brilho Master
+    document.querySelectorAll('.slider-brilho-master').forEach(slider => {
+      slider.addEventListener('input', () => {
+        brilhoAtual = +slider.value;
+        atualizarSlidersHardwareDOM();
+      });
+      slider.addEventListener('change', async () => {
+        try {
+          if (cx && !cx.demo) await pedirHardware('definir_brilho', { nivel: brilhoAtual });
+          aviso('tela', `Brilho ajustado para ${brilhoAtual}%`);
+        } catch (e) { erro(e); }
+      });
+    });
+
+    // Sliders de Brilho por Monitor
+    document.querySelectorAll('.slider-brilho-mon').forEach(slider => {
+      const idx = +slider.dataset.monIdx;
+      slider.addEventListener('input', () => {
+        const txt = $(`#txt-brilho-mon-${idx}`);
+        if (txt) txt.textContent = slider.value + '%';
+      });
+      slider.addEventListener('change', async () => {
+        try {
+          if (cx && !cx.demo) await pedirHardware('definir_brilho', { nivel: +slider.value, monitor: idx });
+          aviso('tela', `Monitor ajustado para ${slider.value}%`);
+        } catch (e) { erro(e); }
+      });
+    });
+
+    // Sliders de Volume Master
+    document.querySelectorAll('.slider-volume-master').forEach(slider => {
+      slider.addEventListener('input', () => {
+        volumeMasterAtual = +slider.value;
+        atualizarSlidersHardwareDOM();
+      });
+      slider.addEventListener('change', async () => {
+        try {
+          if (cx && !cx.demo) await pedirHardware('definir_volume', { nivel: volumeMasterAtual });
+          aviso('vol_mais', `Volume Master em ${volumeMasterAtual}%`);
+        } catch (e) { erro(e); }
+      });
+    });
+
+    // Botão Mudo Master
+    const bMudo = $('#btn-master-mudo');
+    if (bMudo) {
+      bMudo.addEventListener('click', async () => {
+        masterMudo = !masterMudo;
+        bMudo.classList.toggle('perigo', masterMudo);
+        try {
+          if (cx && !cx.demo) await pedirHardware('definir_volume', { mudo: masterMudo });
+          aviso('mudo', masterMudo ? 'PC Mutado' : 'Som do PC Restaurado');
+        } catch (e) { erro(e); }
+      });
+    }
+
+    // Sliders de Volume por App
+    document.querySelectorAll('.slider-vol-app').forEach(slider => {
+      const pid = slider.dataset.appPid;
+      const nome = slider.dataset.appNome;
+      slider.addEventListener('input', () => {
+        const txt = $(`#txt-vol-app-${pid}`);
+        if (txt) txt.textContent = slider.value + '%';
+      });
+      slider.addEventListener('change', async () => {
+        try {
+          if (cx && !cx.demo) await pedirHardware('definir_volume_app', { nome, nivel: +slider.value, pid: +pid });
+          aviso('apps', `${nome}: ${slider.value}%`);
+        } catch (e) { erro(e); }
+      });
+    });
+
+    // Botões Mudo por App
+    document.querySelectorAll('[data-app-mudo]').forEach(btnM => {
+      btnM.addEventListener('click', async () => {
+        const nome = btnM.dataset.appMudo;
+        const pid = +btnM.dataset.appPid;
+        const app = appsMixer.find(x => x.pid === pid || x.nome === nome);
+        const novoMudo = app ? !app.mudo : true;
+        if (app) app.mudo = novoMudo;
+        btnM.classList.toggle('perigo', novoMudo);
+        try {
+          if (cx && !cx.demo) await cx.pedir('definir_volume_app', { nome, mudo: novoMudo, pid });
+          aviso('mudo', `${nome}: ${novoMudo ? 'Mudo' : 'Som ativo'}`);
+        } catch (e) { erro(e); }
+      });
+    });
+  }
+
+  let janelasPC = null, janelasBuscando = false;
+  function carregarJanelas() {
+    if (!cx || janelasBuscando) return;
+    if (cx.demo) { janelasPC = { janelas: [{ titulo: 'WhatsApp', programa: 'WhatsApp.exe' }, { titulo: 'YouTube - Google Chrome', programa: 'chrome.exe' }, { titulo: 'Spotify Premium', programa: 'Spotify.exe', minimizada: true }], ativa: 'YouTube - Google Chrome' }; setTimeout(() => pagina === 'controle' && render(), 0); return; }
+    janelasBuscando = true;
+    cx.pedir('janelas').then(r => { janelasPC = r; }).catch(e => { janelasPC = { erro: e.message }; }).finally(() => { janelasBuscando = false; if (pagina === 'controle') render(); });
+  }
+  async function digitarNoPC(enviar) {
+    const t = $('#digitar-txt'), texto = t && t.value; if (!texto) return erro(new Error('Escreva o texto primeiro'));
+    try { const r = await cx.pedir('digitar', { texto, enviar }); if (r.erro) throw new Error(r.erro); aviso(enviar ? 'enviar' : 'teclado', (enviar ? 'Enviado em ' : 'Escrito em ') + (r.janela || 'janela da frente')); t.value = ''; } catch (e) { erro(e); }
+  }
+
+  let relatorio = null;
+  PAG.relatorio = {
+    html() {
+      if (!pcLigado() && !relatorio) return offline();
+      if (!relatorio) return `<section class="cartao vidro"><div class="vazio">${I('relatorio', 'gg')}<span>Relatório completo da saúde, discos e programas.</span>${btn('relatorio', 'Gerar relatório', 'g cheio texto', 'data-a="gerar-relatorio" style="padding:0 26px"').replace('</button>', '<span>Gerar</span></button>')}</div></section>`;
+      return `<div class="linha nao-imprimir" style="justify-content:flex-end;margin-bottom:12px">${btn('recarregar', 'Gerar de novo', '', 'data-a="gerar-relatorio"')}${btn('imprimir', 'Imprimir / PDF', '', 'data-a="imprimir"')}${btn('baixar', 'Baixar relatório', 'cheio', 'data-a="baixar-relatorio"')}</div>
+        <section class="cartao vidro relatorio" id="relatorio">${htmlRelatorio(relatorio)}</section>`;
+    }
+  };
+  async function gerarRelatorio() {
+    $('#pagina').innerHTML = carregando();
+    try {
+      const [s, a, ap, h] = await Promise.all([cx.pedir('saude'), cx.pedir('armazenamento'), cx.pedir('apps', {}, { tempo: 40000 }), cx.pedir('historico')]);
+      relatorio = { data: new Date(), s, a, ap, h };
+    } catch (e) { erro(e); }
+    render();
+  }
+  function htmlRelatorio(r) {
+    const s = r.s, h = (r.h.amostras || []);
+    const media = k => { const v = h.map(x => x[k]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    const pico = k => { const v = h.map(x => x[k]).filter(x => x != null); return v.length ? Math.max(...v) : null; };
+    const linha = (k, v) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`;
+    return `<div class="linha sep" style="margin-bottom:16px"><div><div style="font-size:26px;font-weight:700">${esc(s.nome)}</div><div class="suave">${r.data.toLocaleString('pt-BR')}</div></div>${anel(s.pontuacao, 96, 8, s.pontuacao)}</div>
+      ${s.alertas.length ? s.alertas.map(a => `<div class="alerta" style="margin-bottom:8px;animation:none">${I(a.icone || 'alerta')}<span>${esc(a.texto)}</span></div>`).join('') : `<div class="linha" style="margin-bottom:8px">${I('ok')}Nenhum problema encontrado</div>`}
+      <h2 class="grupo">${I('info')}Sistema</h2><table>${linha('Sistema', esc(s.sistema))}${linha('Processador', esc(s.processador))}${linha('Núcleos / threads', s.nucleos + ' / ' + s.threads)}${linha('Memória RAM', bytes(s.ram.total))}${linha('Tempo ligado', duracao(s.uptime_s))}</table>
+      <div style="margin:16px 0">
+        ${window.Hardware2D ? window.Hardware2D.renderizarSecao((r.s && r.s.hardware) || window._ultimoHw, 'hw2d-relatorio') : ''}
+      </div>
+      <h2 class="grupo">${I('saude')}Desempenho</h2><table>${linha('Processador agora', n1(s.cpu.uso) + '%')}${linha('Processador · média 24 h', media('cpu') != null ? n1(media('cpu')) + '%' : '—')}${linha('Processador · pico 24 h', pico('cpu') != null ? n1(pico('cpu')) + '%' : '—')}
+        ${linha('Memória agora', n1(s.ram.pct) + '%')}${linha('Memória · média 24 h', media('ram') != null ? n1(media('ram')) + '%' : '—')}${linha('Temperatura do processador', s.cpu.temp != null ? Math.round(s.cpu.temp) + ' °C' : '—')}${linha('Temperatura · pico 24 h', pico('temp') != null ? Math.round(pico('temp')) + ' °C' : '—')}
+        ${(s.gpu || []).map(g => linha('Placa de vídeo', esc(g.nome) + (g.temp != null ? ' · ' + g.temp + ' °C' : ''))).join('')}</table>
+      ${h.length > 2 ? `<div style="margin:10px 0">${grafico(h.map(x => x.cpu), { altura: 80, max: 100 })}</div>` : ''}
+      <h2 class="grupo">${I('armazenamento')}Armazenamento</h2><table>${r.a.particoes.map(p => linha('Unidade ' + p.unidade, `${bytes(p.livre)} livres de ${bytes(p.total)} (${n1(p.pct)}% usado)`)).join('')}
+        ${(r.a.fisicos || []).map(d => linha(d.nome, esc([d.saude, d.temp != null ? d.temp + ' °C' : '', d.desgaste != null ? d.desgaste + '% desgaste' : '', d.horas != null ? Math.round(d.horas) + ' h ligado' : ''].filter(Boolean).join(' · ')))).join('')}
+        ${linha('Lixeira', bytes(r.a.lixeira.tamanho))}${linha('Temporários', bytes(r.a.temporarios))}</table>
+      <h2 class="grupo">${I('apps')}Programas (${r.ap.lista.length})</h2><table>${r.ap.lista.slice().sort((a, b) => (b.tamanho || 0) - (a.tamanho || 0)).slice(0, 25).map(a => linha(a.nome, a.tamanho ? bytes(a.tamanho) : esc(a.versao))).join('')}</table>`;
+  }
+  function baixar(nome, conteudo, tipo) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
+    a.download = nome; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  async function baixarRelatorio() {
+    let css = '';
+    try { css = await (await fetch('app.css')).text(); } catch (e) { }
+    css = css.replace(/@font-face[^}]+}/g, '');
+    const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relatório - ${esc(relatorio.s.nome)}</title><style>${css} body{padding:24px} .relatorio{max-width:900px;margin:0 auto}</style></head><body><section class="cartao vidro relatorio">${$('#relatorio').innerHTML}</section></body></html>`;
+    baixar(`relatorio-pc-${relatorio.data.toISOString().slice(0, 10)}.html`, html, 'text/html');
+  }
+
+  let manualBusca = '';
+  PAG.manual = {
+    html() {
+      const q = (manualBusca || '').toLowerCase().trim();
+      const grupos = MANUAL_ICONES.map(g => {
+        const itensFiltrados = q ? g.itens.filter(i => (i.nome && i.nome.toLowerCase().includes(q)) || (i.desc && i.desc.toLowerCase().includes(q)) || (i.chave && i.chave.toLowerCase().includes(q))) : g.itens;
+        if (!itensFiltrados.length) return '';
+        return `<h2 class="grupo">${esc(g.grupo)}</h2><div class="manual">${itensFiltrados.map(i => `<div class="peca"><div class="ico">${I(i.chave, 'g')}</div><div><b>${esc(i.nome)}</b><span>${esc(i.desc)}</span></div></div>`).join('')}</div>`;
+      }).filter(Boolean).join('');
+
+      const todasFrases = [['ligar', '"Ligar máquina"', 'Liga o PC desligado ou hibernado.'], ['desligar', '"Desligar o computador"', 'Pede confirmação e desliga.'], ['agendar', '"Desligar em 30 minutos"', 'Agenda o desligamento.'],
+      ['hibernar', '"Hibernar" · "Suspender"', 'Coloca o PC em repouso.'], ['bloquear', '"Bloquear a tela"', 'Trava o Windows.'], ['vol_mais', '"Aumentar o volume" · "Mudo"', 'Controla o som.'],
+      ['play', '"Pausar" · "Próxima música"', 'Controla a mídia.'], ['abrir', '"Abrir Spotify"', 'Abre um programa no PC.'], ['saude', '"Como está o PC?"', 'Fala o resumo da saúde.'], ['assistente', 'Qualquer outra pergunta', 'Vai para a IA (com o PC ligado).']];
+      
+      const frasesFiltradas = q ? todasFrases.filter(f => f[1].toLowerCase().includes(q) || f[2].toLowerCase().includes(q)) : todasFrases;
+      const secaoVoz = frasesFiltradas.length ? `<h2 class="grupo">Comandos de voz</h2><div class="manual">${frasesFiltradas.map(f => `<div class="peca"><div class="ico">${I(f[0], 'g')}</div><div><b>${esc(f[1])}</b><span>${esc(f[2])}</span></div></div>`).join('')}</div>` : '';
+
+      const conteudo = (grupos || secaoVoz) ? (grupos + secaoVoz) : vazio('buscar', 'Nenhum item encontrado no manual.');
+
+      return `<section class="cartao vidro"><div class="linha" style="flex-wrap:wrap;gap:14px;justify-content:space-between"><div class="linha"><div class="titulo" style="width:54px;height:54px;border-radius:18px;display:grid;place-items:center;background:var(--branco-08)">${I('manual', 'g')}</div>
+        <div><b style="font-size:20px">Manual do painel</b><div class="suave">Passe o mouse ou segure o dedo sobre qualquer ícone para ver o nome dele.</div></div></div>
+        <div class="campo" style="max-width:320px;flex:1;min-width:200px">${I('buscar')}<input id="manual-busca" type="search" placeholder="Pesquisar no manual…" value="${esc(manualBusca)}" aria-label="Pesquisar no manual"></div>
+        </div></section>
+        ${conteudo}`;
+    },
+    montar() {
+      const b = $('#manual-busca');
+      if (b) {
+        b.addEventListener('input', () => {
+          manualBusca = b.value;
+          render();
+          const nb = $('#manual-busca');
+          if (nb) { nb.focus(); nb.selectionStart = nb.selectionEnd = nb.value.length; }
+        });
+      }
+    }
+  };
+
+  PAG.ajustes = {
+    html() {
+      const vozes = Voz.vozes();
+      const ch = (k, ic, txt) => `<div class="linha sep" style="padding:6px 0"><span class="linha">${I(ic)}${esc(txt)}</span><button class="chave ${prefs[k] ? 'on' : ''}" data-pref="${k}" role="switch" aria-checked="${prefs[k]}" aria-label="${esc(txt)}"></button></div>`;
+      const base = location.href.split('#')[0].split('?')[0];
+      return `<div class="grade">
+        <section class="cartao vidro c6">${cab('parear', 'Pareamento')}
+          <div class="col"><div class="linha sep"><span class="suave">PC</span><b>${esc(cx && cx.demo ? 'Demonstração' : par ? par.n : '—')}</b></div>
+          <div class="linha sep"><span class="suave">ID</span><span>${esc(par ? par.d : 'demo')}</span></div>
+          <div class="linha sep"><span class="suave">Servidor</span><span style="word-break:break-all;text-align:right">${esc(par ? par.h : '—')}</span></div>
+          <div class="linha" style="justify-content:flex-end;margin-top:8px;gap:8px;flex-wrap:wrap">
+            ${btn('qrcode', 'Conectar celular (QR Code)', 'cheio', 'data-a="qr-celular"')}
+            ${btn('parear', 'Parear outro PC', '', 'data-a="parear"')}
+            ${btn('cancelar', 'Desparear', 'perigo', 'data-a="desparear"')}
+          </div></div></section>
+        <section class="cartao vidro c6">${cab('microfone', 'Voz')}
+          ${ch('voz', 'microfone', 'Assistente de voz')}${ch('falarRespostas', 'conversa', 'Responder falando')}${ch('falarSempre', 'conversa', 'Falar também as respostas digitadas')}${ch('aprender', 'memoria', 'Aprender sobre mim (memória)')}${ch('verTela', 'ver_tela', 'IA pode ver a tela')}${ch('internet', 'internet', 'IA pode pesquisar na internet')}
+          <div class="linha sep" style="padding:6px 0"><span class="linha">${I('voz_premium')}Voz do assistente<b class="suave peq" style="margin-left:6px">${prefs.vozPremium ? esc(prefs.vozPremiumNome || 'ElevenLabs') : 'do aparelho'}</b></span>${btn('voz_premium', 'Escolher a voz do assistente', 'p r cheio', 'data-a="voz-premium"')}</div>
+          ${vozes.length ? `<div class="campo" style="margin-top:8px">${I('conversa', 'p')}<select id="voz-nome" aria-label="Voz">${['<option value="">Automática</option>'].concat(vozes.map(v => `<option ${v.name === prefs.vozNome ? 'selected' : ''}>${esc(v.name)}</option>`)).join('')}</select>${btn('play', 'Testar voz', 'p r', 'type="button" data-a="testar-voz"')}</div>` : ''}
+          ${!Voz.suportaOuvir ? `<div class="linha peq suave" style="margin-top:10px">${I('info', 'p')}Este navegador não reconhece voz. Use o microfone do teclado para ditar.</div>` : ''}</section>
+        ${cartaoIA()}${cartaoFerramentas()}${cartaoAparencia()}${cartaoTrava()}${cartaoAvisos()}${cartaoPonte()}${cartaoAtualizacao()}
+        <section class="cartao vidro c6">${cab('celular', 'Instalar app')}
+          <div class="col peq"><div class="linha">${I('celular', 'p')}<b>iPhone</b></div><span class="suave">No Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início".</span>
+          <div class="linha">${I('celular', 'p')}<b>Android</b></div><span class="suave">No Chrome, toque no menu ⋮ e depois em "Instalar app".</span>
+          <div class="linha">${I('ajustes', 'p')}<b>PC</b></div><span class="suave">No Chrome ou Edge, clique no ícone de instalar na barra de endereço.</span></div></section>
+        <section class="cartao vidro c6">${cab('ligar', 'Atalho de voz do celular')}
+          <div class="col peq"><span class="suave">Para dizer "E aí Siri, ligar máquina" ou criar uma rotina no Google Assistente, use este endereço na ação "Abrir URL":</span>
+          <div class="campo"><input readonly value="${esc(base)}?cmd=ligar" id="url-ligar" aria-label="Endereço do atalho">${btn('copiar', 'Copiar', 'p r', 'data-a="copiar-atalho"')}</div>
+          <span class="suave">No Android, segure o ícone do app instalado: o atalho "Ligar o PC" aparece no menu.</span></div></section>
+        <section class="cartao vidro c12"><div class="linha sep"><span class="linha suave">${I('seguranca')}Gerenciador PC ${VERSAO} · criptografia ponta a ponta AES-256-GCM</span>${btn('demo', cx && cx.demo ? 'Sair da demonstração' : 'Demonstração', cx && cx.demo ? 'ativo' : '', 'data-a="demo"')}</div></section>
+      </div>`;
+    },
+    montar() {
+      const s = $('#voz-nome'); if (s) s.addEventListener('change', () => { prefs.vozNome = s.value; Voz.escolherVoz(s.value); salvarPrefs(); });
+      const tt = $('#trava-tempo'); if (tt) tt.addEventListener('change', () => { prefs.travaTempo = +tt.value; salvarPrefs(); });
+      const hr = $('#aviso-hora'); if (hr) hr.addEventListener('change', () => mudarPrefAviso('hora_resumo', +hr.value));
+      if (!avisos.carregado) carregarAvisos();
+      if (!bioSuportada.verificado) Trava.suportaBiometria().then(v => { bioSuportada = { verificado: true, ok: v }; if (pagina === 'ajustes') render(); });
+      buscarInfo();
+    }
+  };
+
+  /* ------------------------------------------------------------------ Ajustes: inteligência (chave da IA) */
+  function cartaoIA() {
+    const tem = infoPC && infoPC.ia;
+    return `<section class="cartao vidro c6">${cab('assistente', 'Inteligência do assistente', `<span class="chip">${I(tem ? 'ok' : 'alerta', 'p')}${tem ? 'ativa' : 'sem chave'}</span>`)}
+      <div class="col peq"><span class="suave">O assistente usa o Claude (Anthropic) para conversar, aprender e agir no PC. A chave fica guardada só no PC.</span>
+      <div class="campo"><input id="ia-chave" type="password" autocomplete="off" placeholder="${tem ? 'Chave salva (cole outra para trocar)' : 'Cole a chave (sk-ant-…) de console.anthropic.com'}" aria-label="Chave da API da Anthropic">
+        ${btn('confirmar', 'Salvar a chave no PC', 'p r cheio', 'data-a="ia-chave"' + (pcLigado() && cx && !cx.demo ? '' : ' disabled'))}</div></div></section>`;
+  }
+
+  /* ------------------------------------------------------------------ Ajustes: aparência (pincel) */
+  function amostraTema(t, i, atual) {
+    const ativo = Tema.igual(t, atual);
+    return `<button class="amostra ${ativo ? 'ativa' : ''}" data-a="tema-pronto" data-tema="${i}" data-dica="${esc(t.nome)}" aria-label="Tema ${esc(t.nome)}">
+      <i style="background:${Tema.previa(t)}"><b style="background:${t.destaque};box-shadow:0 0 0 2px ${t.fundo}"></b></i><span>${esc(t.nome)}</span></button>`;
+  }
+  
+  /* ------------------------------------------------------------------ Ajustes: ferramentas visíveis */
+  function cartaoFerramentas() {
+    const ocultas = ferramentasOcultas();
+    const visiveis = TODAS_FERRAMENTAS.length - ocultas.length;
+    return `<section class="cartao vidro c6">${cab('ajustes', 'Ferramentas do Painel', btn('ajustes', 'Personalizar', 'p r cheio', 'data-a="personalizar-ferramentas"'))}
+      <div class="col peq">
+        <div class="linha sep"><span class="suave">Ferramentas ativas</span><b>${visiveis} de ${TODAS_FERRAMENTAS.length}</b></div>
+        <span class="suave" style="margin-top:4px">Oculte ferramentas que você não usa para deixar o painel limpo e minimalista.</span>
+        <div class="linha" style="gap:8px;margin-top:10px;flex-wrap:wrap">
+          ${TODAS_FERRAMENTAS.map(f => {
+            const vis = !ocultas.includes(f.id);
+            return `<span class="chip ${vis ? 'on' : ''}" style="cursor:pointer" data-a="toggle-ferramenta" data-fid="${f.id}">${I(f.icone, 'p')}${esc(f.nome)}</span>`;
+          }).join('')}
+        </div>
+      </div></section>`;
+  }
+
+  function folhaPersonalizarFerramentas() {
+    const ocultas = ferramentasOcultas();
+    folha(`<div class="linha sep" style="margin-bottom:12px">
+      <span class="linha"><span class="titulo-folha">${I('ajustes', 'g')}</span><h3>Personalizar Ferramentas</h3></span>
+      ${btn('confirmar', 'Pronto', 'r cheio', 'data-folha="ok"')}
+    </div>
+    <p class="suave peq" style="margin:0 0 14px;line-height:1.4">
+      Ative ou desative as ferramentas para personalizar quais botões e telas aparecem na barra de navegação e no menu móvel.
+    </p>
+    <div class="col" style="gap:8px">
+      ${TODAS_FERRAMENTAS.map(f => {
+        const ligada = !ocultas.includes(f.id);
+        return `<div class="linha sep vidro" style="padding:10px 14px;border-radius:var(--raio-p)">
+          <div class="linha" style="gap:10px">
+            <div class="ico">${I(f.icone)}</div>
+            <div class="col">
+              <b>${esc(f.nome)}</b>
+              <span class="suave peq">${esc(f.desc)}</span>
+            </div>
+          </div>
+          <button class="chave ${ligada ? 'on' : ''}" data-a="toggle-ferramenta" data-fid="${f.id}" role="switch" aria-checked="${ligada}" aria-label="${esc(f.nome)}"></button>
+        </div>`;
+      }).join('')}
+    </div>
+    <div class="linha" style="gap:8px;margin-top:16px;flex-wrap:wrap">
+      ${btn('restaurar', 'Mostrar Todas', 'p r', 'data-a="restaurar-todas-ferramentas"')}
+      ${btn('nuvem', 'Sincronizar com o PC', 'p r', 'data-a="sincronizar-ferramentas-pc"')}
+    </div>`);
+  }
+
+  function cartaoAparencia() {
+    const atual = Tema.atual();
+    return `<section class="cartao vidro c6">${cab('pincel', 'Aparência', btn('pincel', 'Personalizar cores', 'p r cheio', 'data-a="aparencia"'))}
+      <div class="amostras">${Tema.PRONTOS.slice(0, 6).map((t, i) => amostraTema(t, i, atual)).join('')}
+        <button class="amostra" data-a="aparencia" data-dica="Mais temas e cores" aria-label="Mais temas e cores"><i class="mais">${I('paleta')}</i><span>Mais</span></button></div></section>`;
+  }
+  function folhaAparencia() {
+    const t = Tema.atual();
+    const cor = (k, txt) => `<label class="cor-linha"><span class="linha">${I('cor', 'p')}${esc(txt)}</span><input type="color" data-tema-k="${k}" value="${t[k]}" aria-label="${esc(txt)}"></label>`;
+    const faixa = (k, ic, txt, min, max, passo, fmt) => `<label class="faixa-linha"><span class="linha">${I(ic, 'p')}${esc(txt)}<b data-tema-v="${k}">${fmt(t[k])}</b></span>
+      <input type="range" data-tema-k="${k}" min="${min}" max="${max}" step="${passo}" value="${t[k]}" aria-label="${esc(txt)}"></label>`;
+    const pct = v => Math.round(v) + '%', px = v => Math.round(v) + ' px', vezes = v => Math.round(v * 100) + '%';
+    const pouco = Tema.contraste(t.texto, t.fundo) < 3.2;
+    folha(`<div class="linha sep" style="margin-bottom:6px"><span class="linha"><span class="titulo-folha">${I('pincel', 'g')}</span><h3>Aparência</h3></span>${btn('confirmar', 'Pronto', 'r cheio', 'data-folha="ok"')}</div>
+      <h4 class="sub">${I('paleta', 'p')}Temas prontos</h4>
+      <div class="amostras todas">${Tema.PRONTOS.map((x, i) => amostraTema(x, i, t)).join('')}</div>
+      <h4 class="sub">${I('cor', 'p')}Cores</h4>
+      <div class="col">${cor('fundo', 'Fundo')}${cor('brilho', 'Brilho principal')}${cor('brilho2', 'Brilho secundário')}${cor('texto', 'Textos, números e ícones')}${cor('destaque', 'Destaque (botões ativos e barras)')}</div>
+      <div class="linha peq aviso-contraste" ${pouco ? '' : 'hidden'}>${I('alerta', 'p')}Pouco contraste entre o texto e o fundo: pode ficar difícil de ler.</div>
+      <h4 class="sub">${I('vidro_ef', 'p')}Vidro</h4>
+      <div class="col">${faixa('vidro', 'vidro_ef', 'Opacidade das caixas', 0, 35, .5, pct)}${faixa('desfoque', 'vidro_ef', 'Desfoque', 0, 40, 1, px)}${faixa('borda', 'cantos', 'Contorno', 0, 45, 1, pct)}</div>
+      <h4 class="sub">${I('cantos', 'p')}Formato</h4>
+      <div class="col">${faixa('raio', 'cantos', 'Arredondamento', .2, 1.6, .05, vezes)}${faixa('tamanho', 'tamanho', 'Tamanho do painel', 85, 125, 1, pct)}
+        <div class="linha sep" style="padding:4px 0"><span class="linha">${I('pulso', 'p')}Fundo animado</span><button class="chave ${t.animado ? 'on' : ''}" data-tema-chave="animado" role="switch" aria-checked="${t.animado}" aria-label="Fundo animado"></button></div></div>
+      <h4 class="sub">${I('copiar', 'p')}Compartilhar</h4>
+      <div class="campo"><input id="tema-codigo" placeholder="Cole aqui um código GPC-TEMA" aria-label="Código do tema">${btn('confirmar', 'Aplicar código', 'p r', 'data-a="tema-colar"')}${btn('copiar', 'Copiar código deste tema', 'p r', 'data-a="tema-copiar"')}</div>
+      <div class="acoes">${btn('nuvem', 'Sincronizar com PC', 'p r', 'data-a="tema-sincronizar-pc"')}${btn('restaurar', 'Restaurar padrão', 'g r', 'data-a="tema-restaurar"')}${btn('aleatorio', 'Surpresa: cores ao acaso', 'g r', 'data-a="tema-surpresa"')}${btn('confirmar', 'Pronto', 'g r cheio', 'data-folha="ok"')}</div>`,
+      raiz => {
+        let tempo = null;
+        const mudar = (k, v) => {
+          const novo = Object.assign(Tema.atual(), { [k]: v, nome: 'Personalizado' });
+          Tema.aplicar(novo);
+          const rot = raiz.querySelector(`[data-tema-v="${k}"]`);
+          if (rot) rot.textContent = ({ vidro: pct, desfoque: px, borda: pct, raio: vezes, tamanho: pct }[k] || String)(+v);
+          const aviso = raiz.querySelector('.aviso-contraste'); if (aviso) aviso.hidden = Tema.contraste(novo.texto, novo.fundo) >= 3.2;
+          raiz.querySelectorAll('.amostra').forEach(b => b.classList.toggle('ativa', Tema.igual(Tema.PRONTOS[+b.dataset.tema] || {}, novo)));
+          clearTimeout(tempo); tempo = setTimeout(() => Tema.salvar(novo), 250);
+        };
+        raiz.querySelectorAll('input[data-tema-k]').forEach(i => i.addEventListener('input', () => mudar(i.dataset.temaK, i.type === 'range' ? +i.value : i.value)));
+        raiz.querySelectorAll('[data-tema-chave]').forEach(b => b.addEventListener('click', e => {
+          e.stopPropagation(); const on = !b.classList.contains('on'); b.classList.toggle('on', on); b.setAttribute('aria-checked', on); mudar(b.dataset.temaChave, on);
+        }));
+      }).then(() => { if (pagina === 'ajustes') render(); });
+  }
+
+  /* ------------------------------------------------------------------ ajuda em vídeo */
+  const CAPITULOS = window.GPC_CAPITULOS || [];
+  const viuAjuda = () => { try { return !!localStorage.getItem('gpc_viu_ajuda'); } catch (e) { return true; } };
+  function abrirAjuda() {
+    try { localStorage.setItem('gpc_viu_ajuda', '1'); } catch (e) { }
+    const b = $('#topo .ajuda'); if (b) b.classList.remove('chamando');
+    const mmss = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+    const narrar = () => prefs.narrarAjuda !== false && Voz.suportaFalar;
+    folha(`<div class="linha sep" style="margin-bottom:12px"><span class="linha"><span class="titulo-folha">${I('ajuda', 'g')}</span><h3>Ajuda em vídeo</h3></span>
+        <span class="linha">${Voz.suportaFalar ? btn('conversa', 'Narração por voz', 'r ' + (narrar() ? 'ativo' : ''), 'data-narrar="1"') : ''}${btn('cancelar', 'Fechar', 'r', 'data-folha="nao"')}</span></div>
+      <video id="video-ajuda" class="video-ajuda" src="video/tutorial.mp4" poster="video/capa.jpg" controls playsinline preload="metadata"></video>
+      ${CAPITULOS.length ? `<h4 class="sub">${I('play', 'p')}Ir direto para</h4><div class="capitulos">${CAPITULOS.map(c => `<button class="capitulo" data-a="ajuda-ir" data-t="${c.t}">${I(c.ic, 'p')}<span>${esc(c.nome)}</span><small>${mmss(c.t)}</small></button>`).join('')}</div>` : ''}
+      <div class="linha peq suave" style="margin-top:12px">${I('manual', 'p')}O manual de ícones (livro no menu) explica cada símbolo.</div>`,
+      raiz => {
+        const v = raiz.querySelector('video'), FALAS = window.GPC_FALAS || [];
+        let falaAtual = -1;
+        // narração: a voz do aparelho lê a legenda de cada trecho, no ritmo do vídeo
+        const falarTrecho = forcar => {
+          let i = -1; FALAS.forEach((f, k) => { if (v.currentTime >= f.t - .05) i = k; });
+          if (i === falaAtual && !forcar) return;
+          falaAtual = i;
+          if (narrar() && !v.paused && i >= 0 && v.currentTime - FALAS[i].t < 1.5) Voz.falarNavegador(FALAS[i].texto);
+        };
+        v.addEventListener('timeupdate', () => {
+          let atual = -1; CAPITULOS.forEach((c, i) => { if (v.currentTime >= c.t) atual = i; });
+          raiz.querySelectorAll('.capitulo').forEach((b, i) => b.classList.toggle('ativo', i === atual));
+          falarTrecho(false);
+        });
+        v.addEventListener('pause', () => Voz.suportaFalar && speechSynthesis.cancel());
+        v.addEventListener('seeking', () => { Voz.suportaFalar && speechSynthesis.cancel(); falaAtual = -2; });
+        v.addEventListener('play', () => { falaAtual = -2; falarTrecho(true); });
+        const bn = raiz.querySelector('[data-narrar]');
+        if (bn) bn.addEventListener('click', e => {
+          e.stopPropagation(); prefs.narrarAjuda = !narrar(); salvarPrefs(); bn.classList.toggle('ativo', narrar());
+          if (!narrar()) speechSynthesis.cancel(); else { falaAtual = -2; falarTrecho(true); }
+        });
+        v.play().catch(() => { });
+      }, 'larga');
+  }
+
+  /* ------------------------------------------------------------------ voz do assistente (ElevenLabs) */
+  // o áudio premium é gerado no PC (a chave do ElevenLabs fica só lá)
+  Voz.provedor = texto => (prefs.vozPremium && cx && !cx.demo && cx.online && pcLigado())
+    ? cx.pedir('voz_falar', { texto }, { tempo: 30000 }).then(r => r.mp3 || null).catch(() => null) : Promise.resolve(null);
+  document.addEventListener('pointerdown', () => Voz.desbloquear(), { once: true, capture: true });
+
+  let vozEstado = null, vozBusca = null, vozBuscando = false;
+  async function folhaVozPremium(recarregar) {
+    if (recarregar !== false && pcLigado() && cx && !cx.demo) { try { vozEstado = await cx.pedir('voz_situacao'); } catch (e) { vozEstado = null; } }
+    const v = vozEstado || {};
+    const usar = prefs.vozPremium;
+    const faixa = (k, txt, min, max, passo) => `<label class="faixa-linha"><span class="linha">${I('voz_premium', 'p')}${esc(txt)}<b data-voz-v="${k}">${(+v[k] || 0).toFixed(2).replace('.', ',')}</b></span>
+      <input type="range" data-voz-k="${k}" min="${min}" max="${max}" step="${passo}" value="${v[k] != null ? v[k] : 0}" aria-label="${esc(txt)}"></label>`;
+    const resultado = x => `<div class="item"><div class="ico">${I(x.minha ? 'ok' : 'baixar')}</div>
+      <div class="meio"><b>${esc(x.nome)}</b><span>${x.minha ? 'Na sua conta' : 'Biblioteca do ElevenLabs'}${x.idioma ? ' · ' + esc(x.idioma) : ''}${x.descricao ? ' · ' + esc(x.descricao) : ''}</span></div>
+      ${x.amostra ? btn('play', 'Ouvir amostra', 'p r', `data-amostra="${esc(x.amostra)}"`) : ''}
+      ${btn('confirmar', 'Usar esta voz', 'p r cheio', `data-usar-voz="${esc(x.voice_id)}" data-dono="${esc(x.dono || '')}" data-nome="${esc(x.nome)}" data-minha="${x.minha ? 1 : 0}"`)}</div>`;
+    const lista = vozBusca ? (vozBusca.erro ? `<div class="alerta">${I('alerta')}<div>${esc(vozBusca.erro)}</div></div>`
+      : (vozBusca.minhas || []).concat(vozBusca.biblioteca || []).map(resultado).join('') || vazio('voz_premium', 'Nenhuma voz encontrada')) : '';
+    folha(`<div class="linha sep" style="margin-bottom:6px"><span class="linha"><span class="titulo-folha">${I('voz_premium', 'g')}</span><h3>Voz do assistente</h3></span>${btn('confirmar', 'Pronto', 'r cheio', 'data-folha="ok"')}</div>
+      <div class="segmentos" style="margin:6px 0 12px">${btn('celular', 'Voz do aparelho (grátis)', usar ? '' : 'ativo', 'data-voz-modo="0"')}${btn('voz_premium', 'Voz realista do ElevenLabs', usar ? 'ativo' : '', 'data-voz-modo="1"')}</div>
+      ${!pcLigado() || (cx && cx.demo) ? `<div class="alerta">${I('info')}<div>Ligue o PC para configurar: a chave do ElevenLabs fica guardada só nele.</div></div>` : `
+      <div class="linha peq ${v.configurada ? '' : 'suave'}" style="margin-bottom:8px">${I(v.configurada ? 'ok' : 'info', 'p')}${v.configurada ? 'Voz pronta: <b style="margin-left:4px">' + esc(v.nome || v.voice_id) + '</b>' : 'Siga os 3 passos abaixo.'}</div>
+      <h4 class="sub">${I('pin', 'p')}1. Chave da API</h4>
+      <div class="campo"><input id="voz-chave" type="password" autocomplete="off" placeholder="${v.tem_chave ? 'Chave salva no PC (cole outra para trocar)' : 'Cole a chave do ElevenLabs (sk_…)'}" aria-label="Chave da API do ElevenLabs">${btn('confirmar', 'Salvar chave no PC', 'p r', 'data-a-voz="chave"')}</div>
+      <div class="suave peq" style="margin-top:6px">Em elevenlabs.io: seu perfil > API Keys. Vozes da biblioteca (como a Will) só funcionam pela API em planos pagos.</div>
+      <h4 class="sub">${I('buscar', 'p')}2. Escolher a voz</h4>
+      <div class="campo"><input id="voz-termo" value="${esc((vozBusca && vozBusca.termo) || 'Will')}" aria-label="Nome da voz">${btn('buscar', 'Procurar a voz', 'p r', 'data-a-voz="buscar"' + (v.tem_chave ? '' : ' disabled'))}</div>
+      <div class="lista" style="margin-top:8px">${vozBuscando ? carregando() : lista}</div>
+      <h4 class="sub">${I('ajustes', 'p')}3. Ajuste fino</h4>
+      <div class="col">${faixa('estabilidade', 'Estabilidade (menor = mais emoção)', 0, 1, .01)}${faixa('similaridade', 'Semelhança com a voz original', 0, 1, .01)}${faixa('velocidade', 'Velocidade', .7, 1.2, .01)}
+        <label class="cor-linha"><span class="linha">${I('voz_premium', 'p')}Modelo</span><select id="voz-modelo" class="campo" style="max-width:220px">${(v.modelos || ['eleven_v4_turbo']).map(m => `<option ${m === v.modelo ? 'selected' : ''} value="${m}">${{ eleven_v4_turbo: 'v4 Turbo (rápido)', eleven_v4: 'v4 (melhor qualidade)', eleven_flash_v2_5: 'Flash 2.5 (mais barato)', eleven_multilingual_v2: 'Multilingual v2' }[m] || m}</option>`).join('')}</select></label></div>
+      <div class="acoes">${v.tem_chave ? btn('apagar', 'Apagar a chave do PC', 'g r perigo', 'data-a-voz="apagar"') : ''}${btn('play', 'Testar a voz', 'g r', 'data-a-voz="testar"' + (v.configurada ? '' : ' disabled'))}${btn('confirmar', 'Pronto', 'g r cheio', 'data-folha="ok"')}</div>`}`,
+      raiz => {
+        raiz.querySelectorAll('[data-voz-modo]').forEach(b => b.addEventListener('click', e => {
+          e.stopPropagation(); prefs.vozPremium = b.dataset.vozModo === '1'; prefs.vozPremiumNome = (vozEstado && vozEstado.nome) || ''; salvarPrefs();
+          if (prefs.vozPremium && !(vozEstado && vozEstado.configurada)) aviso('info', 'Configure a chave e a voz abaixo. Até lá, uso a voz do aparelho.', 6000);
+          folhaVozPremium(false);
+        }));
+        let tempo = null;
+        raiz.querySelectorAll('input[data-voz-k]').forEach(i => i.addEventListener('input', () => {
+          const k = i.dataset.vozK; raiz.querySelector(`[data-voz-v="${k}"]`).textContent = (+i.value).toFixed(2).replace('.', ',');
+          if (vozEstado) vozEstado[k] = +i.value;
+          clearTimeout(tempo); tempo = setTimeout(() => cx.pedir('voz_salvar', { [k]: +i.value }).catch(erro), 400);
+        }));
+        const sel = raiz.querySelector('#voz-modelo');
+        if (sel) sel.addEventListener('change', () => { vozEstado.modelo = sel.value; cx.pedir('voz_salvar', { modelo: sel.value }).catch(erro); });
+        raiz.querySelectorAll('[data-amostra]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); Voz.pararFala(); new Audio(b.dataset.amostra).play().catch(erro); }));
+        raiz.querySelectorAll('[data-usar-voz]').forEach(b => b.addEventListener('click', async e => {
+          e.stopPropagation(); const d = b.dataset;
+          try {
+            if (d.minha === '1') vozEstado = await cx.pedir('voz_salvar', { voice_id: d.usarVoz, nome: d.nome });
+            else { const r = await cx.pedir('voz_adicionar', { dono: d.dono, voice_id: d.usarVoz, nome: d.nome }, { tempo: 40000 }); if (r.erro) throw new Error(r.erro); vozEstado = await cx.pedir('voz_situacao'); }
+            prefs.vozPremium = true; prefs.vozPremiumNome = d.nome; salvarPrefs();
+            aviso('voz_premium', 'Voz escolhida: ' + d.nome); vozBusca = null; folhaVozPremium(false);
+          } catch (err) { erro(err); }
+        }));
+        raiz.querySelectorAll('[data-a-voz]').forEach(b => b.addEventListener('click', async e => {
+          e.stopPropagation();
+          try {
+            switch (b.dataset.aVoz) {
+              case 'chave': { const k = raiz.querySelector('#voz-chave').value.trim(); if (!k) return erro(new Error('Cole a chave primeiro')); vozEstado = await cx.pedir('voz_salvar', { chave: k }); aviso('ok', 'Chave salva no PC'); vozBusca = null; vozBuscando = true; folhaVozPremium(false); vozBusca = Object.assign({ termo: 'Will' }, await cx.pedir('voz_procurar', { termo: 'Will' }, { tempo: 40000 })); vozBuscando = false; return folhaVozPremium(false); }
+              case 'buscar': { const t = raiz.querySelector('#voz-termo').value.trim() || 'Will'; vozBuscando = true; folhaVozPremium(false); vozBusca = Object.assign({ termo: t }, await cx.pedir('voz_procurar', { termo: t }, { tempo: 40000 })); vozBuscando = false; return folhaVozPremium(false); }
+              case 'testar': { const r = await cx.pedir('voz_falar', { texto: 'Olá! Eu sou o seu assistente. Estou pronto para ajudar com o que você precisar.' }, { tempo: 40000 }); if (r.erro) throw new Error(r.erro); Voz.guardarAudio('teste-voz', r.mp3); return Voz.falar('teste-voz'); }
+              case 'apagar': if (!await perguntar('apagar', 'Apagar a chave do ElevenLabs do PC?')) return folhaVozPremium(false); vozEstado = await cx.pedir('voz_salvar', { apagar: true }); prefs.vozPremium = false; salvarPrefs(); return folhaVozPremium(false);
+            }
+          } catch (err) { vozBuscando = false; erro(err); folhaVozPremium(false); }
+        }));
+      }).then(() => { if (pagina === 'ajustes') render(); });
+  }
+
+  /* ------------------------------------------------------------------ memória (rede de lembranças) */
+  let memoriaCache = null, memoriaCarregando = false, memoriaSel = null, memoriaBusca = '';
+  const TIPOS_MEM = { pessoa: ['pessoa', 'Pessoas'], preferencia: ['pref', 'Gostos'], rotina: ['rotina', 'Rotina'], projeto: ['projeto', 'Projetos'], lugar: ['lugar', 'Lugares'],
+    objetivo: ['objetivo', 'Objetivos'], saude: ['saude', 'Saúde'], trabalho: ['trabalho', 'Trabalho'], fato: ['fato', 'Outros'] };
+  function carregarMemoria(forcar) {
+    if (memoriaCarregando || (memoriaCache && !forcar) || !pcLigado() || !cx || cx.demo) return;
+    memoriaCarregando = true;
+    cx.pedir('memoria').then(g => { memoriaCache = g; }).catch(erro).finally(() => { memoriaCarregando = false; if (pagina === 'memoria') render(); });
+  }
+  function memoriaDemo() {
+    const n = (id, rotulo, texto, tipo, forca) => ({ id, rotulo, texto, tipo, forca, usos: forca });
+    return { nos: [n('joao', 'João Vitor', 'É o dono deste PC; designer.', 'pessoa', 6), n('design', 'Design', 'Trabalha criando interfaces em HTML.', 'trabalho', 5),
+      n('baixatudo', 'Baixatudo', 'Site de downloads que ele está melhorando.', 'projeto', 4), n('cafe', 'Café', 'Gosta de café forte de manhã.', 'preferencia', 3),
+      n('manha', 'Manhã', 'Começa a trabalhar cedo.', 'rotina', 2), n('azul', 'Azul-marinho', 'Cor preferida para interfaces.', 'preferencia', 3),
+      n('frutas', 'Novelas de Frutas', 'Série de vídeos curtos com frutas 3D.', 'projeto', 3), n('tiktok', 'TikTok', 'Publica vídeos curtos.', 'trabalho', 2)],
+      ligacoes: [['joao', 'design', 'trabalha com', 5], ['design', 'baixatudo', 'usa em', 3], ['joao', 'cafe', 'gosta de', 2], ['cafe', 'manha', 'toma de', 2],
+        ['design', 'azul', 'prefere', 2], ['joao', 'frutas', 'cria', 3], ['frutas', 'tiktok', 'publica no', 2], ['joao', 'baixatudo', 'cuida do', 4]].map(([a, b, rel, peso]) => ({ a, b, rel, peso })) };
+  }
+  PAG.memoria = {
+    html() {
+      if (cx && cx.demo && !memoriaCache) memoriaCache = memoriaDemo();
+      if (!pcLigado() && !memoriaCache) return offline();
+      if (!memoriaCache) return carregando();
+      const g = memoriaCache, busca = Voz.normalizar(memoriaBusca);
+      const nos = g.nos.filter(n => !busca || Voz.normalizar(n.rotulo + ' ' + n.texto).includes(busca)).sort((a, b) => (b.forca || 0) - (a.forca || 0));
+      const sel = memoriaSel && g.nos.find(n => n.id === memoriaSel);
+      const vizinhos = sel ? g.ligacoes.filter(l => l.a === sel.id || l.b === sel.id).map(l => ({ l, n: g.nos.find(n => n.id === (l.a === sel.id ? l.b : l.a)) })).filter(x => x.n) : [];
+      return `<div class="grade">
+        <section class="cartao vidro c8 rede-cartao">${cab('conexoes', 'Rede de lembranças', `<span class="chip">${g.nos.length} lembranças · ${g.ligacoes.length} conexões</span>`)}
+          <div class="rede" id="rede">${g.nos.length ? '<canvas id="rede-canvas"></canvas>' : vazio('memoria', 'Ainda não aprendi nada. Converse comigo e conte sobre você.')}</div>
+          <div class="legenda">${Object.entries(TIPOS_MEM).filter(([k]) => g.nos.some(n => n.tipo === k)).map(([k, v]) => `<span><i class="ponto t-${k}"></i>${v[1]}</span>`).join('')}</div></section>
+        <section class="cartao vidro c4">${cab('memoria', 'Lembrança', sel ? btn('apagar', 'Esquecer esta lembrança', 'p r perigo', `data-esquecer="${esc(sel.id)}"`) : '')}
+          ${sel ? `<div class="col"><b style="font-size:22px">${esc(sel.rotulo)}</b><span class="suave">${esc((TIPOS_MEM[sel.tipo] || ['', 'Outros'])[1])} · força ${Math.round(sel.forca || 1)}</span><div>${esc(sel.texto)}</div>
+            ${vizinhos.length ? `<h4 class="sub">${I('conexoes', 'p')}Conexões</h4><div class="col">${vizinhos.sort((a, b) => b.l.peso - a.l.peso).map(x => `<button class="item toque" data-mem="${esc(x.n.id)}" style="min-height:48px"><div class="meio"><b>${esc(x.n.rotulo)}</b><span>${esc(!x.l.rel || x.l.rel === 'associado' ? 'aparecem juntos' : x.l.a === sel.id ? sel.rotulo + ' ' + x.l.rel + ' ' + x.n.rotulo : x.n.rotulo + ' ' + x.l.rel + ' ' + sel.rotulo)}</span></div>${barra(Math.min(100, x.l.peso * 10), 'fina')}</button>`).join('')}</div>` : ''}</div>`
+            : `<div class="suave">Toque num ponto da rede para ver o que eu sei. Quanto maior o ponto e mais grossa a linha, mais forte é a lembrança.</div>`}
+          <div class="col" style="margin-top:14px"><div class="campo"><input id="mem-ensinar" placeholder="Me ensine algo sobre você…" aria-label="Ensinar algo">${btn('enviar', 'Ensinar', 'p r cheio', 'data-a="ensinar"')}</div></div></section>
+        <section class="cartao vidro c12">${cab('buscar', 'Todas as lembranças', btn('lixeira', 'Apagar toda a memória', 'p r perigo', 'data-a="memoria-apagar-tudo"' + (g.nos.length ? '' : ' disabled')))}
+          <div class="campo" style="margin-bottom:10px"><input id="mem-busca" value="${esc(memoriaBusca)}" placeholder="Buscar" aria-label="Buscar lembrança"></div>
+          <div class="lista">${nos.map(n => `<button class="item toque ${n.id === memoriaSel ? 'sel' : ''}" data-mem="${esc(n.id)}"><div class="ico"><i class="ponto t-${esc(n.tipo)}"></i></div><div class="meio"><b>${esc(n.rotulo)}</b><span>${esc(n.texto)}</span></div></button>`).join('') || vazio('buscar', 'Nada encontrado')}</div></section>
+      </div>`;
+    },
+    montar() {
+      carregarMemoria(false);
+      const b = $('#mem-busca'); if (b) b.addEventListener('input', () => { memoriaBusca = b.value; const pos = b.selectionStart; render(); const nb = $('#mem-busca'); nb.focus(); nb.setSelectionRange(pos, pos); });
+      const e = $('#mem-ensinar'); if (e) e.addEventListener('keydown', ev => { if (ev.key === 'Enter') ensinarMemoria(); });
+      desenharRede();
+    }
+  };
+  async function ensinarMemoria() {
+    const i = $('#mem-ensinar'), t = i && i.value.trim(); if (!t) return;
+    if (!pcLigado() || cx.demo) return erro(new Error('A memória fica no PC: ligue o PC para ensinar.'));
+    i.value = ''; aviso('aprendeu', 'Guardando…');
+    const r = await perguntarIA('Guarde na memória o que eu vou contar, ligando com o que você já sabe: ' + t, false);
+    memoriaCache = null; carregarMemoria(true);
+    if (r && r.aprendeu && r.aprendeu.length) aviso('aprendeu', 'Aprendi: ' + r.aprendeu.join(', '));
+  }
+  async function apagarMemoria() {
+    if (!await confirmar('lixeira', 'Apagar toda a memória?', 'O assistente esquece tudo o que aprendeu sobre você. Não dá para desfazer.')) return;
+    try { await cx.pedir('memoria_apagar_tudo'); memoriaCache = null; memoriaSel = null; carregarMemoria(true); aviso('ok', 'Memória apagada'); } catch (e) { erro(e); }
+  }
+
+  /* rede de lembranças: simulação de forças leve em canvas (nós se repelem, conexões puxam) */
+  let redeAnim = null;
+  window.addEventListener('resize', () => { if (pagina === 'memoria') { clearTimeout(desenharRede.t); desenharRede.t = setTimeout(desenharRede, 200); } });
+  function desenharRede() {
+    cancelAnimationFrame(redeAnim);
+    const cv = $('#rede-canvas'); if (!cv || !memoriaCache) return;
+    const g = memoriaCache, caixa = cv.parentElement, dpr = window.devicePixelRatio || 1;
+    const W = caixa.clientWidth, H = caixa.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    const c = cv.getContext('2d'); c.scale(dpr, dpr);
+    const css = getComputedStyle(document.documentElement), rgb = v => css.getPropertyValue(v).trim();
+    const tx = rgb('--tx'), ds = rgb('--ds');
+    const cores = { pessoa: ds, preferencia: rgb('--br'), rotina: rgb('--br2'), projeto: ds, lugar: rgb('--f4'), objetivo: ds, saude: rgb('--br'), trabalho: rgb('--br2'), fato: tx };
+    const ant = desenharRede.pos || {};
+    const nos = g.nos.map((n, i) => {
+      const a = (i / g.nos.length) * Math.PI * 2, p = ant[n.id];
+      return Object.assign({}, n, { x: p ? p.x : W / 2 + Math.cos(a) * W * .3, y: p ? p.y : H / 2 + Math.sin(a) * H * .3, vx: 0, vy: 0, r: 7 + Math.min(16, (n.forca || 1) * 1.6) });
+    });
+    const porId = Object.fromEntries(nos.map(n => [n.id, n]));
+    const ligs = g.ligacoes.filter(l => porId[l.a] && porId[l.b]);
+    // poucas lembranças: rede mais espalhada; muitas: mais compacta
+    const escala = Math.max(.7, Math.min(2.2, Math.min(W, H) / 260 / Math.sqrt(Math.max(1, nos.length) / 4)));
+    const forcaRep = 1400 * escala * escala;
+    let passos = 0, t0 = performance.now();
+    const quadro = agora => {
+      if (!document.body.contains(cv)) return;
+      if (passos < 320) {
+        for (let k = 0; k < 2; k++) {
+          for (let i = 0; i < nos.length; i++) for (let j = i + 1; j < nos.length; j++) {
+            const a = nos[i], b = nos[j]; let dx = b.x - a.x, dy = b.y - a.y; const d2 = Math.max(dx * dx + dy * dy, 60), f = forcaRep / d2, d = Math.sqrt(d2);
+            dx /= d; dy /= d; a.vx -= dx * f; a.vy -= dy * f; b.vx += dx * f; b.vy += dy * f;
+          }
+          for (const l of ligs) {
+            const a = porId[l.a], b = porId[l.b], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
+            const alvo = escala * (70 + 50 / Math.max(1, l.peso)), f = (d - alvo) * 0.012 * Math.min(3, .6 + l.peso * .2);
+            a.vx += dx / d * f; a.vy += dy / d * f; b.vx -= dx / d * f; b.vy -= dy / d * f;
+          }
+          for (const n of nos) {
+            n.vx += (W / 2 - n.x) * 0.002; n.vy += (H / 2 - n.y) * 0.002;
+            if (n.id !== arrastando) { n.x += n.vx; n.y += n.vy; }
+            n.vx *= 0.82; n.vy *= 0.82;
+            n.x = Math.max(n.r + 4, Math.min(W - n.r - 4, n.x)); n.y = Math.max(n.r + 4, Math.min(H - n.r - 18, n.y));
+          }
+        }
+        passos++;
+      }
+      const pulso = (Math.sin((agora - t0) / 700) + 1) / 2;
+      c.clearRect(0, 0, W, H);
+      for (const l of ligs) {
+        const a = porId[l.a], b = porId[l.b], ativa = memoriaSel && (l.a === memoriaSel || l.b === memoriaSel);
+        c.strokeStyle = `rgba(${ativa ? ds : tx}, ${ativa ? .75 : .12 + Math.min(.4, l.peso * .05)})`;
+        c.lineWidth = Math.min(6, .8 + l.peso * .5); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+        if (ativa) { // impulso andando pela conexão, como um sinal entre neurônios
+          const t = ((agora - t0) / 1400 + (l.peso % 1)) % 1, de = l.a === memoriaSel ? a : b, para = l.a === memoriaSel ? b : a;
+          c.fillStyle = `rgba(${ds}, .95)`; c.beginPath(); c.arc(de.x + (para.x - de.x) * t, de.y + (para.y - de.y) * t, 3, 0, 7); c.fill();
+        }
+      }
+      for (const n of nos) {
+        const cor = cores[n.tipo] || tx, sel = n.id === memoriaSel;
+        const grad = c.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.r * 2.4);
+        grad.addColorStop(0, `rgba(${cor}, ${sel ? .55 : .28 + pulso * .08})`); grad.addColorStop(1, `rgba(${cor}, 0)`);
+        c.fillStyle = grad; c.beginPath(); c.arc(n.x, n.y, n.r * 2.4, 0, 7); c.fill();
+        c.fillStyle = `rgba(${cor}, .95)`; c.beginPath(); c.arc(n.x, n.y, n.r * (sel ? 1.15 : 1), 0, 7); c.fill();
+        c.strokeStyle = `rgba(${tx}, ${sel ? .95 : .35})`; c.lineWidth = sel ? 2.5 : 1; c.stroke();
+        c.fillStyle = `rgba(${tx}, ${sel ? 1 : .85})`; c.font = `${sel ? 700 : 400} 13px Calibri, Carlito, sans-serif`; c.textAlign = 'center';
+        c.fillText(n.rotulo.length > 18 ? n.rotulo.slice(0, 17) + '…' : n.rotulo, n.x, n.y + n.r + 14);
+      }
+      desenharRede.pos = Object.fromEntries(nos.map(n => [n.id, { x: n.x, y: n.y }]));
+      redeAnim = requestAnimationFrame(quadro);
+    };
+    let arrastando = null, moveu = false;
+    const ponto = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const achar = p => nos.slice().reverse().find(n => Math.hypot(n.x - p.x, n.y - p.y) <= n.r + 8);
+    cv.onpointerdown = e => { const n = achar(ponto(e)); if (n) { arrastando = n.id; moveu = false; cv.setPointerCapture(e.pointerId); } };
+    cv.onpointermove = e => { if (!arrastando) return; const p = ponto(e), n = porId[arrastando]; n.x = p.x; n.y = p.y; moveu = true; passos = Math.min(passos, 200); };
+    cv.onpointerup = e => {
+      const id = arrastando; arrastando = null;
+      if (id && !moveu) { memoriaSel = memoriaSel === id ? null : id; render(); }
+      else if (!id) { const n = achar(ponto(e)); if (!n && memoriaSel) { memoriaSel = null; render(); } }
+    };
+    redeAnim = requestAnimationFrame(quadro);
+  }
+
+  /* ------------------------------------------------------------------ Ajustes: trava */
+  let bioSuportada = { verificado: false, ok: false };
+  function cartaoTrava() {
+    const ativa = Trava.ativa(), bio = Trava.temBiometria();
+    const ch = (attr, on, ic, txt, extra) => `<div class="linha sep" style="padding:6px 0"><span class="linha">${I(ic)}${esc(txt)}</span><button class="chave ${on ? 'on' : ''}" ${attr} role="switch" aria-checked="${!!on}" aria-label="${esc(txt)}" ${extra || ''}></button></div>`;
+    return `<section class="cartao vidro c6">${cab('trava', 'Trava do app')}
+      ${ch('data-a="' + (ativa ? 'trava-desativar' : 'trava-ativar') + '"', ativa, 'pin', 'Pedir PIN para abrir')}
+      ${ativa ? `
+        ${ch('data-a="trava-bio"', bio, icBio(), nomeBio(), bioSuportada.verificado && !bioSuportada.ok && !bio ? 'disabled' : '')}
+        ${ch('data-pref="travaAcoes"', prefs.travaAcoes, 'seguranca', 'Confirmar ações perigosas')}
+        <div class="campo" style="margin-top:8px">${I('uptime', 'p')}<select id="trava-tempo" aria-label="Travar de novo após">
+          ${[[0, 'Travar ao sair do app'], [1, 'Travar após 1 min fora'], [5, 'Travar após 5 min fora'], [15, 'Travar após 15 min fora']].map(o => `<option value="${o[0]}" ${+prefs.travaTempo === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
+        <div class="linha" style="justify-content:flex-end;margin-top:10px">${btn('pin', 'Trocar PIN', '', 'data-a="trava-pin"')}</div>
+        ${bio ? `<div class="linha peq suave" style="margin-top:6px">${I('info', 'p')}${Trava.modoBiometria() === 'prf' ? 'A biometria protege a chave dos dados (proteção máxima).' : 'Neste aparelho a biometria funciona como porta de entrada; o PIN protege a chave dos dados.'}</div>` : ''}`
+        : `<div class="linha peq suave" style="margin-top:6px">${I('info', 'p')}Com a trava, o código do PC e a conversa ficam criptografados neste aparelho.</div>`}
+    </section>`;
+  }
+
+  /* ------------------------------------------------------------------ Ajustes: avisos no celular */
+  let avisos = { carregado: false, inscricao: null, prefs: null, cadastrado: false };
+  const instaladoComoApp = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const suportaAvisos = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+  async function carregarAvisos() {
+    avisos.carregado = true;
+    if (!suportaAvisos() || cx && cx.demo) return;
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      avisos.inscricao = await reg.pushManager.getSubscription();
+      if (avisos.inscricao && pcLigado()) {
+        const r = await cx.pedir('avisos_situacao', { endpoint: avisos.inscricao.endpoint });
+        avisos.cadastrado = r.cadastrado; avisos.prefs = r.prefs;
+      }
+    } catch (e) { }
+    if (pagina === 'ajustes') render();
+  }
+  function cartaoAvisos() {
+    let corpo;
+    const ativo = !!(avisos.inscricao && (avisos.cadastrado || !pcLigado()));
+    if (cx && cx.demo) corpo = `<span class="suave peq">Indisponível na demonstração.</span>`;
+    else if (!suportaAvisos()) corpo = `<div class="linha peq suave">${I('info', 'p')}${ehApple ? 'No iPhone, instale o app na Tela de Início (Compartilhar > Adicionar à Tela de Início) e abra por lá para receber avisos.' : 'Este navegador não suporta avisos.'}</div>`;
+    else if (ehApple && !instaladoComoApp()) corpo = `<div class="linha peq suave">${I('info', 'p')}No iPhone, os avisos só funcionam pelo app instalado na Tela de Início.</div>`;
+    else {
+      const pr = avisos.prefs || { alertas: true, energia: true, resumo: false, hora_resumo: 9 };
+      const ch = (k, ic, txt) => `<div class="linha sep" style="padding:6px 0"><span class="linha">${I(ic)}${esc(txt)}</span><button class="chave ${pr[k] ? 'on' : ''}" data-aviso-pref="${k}" role="switch" aria-checked="${!!pr[k]}" aria-label="${esc(txt)}" ${ativo ? '' : 'disabled'}></button></div>`;
+      corpo = `<div class="linha sep" style="padding:6px 0"><span class="linha">${I(ativo ? 'avisos' : 'avisos_off')}Avisos neste aparelho</span>
+          <button class="chave ${ativo ? 'on' : ''}" data-a="${ativo ? 'avisos-desligar' : 'avisos-ligar'}" role="switch" aria-checked="${ativo}" aria-label="Avisos neste aparelho"></button></div>
+        ${ch('alertas', 'alerta', 'Alertas de saúde')}${ch('energia', 'energia', 'Ligou, desligou ou caiu')}${ch('resumo', 'relatorio', 'Resumo diário')}
+        ${pr.resumo && ativo ? `<div class="campo" style="margin-top:6px">${I('uptime', 'p')}<select id="aviso-hora" aria-label="Hora do resumo">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${pr.hora_resumo === h ? 'selected' : ''}>Resumo às ${String(h).padStart(2, '0')}:00</option>`).join('')}</select></div>` : ''}
+        ${ativo ? `<div class="linha" style="justify-content:flex-end;margin-top:10px">${btn('aviso_teste', 'Enviar aviso de teste', '', 'data-a="aviso-teste"')}</div>` : ''}
+        ${!pcLigado() ? `<div class="linha peq suave" style="margin-top:6px">${I('info', 'p')}Ligue o PC para mudar os avisos.</div>` : ''}`;
+    }
+    return `<section class="cartao vidro c6">${cab('avisos', 'Avisos no celular')}${corpo}</section>`;
+  }
+  const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const deB64url = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((t.length + 3) % 4)), c => c.charCodeAt(0));
+  function nomeAparelho() { const u = navigator.userAgent; return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Mac/.test(u) ? 'Mac' : 'Navegador'; }
+  async function ligarAvisos() {
+    if (!pcLigado()) return aviso('alerta', 'Ligue o PC para ativar os avisos');
+    const info = await buscarInfo(true);
+    if (!info || !info.vapid) return erro(new Error('Atualize o agente do PC para usar avisos'));
+    if (await Notification.requestPermission() !== 'granted') return erro(new Error('Permita as notificações para este app nas configurações do aparelho'));
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      const chave = sub && sub.options && sub.options.applicationServerKey ? b64url(sub.options.applicationServerKey) : null;
+      if (sub && chave && chave !== info.vapid) { await sub.unsubscribe(); sub = null; }
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deB64url(info.vapid) });
+      const r = await cx.pedir('avisos_registrar', { assinatura: sub.toJSON(), aparelho: nomeAparelho() });
+      if (r && r.erro) throw new Error(r.erro);
+      avisos.inscricao = sub; avisos.cadastrado = true; avisos.prefs = null;
+      await carregarAvisos();
+      aviso('avisos', 'Avisos ligados');
+    } catch (e) { erro(e); }
+  }
+  async function desligarAvisos() {
+    try {
+      const sub = avisos.inscricao;
+      if (sub && pcLigado()) await cx.pedir('avisos_remover', { endpoint: sub.endpoint }).catch(() => { });
+      if (sub) await sub.unsubscribe();
+      avisos = { carregado: true, inscricao: null, prefs: null, cadastrado: false };
+      render(); aviso('avisos_off', 'Avisos desligados');
+    } catch (e) { erro(e); }
+  }
+  async function mudarPrefAviso(k, v) {
+    if (!avisos.inscricao || !pcLigado()) return;
+    const pr = Object.assign({}, avisos.prefs || {}); pr[k] = v;
+    try { const r = await cx.pedir('avisos_prefs', { endpoint: avisos.inscricao.endpoint, prefs: pr }); avisos.prefs = r.prefs; render(); } catch (e) { erro(e); }
+  }
+
+  /* ------------------------------------------------------------------ Ajustes: ponte ESP32 */
+  function cartaoPonte() {
+    const e = cx && cx.esp, android = e && e.tipo === 'android';
+    return `<section class="cartao vidro c6">${cab('ponte', 'Ponte de ligação', `<span class="chip">${android ? I('android', 'p') : ''}${espOnline() ? 'online' : 'offline'}${e && e.versao ? ' · ' + esc(String(e.versao).replace(/^android-/, 'v')) : ''}</span>`)}
+      <div class="col peq"><span class="suave">Aparelho que fica em casa e liga o PC desligado: a placa ESP32 (aperta o botão) ou um celular Android antigo (manda o Wake-on-LAN).</span>
+      ${e && e.aviso ? `<div class="linha">${I('info', 'p')}${esc(e.aviso)}</div>` : ''}
+      <div class="linha" style="justify-content:flex-end;flex-wrap:wrap">
+        ${btn('android', 'Instalar no Celular via USB', 'cheio', 'data-a="ponte-instalar-usb"')}
+        ${btn('codigo', 'Copiar código da ponte', '', 'data-a="ponte-codigo"')}
+        ${btn('firmware', 'Atualizar a placa ESP32', '', 'data-a="ponte-firmware"' + (espOnline() && !android ? '' : ' disabled'))}
+        ${btn('android', 'Manual do Android', '', 'data-a="ponte-android"')}
+        ${btn('ponte_config', 'Configurar a placa ESP32', '', 'data-a="ponte-config"')}
+      </div></div></section>`;
+  }
+  const servidorLocal = () => !!(par && /^(127\.0\.0\.1|localhost)$/i.test(par.h || ''));
+
+  let folhaConectarAtiva = false;
+  async function folhaConectarCelular() {
+    folhaConectarAtiva = true;
+    let codigo = '';
+    let link = '';
+    if (par) {
+      try {
+        const obj = { v: 1, d: par.d, n: par.n, h: par.h, p: par.p || 8884, w: par.w || '/mqtt', u: par.u || '', s: par.s || '', k: par.k, t: par.t !== false, o: par.o || 8883 };
+        const str = unescape(encodeURIComponent(JSON.stringify(obj)));
+        codigo = btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      } catch (e) { }
+    }
+
+    async function buscarDadosConexao(garantir) {
+      const url = '/api/local' + (garantir ? '?garantir=1' : '') + (garantir ? '&' : '?') + 't=' + Date.now();
+      try {
+        const r = await (await fetch(url, { cache: 'no-store' })).json();
+        if (r.codigo) codigo = r.codigo;
+        if (r.link) link = r.link;
+      } catch (e) { }
+      if (!link && codigo) {
+        const base = location.href.split('#')[0].split('?')[0];
+        link = base + '#par=' + codigo;
+      }
+    }
+
+    // Busca dados imediatamente e em seguida valida/garante túnel ativo
+    await buscarDadosConexao(false);
+
+    const qrImg = link ? ('/api/qr?t=' + encodeURIComponent(link) + '&v=' + Date.now()) : ('img/qrcode_celular.png?v=' + Date.now());
+
+    const pFolha = folha(`
+      <div class="linha sep" style="margin-bottom:12px">
+        <span class="linha"><span class="titulo-folha">${I('qrcode', 'g')}</span><h3>Conectar Celular</h3></span>
+        ${btn('confirmar', 'Pronto', 'r cheio', 'data-folha="ok"')}
+      </div>
+      <div class="col" style="align-items:center;text-align:center">
+        <div id="qr-box-container" style="background:#ffffff;padding:12px;border-radius:20px;margin:8px 0 14px;box-shadow:0 8px 30px rgba(0,0,0,0.5);max-width:250px;width:100%;box-sizing:border-box;position:relative">
+          <img id="qr-img-tag" src="${qrImg}" alt="QR Code Conectar Celular" style="width:100%;height:auto;display:block;border-radius:12px" onerror="this.onerror=null;this.src='/api/qr?t=' + encodeURIComponent('${esc(link)}')">
+        </div>
+        <p class="suave peq" style="margin:0 0 14px;line-height:1.4">Aponte a <b>câmera do seu iPhone 16</b> ou <b>Android</b> para este QR Code para conectar e controlar o PC imediatamente.</p>
+        
+        <div style="width:100%;text-align:left;margin-bottom:10px">
+          <span class="rotulo-campo peq suave">Link direto (copiar e abrir no celular)</span>
+          <div class="campo" style="margin-top:4px">
+            <input readonly value="${esc(link)}" id="qr-input-link" style="font-size:12px" aria-label="Link de conexão">
+            ${btn('copiar', 'Copiar', 'p r cheio', 'id="bt-copiar-link"')}
+          </div>
+        </div>
+
+        <div style="width:100%;text-align:left">
+          <span class="rotulo-campo peq suave">Código de pareamento manual</span>
+          <div class="campo" style="margin-top:4px">
+            <input readonly value="${esc(codigo)}" id="qr-input-cod" style="font-size:11px" aria-label="Código de pareamento">
+            ${btn('copiar', 'Copiar', 'p r', 'id="bt-copiar-cod"')}
+          </div>
+        </div>
+
+        <div class="linha" style="gap:8px;width:100%;margin-top:14px">
+          ${btn('ponte', 'Ligar / Conectar Ponte USB', 'p r cheio', 'id="bt-ligar-ponte" style="flex:1"')}
+          ${btn('nuvem', 'Atualizar QR Code & Rota', 'p r', 'id="bt-atualizar-servidor" style="flex:1"')}
+        </div>
+
+        <div class="col peq suave" style="margin-top:14px;text-align:left;background:rgba(255,255,255,0.05);padding:12px 14px;border-radius:14px;width:100%;box-sizing:border-box;line-height:1.4">
+          <b style="color:var(--tx)">Dica para iPhone (virar app na tela):</b>
+          <span>1. Abra o link no <b>Safari</b>.</span>
+          <span>2. Toque em <b>Compartilhar</b> (ícone do quadrado com seta para cima).</span>
+          <span>3. Selecione <b>"Adicionar à Tela de Início"</b>.</span>
+        </div>
+      </div>
+    `, raiz => {
+      function aplicarDados(novoLink, novoCod) {
+        const inpL = raiz.querySelector('#qr-input-link');
+        const inpC = raiz.querySelector('#qr-input-cod');
+        const imgTag = raiz.querySelector('#qr-img-tag');
+        if (inpL && novoLink) inpL.value = novoLink;
+        if (inpC && novoCod) inpC.value = novoCod;
+        if (imgTag && novoLink) {
+          imgTag.src = '/api/qr?t=' + encodeURIComponent(novoLink) + '&v=' + Date.now();
+        }
+      }
+
+      async function revalidarModal() {
+        await buscarDadosConexao(true);
+        aplicarDados(link, codigo);
+      }
+
+      // Revalida em segundo plano logo após abrir
+      setTimeout(revalidarModal, 300);
+
+      const bL = raiz.querySelector('#bt-copiar-link');
+      if (bL) bL.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(link); aviso('copiar', 'Link copiado!'); } catch (e) {
+          const inp = raiz.querySelector('#qr-input-link'); if (inp) { inp.select(); document.execCommand('copy'); aviso('copiar', 'Link copiado!'); }
+        }
+      });
+      const bC = raiz.querySelector('#bt-copiar-cod');
+      if (bC) bC.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(codigo); aviso('copiar', 'Código copiado!'); } catch (e) {
+          const inp = raiz.querySelector('#qr-input-cod'); if (inp) { inp.select(); document.execCommand('copy'); aviso('copiar', 'Código copiado!'); }
+        }
+      });
+      const bPonte = raiz.querySelector('#bt-ligar-ponte');
+      if (bPonte) bPonte.addEventListener('click', async () => {
+        try {
+          aviso('ponte', 'Verificando e ligando ponte no celular USB...');
+          const r = await (await fetch('/api/ponte/instalar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) })).json();
+          if (r.erro) throw new Error(r.erro);
+          aviso('ok', 'Ponte USB ligada com sucesso!');
+        } catch (e) { aviso('alerta', e.message || 'Falha ao ligar ponte USB'); }
+      });
+      const bSrv = raiz.querySelector('#bt-atualizar-servidor');
+      if (bSrv) bSrv.addEventListener('click', async () => {
+        try {
+          aviso('nuvem', 'Garantindo túnel ativo e gerando novo QR Code...');
+          bSrv.disabled = true;
+          await buscarDadosConexao(true);
+          aplicarDados(link, codigo);
+          aviso('ok', 'QR Code e rota sincronizados!');
+        } catch (e) {
+          aviso('alerta', e.message || 'Falha ao sincronizar servidor');
+        } finally {
+          bSrv.disabled = false;
+        }
+      });
+    }, 'media');
+
+    try {
+      await pFolha;
+    } finally {
+      folhaConectarAtiva = false;
+      // Ao fechar a folha, revalida em segundo plano para a próxima abertura estar 100% pronta
+      buscarDadosConexao(false).catch(() => {});
+    }
+  }
+
+  async function folhaDiagnosticoRecursos() {
+    if (!pcLigado()) {
+      return aviso('alerta', 'O PC precisa estar ligado para ver o diagnóstico de recursos.');
+    }
+
+    aviso('ram', 'Carregando diagnóstico de processos…', 1500);
+
+    let diag = null;
+    try {
+      diag = await cx.pedir('diagnostico_recursos', {}, { tempo: 15000 });
+    } catch (e) {
+      return erro('Não foi possível obter os dados de diagnóstico: ' + (e.message || e));
+    }
+
+    if (!diag || !diag.processos) {
+      return aviso('alerta', 'Nenhum dado de diagnóstico retornado.');
+    }
+
+    function renderConteudo(d, raiz) {
+      const ram = d.ram || {};
+      const cpu = d.cpu || {};
+      const procs = d.processos || [];
+
+      const html = `
+        <div class="linha sep" style="margin-bottom:14px; align-items:flex-start;">
+          <div class="linha" style="gap:10px;">
+            <div class="titulo-folha">${I('ram')}</div>
+            <div>
+              <h3 style="margin:0; font-size:19px;">Diagnóstico de Recursos & Memória</h3>
+              <span class="suave peq">Consumo detalhado de memória RAM e processador com sugestões inteligentes.</span>
+            </div>
+          </div>
+          <button class="bt" data-folha-fechar="sim" aria-label="Fechar">${I('cancelar')}</button>
+        </div>
+
+        <div class="banner-otimizacao">
+          <div class="col" style="gap:4px; flex:1; min-width:200px;">
+            <div class="linha" style="gap:8px; flex-wrap:wrap;">
+              <b>Uso Total de RAM:</b>
+              <span class="chip on" style="height:26px; font-weight:700;">${ram.pct}%</span>
+              <span class="suave peq">(${bytes(ram.usada)} de ${bytes(ram.total)})</span>
+            </div>
+            ${barra(ram.pct, 'fina')}
+            <div class="linha peq suave" style="gap:12px; margin-top:4px; flex-wrap:wrap;">
+              <span>Disponível: <b>${bytes(ram.livre)}</b></span>
+              <span>Uso do Processador: <b>${cpu.pct}%</b></span>
+            </div>
+          </div>
+          <div>
+            <button class="bt cheio" id="bt-otimizar-ram" style="gap:8px;">
+              ${I('energia', 'p')}<span>Otimizar & Liberar RAM</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="linha sep" style="margin:14px 0 8px; flex-wrap:wrap; gap:8px;">
+          <b class="peq">Softwares que mais consomem Recursos (${procs.length})</b>
+          <div class="chips" style="gap:6px;">
+            <span class="badge-seguro">🟢 Seguro fechar</span>
+            <span class="badge-atencao">🟡 Cuidado: Utilitário</span>
+            <span class="badge-sistema">🔴 Sistema Windows</span>
+          </div>
+        </div>
+
+        <div class="lista" style="max-height:54vh; overflow-y:auto; padding-right:4px;">
+          ${procs.map((p) => {
+            const badgeClass = p.categoria === 'sistema' ? 'badge-sistema' : p.categoria === 'atencao' ? 'badge-atencao' : 'badge-seguro';
+            const sugestaoClass = p.categoria;
+            const ehSeguro = p.pode_encerrar;
+
+            return `
+              <div class="item" style="flex-direction:column; align-items:stretch; gap:6px; padding:12px 14px;">
+                <div class="linha sep" style="width:100%;">
+                  <div class="meio">
+                    <div class="linha" style="gap:8px; flex-wrap:wrap;">
+                      <b>${esc(p.nome)}</b>
+                      <span class="${badgeClass}">${esc(p.badge)}</span>
+                      <span class="peq suave">(${esc(p.nome_exe)}${p.pids.length > 1 ? ` · ${p.pids.length} instâncias` : ''})</span>
+                    </div>
+                  </div>
+                  <div class="linha" style="gap:10px;">
+                    <div style="text-align:right;">
+                      <div style="font-weight:700; font-size:14px;">${bytes(p.mem)}</div>
+                      <div class="peq suave">${p.mem_pct}% RAM · ${p.cpu}% CPU</div>
+                    </div>
+                    ${ehSeguro ? `
+                      <button class="bt p" data-encerrar-nome="${esc(p.nome_exe)}" data-encerrar-titulo="${esc(p.nome)}" data-pids="${p.pids.join(',')}" style="color:var(--alerta); border-color:rgba(239,68,68,0.3);">
+                        ${I('cancelar', 'p')}<span>Encerrar</span>
+                      </button>
+                    ` : ''}
+                  </div>
+                </div>
+                <div class="sugestao-box ${sugestaoClass}">
+                  <b>Sugestão do sistema:</b> ${esc(p.sugestao)}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      raiz.innerHTML = html;
+
+      const btFechar = raiz.querySelector('[data-folha-fechar]');
+      if (btFechar) btFechar.addEventListener('click', () => fecharFolha(true));
+
+      const btOtimizar = raiz.querySelector('#bt-otimizar-ram');
+      if (btOtimizar) {
+        btOtimizar.addEventListener('click', async () => {
+          btOtimizar.disabled = true;
+          btOtimizar.innerHTML = '<span>Otimizando…</span>';
+          try {
+            const res = await cx.pedir('liberar_memoria', {}, { tempo: 10000 });
+            if (res && res.ok) {
+              const libMb = (res.liberado_bytes / (1024 * 1024)).toFixed(0);
+              aviso('ok', `Memória otimizada! ${libMb > 0 ? libMb + ' MB' : 'Vários MB'} de RAM liberados.`);
+              const novoDiag = await cx.pedir('diagnostico_recursos', {}, { tempo: 10000 });
+              if (novoDiag) renderConteudo(novoDiag, raiz);
+            } else {
+              erro(res && res.erro ? res.erro : 'Não foi possível otimizar a memória.');
+              btOtimizar.disabled = false;
+              btOtimizar.innerHTML = `${I('energia', 'p')}<span>Otimizar & Liberar RAM</span>`;
+            }
+          } catch (err) {
+            erro('Erro ao liberar memória: ' + (err.message || err));
+            btOtimizar.disabled = false;
+            btOtimizar.innerHTML = `${I('energia', 'p')}<span>Otimizar & Liberar RAM</span>`;
+          }
+        });
+      }
+
+      raiz.querySelectorAll('[data-encerrar-nome]').forEach(b => {
+        b.addEventListener('click', async () => {
+          const nomeExe = b.getAttribute('data-encerrar-nome');
+          const titulo = b.getAttribute('data-encerrar-titulo');
+          const pids = (b.getAttribute('data-pids') || '').split(',').filter(Boolean);
+
+          const ok = await perguntar('cancelar', `Deseja encerrar ${titulo}?`, `Isso vai fechar o processo (${nomeExe}) imediatamente. Dados não salvos nele podem ser perdidos.`);
+          if (!ok) return;
+
+          b.disabled = true;
+          try {
+            const res = await cx.pedir('encerrar', { nome: nomeExe, pids: pids }, { tempo: 10000 });
+            if (res && !res.erro) {
+              aviso('ok', `${titulo} foi encerrado com sucesso.`);
+              const novoDiag = await cx.pedir('diagnostico_recursos', {}, { tempo: 10000 });
+              if (novoDiag) renderConteudo(novoDiag, raiz);
+            } else {
+              erro(res && res.erro ? res.erro : 'Falha ao encerrar processo.');
+              b.disabled = false;
+            }
+          } catch (err) {
+            erro('Erro ao encerrar: ' + (err.message || err));
+            b.disabled = false;
+          }
+        });
+      });
+    }
+
+    folha('<div id="area-diagnostico-recursos"></div>', raiz => {
+      const area = raiz.querySelector('#area-diagnostico-recursos');
+      if (area) renderConteudo(diag, area);
+    }, 'larga');
+  }
+
+  async function folhaPonteInstalarUSB() {
+    if (!pcLigado()) {
+      return aviso('alerta', 'O PC precisa estar ligado para instalar a ponte no celular.');
+    }
+
+    aviso('android', 'Procurando celulares conectados via USB ou Wi-Fi…', 2000);
+
+    let res = null;
+    try {
+      if (window.location.protocol.startsWith('http')) {
+        try {
+          const r = await fetch('/api/ponte/dispositivos');
+          if (r.ok) res = await r.json();
+        } catch (_) {}
+      }
+      if (!res || !res.aparelhos) {
+        res = await cx.pedir('ponte_dispositivos', {}, { tempo: 10000 });
+      }
+    } catch (e) {
+      return erro('Erro ao buscar celulares: ' + (e.message || e));
+    }
+
+    const aparelhos = (res && res.aparelhos) || [];
+
+    if (!aparelhos.length) {
+      return folha(`
+        <div class="grande">
+          <div class="ico">${I('android')}</div>
+          <h3>Nenhum Celular Conectado</h3>
+          <div class="suave peq" style="line-height:1.45; margin-top:8px; text-align:left;">
+            Não foi encontrado nenhum celular Android via USB ou Wi-Fi.<br><br>
+            <b>Como conectar:</b><br>
+            1. Conecte o celular Android ao PC pelo <b>cabo USB</b>.<br>
+            2. Ative a <b>Depuração USB</b> em <i>Configurações &gt; Opções do Desenvolvedor</i> no Android.<br>
+            3. Se aparecer na tela do celular, marque <b>"Sempre permitir a partir deste computador"</b> e toque em OK.
+          </div>
+        </div>
+        <div class="acoes">
+          ${btn('cancelar', 'Fechar', 'g r cheio', 'data-folha-fechar="sim"')}
+        </div>
+      `, raiz => {
+        const bF = raiz.querySelector('[data-folha-fechar]');
+        if (bF) bF.addEventListener('click', () => fecharFolha(false));
+      });
+    }
+
+    let selecionado = aparelhos[0].id;
+    const listaHtml = aparelhos.map((a, idx) => `
+      <label class="item" style="cursor:pointer; display:flex; align-items:center; gap:12px; margin-bottom:6px;">
+        <input type="radio" name="aparelho-ponte" value="${esc(a.id)}" ${idx === 0 ? 'checked' : ''} style="width:18px; height:18px; accent-color:var(--destaque);">
+        <div class="ico" style="width:40px; height:40px; border-radius:10px; display:grid; place-items:center; background:var(--branco-08);">${I('android')}</div>
+        <div class="meio">
+          <b>${esc(a.nome)}</b>
+          <div class="suave peq">${esc(a.id)} · <span class="badge-seguro">${esc(a.conexao)}</span></div>
+        </div>
+      </label>
+    `).join('');
+
+    folha(`
+      <div class="linha sep" style="margin-bottom:14px; align-items:flex-start;">
+        <div class="linha" style="gap:10px;">
+          <div class="titulo-folha">${I('android')}</div>
+          <div>
+            <h3 style="margin:0; font-size:19px;">Instalar Ponte no Celular</h3>
+            <span class="suave peq">Configure este celular para ligar seu PC à distância via Wake-on-LAN.</span>
+          </div>
+        </div>
+        <button class="bt" data-folha-fechar="sim" aria-label="Fechar">${I('cancelar')}</button>
+      </div>
+
+      <div class="col" style="gap:12px;">
+        <div class="sugestao-box seguro" style="line-height:1.45;">
+          <b>O que isso faz:</b> O sistema copia o script da ponte e o código criptografado do PC para o celular via conexão USB/ADB e aciona o <b>Termux</b> para que ele fique ouvindo os comandos de ligar enviados pelo seu iPhone.
+        </div>
+
+        <b class="peq">Escolha o celular conectado:</b>
+        <div class="lista">${listaHtml}</div>
+
+        <div class="linha peq suave" style="gap:6px; background:rgba(255,255,255,0.05); padding:10px 12px; border-radius:10px;">
+          ${I('info', 'p')}<span><b>Importante:</b> Desbloqueie a tela do celular Android antes de confirmar.</span>
+        </div>
+      </div>
+
+      <div class="acoes" style="margin-top:20px;">
+        ${btn('cancelar', 'Cancelar (Não instalar)', 'g r', 'data-folha-fechar="sim"')}
+        <button class="bt g r cheio" id="bt-confirmar-instalacao-ponte" style="gap:6px;">
+          ${I('confirmar', 'p')}<span>Confirmar e Instalar</span>
+        </button>
+      </div>
+    `, raiz => {
+      const bFechar = raiz.querySelectorAll('[data-folha-fechar]');
+      bFechar.forEach(b => b.addEventListener('click', () => fecharFolha(false)));
+
+      const radios = raiz.querySelectorAll('input[name="aparelho-ponte"]');
+      radios.forEach(r => r.addEventListener('change', () => { selecionado = r.value; }));
+
+      const btConfirmar = raiz.querySelector('#bt-confirmar-instalacao-ponte');
+      if (btConfirmar) {
+        btConfirmar.addEventListener('click', async () => {
+          const ap = aparelhos.find(x => x.id === selecionado) || aparelhos[0];
+          btConfirmar.disabled = true;
+          btConfirmar.innerHTML = '<span>Instalando no celular…</span>';
+
+          try {
+            let resInst = null;
+            if (window.location.protocol.startsWith('http')) {
+              try {
+                const postR = await fetch('/api/ponte/instalar', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ id: ap.id })
+                });
+                if (postR.ok) resInst = await postR.json();
+              } catch (_) {}
+            }
+            if (!resInst) {
+              resInst = await cx.pedir('ponte_instalar_usb', { id: ap.id }, { tempo: 25000 });
+            }
+
+            if (resInst && resInst.ok) {
+              fecharFolha(true);
+              aviso('ok', `Ponte enviada com sucesso para ${ap.nome}! Em instantes o status mudará para Online.`, 7000);
+            } else {
+              erro(resInst && resInst.erro ? resInst.erro : 'Falha na instalação da ponte.');
+              btConfirmar.disabled = false;
+              btConfirmar.innerHTML = `${I('confirmar', 'p')}<span>Confirmar e Instalar</span>`;
+            }
+          } catch (err) {
+            erro('Erro ao instalar: ' + (err.message || err));
+            btConfirmar.disabled = false;
+            btConfirmar.innerHTML = `${I('confirmar', 'p')}<span>Confirmar e Instalar</span>`;
+          }
+        });
+      }
+    }, 'media');
+  }
+
+  function folhaPonteAndroid() {
+    const passos = [
+      ['celular', 'Use um Android que fique <b>em casa</b>, ligado no carregador e no mesmo Wi-Fi do PC. Pode ser um aparelho antigo.'],
+      ['baixar', 'Instale o app <b>Termux</b> e o <b>Termux:Boot</b> pela loja <b>F-Droid</b> (a versão da Play Store está desatualizada).'],
+      ['pasta', 'Ligue o Android no PC pelo cabo USB (modo "Transferência de arquivos") e copie <b>GERENCIADOR PC\\android\\instalar_ponte.sh</b> para a pasta <b>Download</b> do celular.'],
+      ['teclado', 'Abra o Termux e digite <b>termux-setup-storage</b> (toque em Permitir). Depois: <b>bash ~/storage/downloads/instalar_ponte.sh</b>'],
+      ['codigo', 'Quando pedir, cole o <b>código da ponte</b> (botão abaixo; mande para o Android por e-mail ou WhatsApp para você mesmo).'],
+      ['bateria', 'Em Configurações do Android > Apps > Termux > Bateria, escolha <b>Sem restrições</b>. Abra o Termux:Boot uma vez.'],
+      ['ok', 'Em até 1 minuto o ícone da ponte acende aqui. Teste desligando o PC e tocando em Ligar.']];
+    folha(`<div class="grande"><div class="ico">${I('android')}</div><h3>Ponte com celular Android</h3>
+        <div class="suave">O iPhone (ou qualquer celular) manda "ligar" pela internet, e o Android em casa acorda o PC pela rede com Wake-on-LAN.</div></div>
+      ${servidorLocal() ? `<div class="alerta" style="margin-top:14px">${I('alerta')}<div>Seu servidor atual (<b>${esc(par.h)}</b>) só funciona dentro deste PC: quando o PC desliga, ele desliga junto. Para ligar à distância, configure um servidor na internet (ex.: HiveMQ Cloud, grátis) em <b>localhost:8765/configurar</b> e pareie de novo.</div></div>` : ''}
+      <div class="col" style="margin-top:14px">${passos.map((p, i) => `<div class="item"><div class="ico">${I(p[0])}</div><div style="flex:1;min-width:0">${i + 1}. ${p[1]}</div></div>`).join('')}</div>
+      <div class="linha peq suave" style="margin-top:12px">${I('info', 'p')}O Wake-on-LAN precisa estar ativo na BIOS do PC ("Wake on LAN" ou "Power on by PCI-E") e o PC ligado por cabo de rede.</div>
+      <div class="acoes">${btn('codigo', 'Copiar código da ponte', 'g r', 'data-a="ponte-codigo"')}${btn('ok', 'Pronto', 'g r cheio', 'data-folha="ok"')}</div>`);
+  }
+  function codigoPonte() {
+    if (!par || !cx || !cx.espHex) throw new Error('Pareie com o PC primeiro');
+    const d = { v: 1, h: par.h, o: par.o || (infoPC && infoPC.porta_tls) || 8883, u: par.u, s: par.s, d: par.d, k: cx.espHex, m: (infoPC && infoPC.mac_pc) || '', t: par.t !== false };
+    return b64url(new TextEncoder().encode(JSON.stringify(d)));
+  }
+  async function copiarCodigoPonte() {
+    try {
+      const c = codigoPonte();
+      try { await navigator.clipboard.writeText(c); aviso('codigo', 'Código da ponte copiado'); }
+      catch (e) { await folha(`<div class="grande"><div class="ico">${I('codigo')}</div><h3>Código da ponte</h3></div><textarea class="campo" readonly style="margin-top:12px">${esc(c)}</textarea><div class="acoes">${btn('ok', 'Fechar', 'g r cheio', 'data-folha="ok"')}</div>`); }
+      if (!(infoPC && infoPC.mac_pc)) aviso('info', 'Sem o endereço da placa de rede: o Wake-on-LAN fica desligado na ponte. Abra Ajustes com o PC ligado.', 6000);
+    } catch (e) { erro(e); }
+  }
+  function folhaPonte() {
+    const passos = [
+      ['ligar', 'Ligue a placa na tomada. Na primeira vez (ou segurando o botão BOOT por 5 segundos) ela cria a rede Wi-Fi <b>GerenciadorPC-Ponte</b>.'],
+      ['codigo', 'Copie o código da ponte no botão abaixo.'],
+      ['wifi', 'Nas configurações de Wi-Fi do celular, conecte em <b>GerenciadorPC-Ponte</b> (senha <b>gerenciador</b>).'],
+      ['site', 'A página da ponte abre sozinha. Se não abrir, acesse <b>192.168.4.1</b>.'],
+      ['ponte_config', 'Escolha o Wi-Fi da sua casa, digite a senha, cole o código e toque em salvar.'],
+      ['ok', 'Volte para o Wi-Fi de casa. Em até 1 minuto o ícone da ponte acende aqui.']];
+    folha(`<div class="grande"><div class="ico">${I('ponte_config')}</div><h3>Configurar a ponte</h3></div>
+      <div class="col" style="margin-top:14px">${passos.map((p, i) => `<div class="item"><div class="ico">${I(p[0])}</div><div style="flex:1;min-width:0">${i + 1}. ${p[1]}</div></div>`).join('')}</div>
+      <div class="acoes">${btn('codigo', 'Copiar código da ponte', 'g r', 'data-a="ponte-codigo"')}${btn('ok', 'Pronto', 'g r cheio', 'data-folha="ok"')}</div>`);
+  }
+  async function atualizarPonte() {
+    if (location.protocol !== 'https:') return erro(new Error('Use o painel publicado (https) para atualizar a ponte.'));
+    try {
+      const r = await fetch('firmware/ponte.json', { cache: 'no-store' });
+      if (!r.ok) return erro(new Error('Nenhum firmware publicado em firmware/ponte.json (veja o guia).'));
+      const info = await r.json(), atual = cx.esp && cx.esp.versao;
+      if (atual && atual === info.versao && !await perguntar('firmware', 'A ponte já está na versão ' + atual, 'Enviar de novo mesmo assim?')) return;
+      if (atual !== info.versao && !await confirmar('firmware', 'Atualizar a ponte para ' + info.versao + '?', 'A placa reinicia sozinha em cerca de 1 minuto. Não tire da tomada.')) return;
+      const bin = await (await fetch('firmware/' + info.arquivo, { cache: 'no-store' })).arrayBuffer();
+      const sha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bin)), x => x.toString(16).padStart(2, '0')).join('');
+      if (info.sha256 && sha !== info.sha256) throw new Error('O arquivo do firmware não confere. Publique de novo.');
+      await cx.comandoEsp('atualizar', { url: new URL('firmware/' + info.arquivo, location.href).href, sha256: sha, tamanho: bin.byteLength });
+      aviso('firmware', 'Atualização enviada para a ponte', 6000);
+    } catch (e) { erro(e); }
+  }
+
+  /* ------------------------------------------------------------------ Ajustes: atualização do agente */
+  let atualizacao = null;
+  function cartaoAtualizacao() {
+    const a = atualizacao, i = infoPC;
+    return `<section class="cartao vidro c6">${cab('atualizar_agente', 'Atualização')}
+      <div class="col"><div class="linha sep"><span class="suave">Painel</span><b>${VERSAO}</b></div>
+      <div class="linha sep"><span class="suave">Agente do PC</span><b>${esc(i && i.versao_agente || '—')}${i && i.exe ? ' · .exe' : ''}</b></div>
+      ${a ? `<div class="linha sep"><span class="suave">Publicada</span><b>${esc(a.disponivel || '—')}</b></div>
+        ${a.notas ? `<span class="suave peq">${esc(a.notas)}</span>` : ''}${a.aviso || a.erro ? `<div class="linha peq suave">${I('info', 'p')}${esc(a.aviso || a.erro)}</div>` : ''}` : ''}
+      <div class="linha" style="justify-content:flex-end">${btn('recarregar', 'Procurar atualização', '', 'data-a="agente-verificar"' + (pcLigado() ? '' : ' disabled'))}
+        ${a && a.pode_atualizar ? btn('atualizar_agente', 'Atualizar agora', 'cheio', 'data-a="agente-atualizar"') : ''}</div></div></section>`;
+  }
+
+  function telaBoasVindas() {
+    const forcarRemoto = new URLSearchParams(location.search).get('remoto') === '1';
+    const local = !forcarRemoto && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+    return `<section class="boas-vindas vidro">
+      <div class="bv-icone">${I('trava', 'g')}</div>
+      <h2 class="bv-titulo">Conecte ao seu <em>PC</em></h2>
+      <span class="suave peq">${local ? 'O agente ainda não foi configurado neste computador.' : 'Cole o código de pareamento gerado no PC (ou escaneie o QR Code) para controlar tudo em tempo real com criptografia AES-256.'}</span>
+      ${local ? `<a class="bt cheio texto" href="/configurar" style="text-decoration:none;padding:0 24px;border-radius:999px">${I('ajustes')}<span>Configurar agora</span></a>` : `
+      <textarea class="campo" id="codigo-par" placeholder="Cole o código de pareamento aqui…" aria-label="Código de pareamento"></textarea>
+      <div class="linha" style="width:100%;justify-content:center;flex-wrap:wrap;gap:10px">
+        <button type="button" class="bt cheio texto" data-a="parear-codigo" style="padding:0 26px;border-radius:999px">${I('parear')}<span>Conectar PC</span></button>
+        <button type="button" class="bt texto" data-a="demo" style="padding:0 20px;border-radius:999px">${I('demo')}<span>Modo Demo</span></button>
+      </div>
+      <div class="bv-dica-pwa">
+        <b>Dica para iPhone (Tela Cheia):</b> abra esta URL fixa no Safari, toque em <b>Compartilhar</b> e escolha <b>Adicionar à Tela de Início</b>. O app abre como nativo e salva seu pareamento para sempre.
+      </div>`}
+    </section>`;
+  }
+
+  /* ------------------------------------------------------------------ cliques (delegados) */
+  document.addEventListener('click', async e => {
+    const el = e.target.closest('button, [data-pasta], [data-abrir], [data-ir]');
+    if (!el) return;
+    const d = el.dataset;
+    if (d.ir) { fecharFolha(false); return irPara(d.ir); }
+    if (d.folha) return fecharFolha(d.folha === 'sim' || d.folha === 'ok');
+    if (d.energia) { ultimaFoiVoz = false; return energia(d.energia, null); }
+    if (d.midia) return midia(d.midia);
+    if (d.esp) {
+      const perigosos = { forcar: ['forcar', 'Forçar o desligamento?', 'Segura o botão por 6 segundos. Arquivos não salvos serão perdidos.'], pulso: ['pulso', 'Apertar o botão power do PC?', 'Se o PC estiver ligado, o Windows pode desligar.'] };
+      if (perigosos[d.esp] && !await confirmar(...perigosos[d.esp])) return;
+      try { await cx.comandoEsp(d.esp); aviso(d.esp, nomeIcone(d.esp)); if (d.esp !== 'forcar') { ligandoAte = Date.now() + 120000; render(); } } catch (err) { erro(err); }
+      return;
+    }
+    if (d.pref) {
+      prefs[d.pref] = !prefs[d.pref]; salvarPrefs();
+      if (d.pref === 'voz' && !prefs.voz) Voz.parar();
+      return render();
+    }
+    if (d.jan) {
+      const j = janelasPC && janelasPC.janelas && janelasPC.janelas[+d.janI]; if (!j) return;
+      if (d.jan === 'fechar' && !await perguntar('fechar_janela', 'Fechar "' + j.titulo + '"?', 'O programa pode perguntar se você quer salvar.')) return;
+      try { const r = await cx.pedir('janela_acao', { alvo: j.titulo, acao: d.jan }); if (r.erro) throw new Error(r.erro); aviso(d.jan === 'fechar' ? 'fechar_janela' : 'janela', { focar: 'Na frente: ', minimizar: 'Minimizada: ', fechar: 'Fechando: ' }[d.jan] + j.titulo); setTimeout(() => { janelasPC = null; carregarJanelas(); }, 900); } catch (err) { erro(err); }
+      return;
+    }
+    if (d.mem) { memoriaSel = memoriaSel === d.mem && el.closest('.lista') ? null : d.mem; return render(); }
+    if (d.esquecer) {
+      const n = memoriaCache && memoriaCache.nos.find(x => x.id === d.esquecer);
+      if (!await perguntar('apagar', 'Esquecer "' + (n ? n.rotulo : '') + '"?', 'O assistente deixa de lembrar disso.')) return;
+      try { await cx.pedir('memoria_esquecer', { id: d.esquecer }); memoriaSel = null; memoriaCache = null; carregarMemoria(true); aviso('ok', 'Esquecido'); } catch (err) { erro(err); }
+      return;
+    }
+    if (d.aba) { abaApps = d.aba; render(); return carregarApps(false); }
+    if (d.monitor) {
+      telaMonitor = +d.monitor;
+      document.querySelectorAll('[data-monitor]').forEach(b => b.classList.toggle('ativo', +b.dataset.monitor === telaMonitor));
+      if (window.TelaWebRTC && window.TelaWebRTC.ativo()) {
+        window.TelaWebRTC.definirMonitor(telaMonitor);
+        aviso('ok', 'Monitor ' + telaMonitor + ' selecionado', 1500);
+        return;
+      }
+      return capturarTela();
+    }
+    if (d.rtcPerfil) {
+      const p = d.rtcPerfil;
+      document.querySelectorAll('[data-rtc-perfil]').forEach(b => b.classList.toggle('ativo', b.dataset.rtcPerfil === p));
+      if (window.TelaWebRTC) window.TelaWebRTC.definirPerfil(p);
+      aviso('ok', p === 'ultra' ? 'Qualidade Ultra (60 FPS · 1080p)' : p === 'eco' ? 'Modo Eco 4G (15 FPS · 540p)' : 'Equilibrado (30 FPS · 720p)', 1800);
+      return;
+    }
+    if (d.pasta) return analisarPasta(d.pasta);
+    if (d.abrir) { try { const r = await cx.pedir('abrir_app', { id: d.abrir, nome: d.nome }); aviso('abrir', 'Abrindo ' + (r.aberto || d.nome)); } catch (err) { erro(err); } return; }
+    if (d.encerrar) {
+      if (!await confirmar('encerrar', 'Encerrar ' + d.encerrar + '?', 'Dados não salvos nesse programa serão perdidos.')) return;
+      try { await cx.pedir('encerrar', { nome: d.encerrar }); aviso('ok', d.encerrar + ' encerrado'); cache.saude = null; render(); } catch (err) { erro(err); }
+      return;
+    }
+    if (d.desinstalar) {
+      if (!await confirmar('desinstalar', 'Desinstalar ' + d.nome + '?', 'O programa será removido do PC.')) return;
+      aviso('desinstalar', 'Desinstalando ' + d.nome + '…', 6000);
+      try { const r = await cx.tarefa('desinstalar', { app_id: d.desinstalar }); aviso(r.modo === 'interativo' ? 'info' : 'ok', r.aviso || d.nome + ' removido', 7000); cache.apps = null; if (pagina === 'apps') carregarApps(false); } catch (err) { erro(err); }
+      return;
+    }
+    if (d.atualizar) {
+      el.disabled = true; aviso('atualizar', 'Atualizando ' + d.nome + '…');
+      try { await cx.tarefa('atualizar_app', { id: d.atualizar }); aviso('ok', d.nome + ' atualizado'); cache.upd.lista = cache.upd.lista.filter(a => a.id !== d.atualizar); render(); } catch (err) { el.disabled = false; erro(err); }
+      return;
+    }
+    if (d.avisoPref) { const pr = avisos.prefs || {}; return mudarPrefAviso(d.avisoPref, !pr[d.avisoPref]); }
+    if (d.pend) { const [i, j] = d.pend.split(':').map(Number); return executarPendente(i, j); }
+    if (d.pendNao) { const [i, j] = d.pendNao.split(':').map(Number); chat[i].pendentes[j].estado = 'cancelado'; salvarChat(); return render(); }
+
+    switch (d.a) {
+      case 'ligar': ultimaFoiVoz = false; return ligar();
+      case 'orbe': ultimaFoiVoz = false; return pcLigado() ? folha(`<div class="grande"><div class="ico">${I('energia')}</div><h3>Energia</h3></div><div class="grupo-bt" style="margin-top:14px">${['desligar', 'reiniciar', 'hibernar', 'suspender', 'bloquear'].map(m => btn(m, nomeIcone(m), '', `data-energia="${m}"`)).join('')}</div>`) : estadoPC() === 'ligando' ? null : ligar();
+      case 'saude': cache.saude = null; render(); return PAG.saude.montar();
+      case 'analisar': return analisarPasta(null);
+      case 'lixeira':
+        if (!await confirmar('lixeira', 'Esvaziar a lixeira?', 'Os arquivos serão apagados para sempre.')) return;
+        try { const r = await cx.pedir('esvaziar_lixeira'); aviso('ok', bytes(r.liberado) + ' liberados'); cache.arm = null; render(); PAG.armazenamento.montar(); } catch (err) { erro(err); }
+        return;
+      case 'limpar':
+        if (!await confirmar('limpar', 'Limpar arquivos temporários?', 'Apaga temporários com mais de 1 dia. Programas abertos não são afetados.')) return;
+        aviso('limpar', 'Limpando…');
+        try { const r = await cx.tarefa('limpar_temp'); aviso('ok', bytes(r.liberado) + ' liberados · ' + r.arquivos + ' arquivos'); cache.arm = null; render(); PAG.armazenamento.montar(); } catch (err) { erro(err); }
+        return;
+      case 'otimizar-rapido':
+        aviso('energia', 'Otimizando RAM e limpando temporários…', 4000);
+        try {
+          const [resMem, resTmp] = await Promise.all([
+            cx.pedir('liberar_memoria', {}, { tempo: 12000 }).catch(() => null),
+            cx.tarefa('limpar_temp').catch(() => null)
+          ]);
+          const partes = [];
+          if (resMem && resMem.ok) {
+            const mb = Math.round((resMem.liberado_bytes || 0) / (1024 * 1024));
+            partes.push(mb > 0 ? `${mb} MB de RAM liberados` : 'RAM otimizada');
+          }
+          if (resTmp && resTmp.liberado != null) {
+            partes.push(`${bytes(resTmp.liberado)} temporários limpos`);
+          }
+          aviso('ok', partes.length ? `Otimização concluída: ${partes.join(' · ')}` : 'Otimização concluída!');
+          cache.saude = null; cache.arm = null;
+          if (pagina === 'saude') PAG.saude.montar();
+          else render();
+        } catch (err) { erro(err); }
+        return;
+      case 'recarregar-apps': return carregarApps(true);
+      case 'recarregar-mixer': return carregarHardwareControles();
+      case 'atualizar-todos':
+        if (!await confirmar('atualizacoes', 'Atualizar todos os programas?', 'Pode levar alguns minutos. Programas abertos podem fechar.')) return;
+        aviso('atualizacoes', 'Atualizando tudo…', 6000);
+        try { await cx.tarefa('atualizar_todos'); aviso('ok', 'Atualizações concluídas'); cache.upd = null; carregarApps(false); } catch (err) { erro(err); }
+        return;
+      case 'tela':
+        if (window.TelaWebRTC && $('#visor') && cx && !cx.demo) {
+          return window.TelaWebRTC.conectar(cx, $('#visor'), { monitor: telaMonitor, perfil: window.TelaWebRTC.obterPerfil(), audio: true, onFallback: () => capturarTela() });
+        }
+        return capturarTela();
+      case 'tela-auto':
+        telaAuto = !telaAuto;
+        if (!telaAuto && window.TelaWebRTC) window.TelaWebRTC.desconectar(true);
+        render();
+        if (telaAuto && (!window.TelaWebRTC || !window.TelaWebRTC.ativo())) capturarTela();
+        return;
+      case 'rtc-audio':
+        if (window.TelaWebRTC) {
+          const on = window.TelaWebRTC.alternarAudio();
+          aviso('vol_mais', on ? 'Áudio do PC ativado' : 'Áudio do PC silenciado', 1600);
+        }
+        return;
+      case 'rtc-teclado':
+        if (window.TelaWebRTC) window.TelaWebRTC.abrirTeclado();
+        return;
+      case 'rtc-turn': {
+        const atual = (window.TelaWebRTC && window.TelaWebRTC.obterTurnConfig()) || {};
+        const url = prompt('Servidor TURN opcional p/ 4G bloqueado (ex.: turn:global.relay.metered.ca:80). Deixe vazio para usar apenas STUN Google:', atual.urls || '');
+        if (url === null) return;
+        if (!url.trim()) {
+          window.TelaWebRTC && window.TelaWebRTC.salvarTurnConfig(null);
+          aviso('ok', 'TURN removido (usando STUN padrão + fallback automático)');
+          return;
+        }
+        const username = prompt('Usuário TURN:', atual.username || '') || '';
+        const credential = prompt('Senha/Credencial TURN:', atual.credential || '') || '';
+        window.TelaWebRTC && window.TelaWebRTC.salvarTurnConfig({ urls: url.trim(), username, credential });
+        aviso('ok', 'Servidor TURN salvo! Clique em Atualizar para reconectar.');
+        return;
+      }
+      case 'tela-expandir': { const v = $('#visor'); v && v.classList.toggle('expandido'); return; }
+      case 'tela-baixar': {
+        const frameRtc = window.TelaWebRTC && window.TelaWebRTC.capturarFrameJpeg();
+        const b64Img = frameRtc || (telaUltima && telaUltima.jpeg);
+        return b64Img && baixar('tela-pc.jpg', Uint8Array.from(atob(b64Img), c => c.charCodeAt(0)), 'image/jpeg');
+      }
+      case 'tela-ia': prefs.verTela = true; salvarPrefs(); irPara('assistente'); return perguntarIA('Olhe a tela do meu PC agora e me diga o que está acontecendo.', false);
+      case 'cam-toggle': camAtiva = !camAtiva; if (camAtiva) { camAuto = true; } else { camAuto = false; } render(); return;
+      case 'cam-snap': return capturarCam();
+      case 'cam-auto': camAuto = !camAuto; render(); if (camAuto) capturarCam(); return;
+      case 'cam-fullhd':
+        camFullHD = !camFullHD;
+        prefs.camFullHD = camFullHD;
+        salvarPrefs();
+        aviso('camera', camFullHD ? 'Modo Full HD ativado (1080p)' : 'Modo HD Padrão', 2000);
+        render();
+        return capturarCam();
+      case 'cam-tela-cheia': return abrirCamTelaCheia();
+      case 'cam-fechar': camAtiva = false; camAuto = false; render(); return;
+      case 'limpar-chat': if (await perguntar('lixeira', 'Apagar a conversa?')) { chat = []; salvarChat(); render(); } return;
+      case 'voz-rapida': return ouvirUmaVez();
+      case 'conversa': return modoConversa();
+      case 'ditar':
+        try { ultimaFoiVoz = true; const t = await Voz.ouvir(p => { const m = $('#msg'); if (m) m.value = p; }); if (t) { $('#msg').value = ''; const r = await executarFrase(t); if (r) Voz.falar(r); } } catch (err) { erro(err); }
+        return;
+      case 'agendar': return energia('agendar', minutosTimer);
+      case 'gerar-relatorio': return gerarRelatorio();
+      case 'imprimir': return window.print();
+      case 'baixar-relatorio': return baixarRelatorio();
+      case 'testar-voz': return Voz.falarNavegador('Olá! Eu sou o assistente do seu computador.');
+      case 'voz-premium': return folhaVozPremium();
+      case 'janelas': janelasPC = null; render(); return carregarJanelas();
+      case 'digitar': return digitarNoPC(false);
+      case 'digitar-enviar': return digitarNoPC(true);
+      case 'ia-chave': {
+        const k = $('#ia-chave').value.trim(); if (!k) return erro(new Error('Cole a chave primeiro'));
+        try { const r = await cx.pedir('ia_salvar', { chave_api: k }); if (r.erro) throw new Error(r.erro); aviso('ok', 'Chave da IA salva no PC'); await buscarInfo(true); render(); } catch (err) { erro(err); }
+        return;
+      }
+      case 'ensinar': return ensinarMemoria();
+      case 'memoria-apagar-tudo': return apagarMemoria();
+      case 'copiar-atalho': try { await navigator.clipboard.writeText($('#url-ligar').value); aviso('copiar', 'Copiado'); } catch (err) { $('#url-ligar').select(); } return;
+      case 'demo': return alternarDemo();
+      case 'ponte-instalar-usb': return folhaPonteInstalarUSB();
+      case 'ponte-android': return folhaPonteAndroid();
+      case 'ajuda': return abrirAjuda();
+      case 'aparencia': return folhaAparencia();
+        case 'personalizar-ferramentas': return folhaPersonalizarFerramentas();
+        case 'toggle-ferramenta': {
+          const fid = el.dataset.fid;
+          if (fid) {
+            alternarVisibilidadeFerramenta(fid);
+            aviso('ajustes', ferramentaVisivel(fid) ? 'Ferramenta ativada' : 'Ferramenta ocultada');
+            if ($('#fundo.on')) folhaPersonalizarFerramentas();
+          }
+          return;
+        }
+        case 'restaurar-todas-ferramentas': {
+          prefs.ferramentasOcultas = [];
+          salvarPrefs();
+          render();
+          aviso('ok', 'Todas as ferramentas estão visíveis');
+          if ($('#fundo.on')) folhaPersonalizarFerramentas();
+          return;
+        }
+        case 'sincronizar-ferramentas-pc': {
+          sincronizarFerramentasComPC().then(ok => {
+            aviso(ok ? 'ok' : 'info', ok ? 'Preferências salvas no PC!' : 'Salvo localmente neste celular');
+          });
+          return;
+        }
+        case 'tema-sincronizar-pc': {
+          Tema.sincronizarComPC().then(ok => {
+            aviso(ok ? 'ok' : 'info', ok ? 'Tema sincronizado com o PC!' : 'Tema salvo neste celular');
+          });
+          return;
+        }
+      case 'tema-pronto': { const t = Tema.PRONTOS[+el.dataset.tema]; if (t) { Tema.salvar(Tema.aplicar(Object.assign(Tema.atual(), t))); aviso('pincel', 'Tema ' + t.nome); } return $('#fundo.on') ? folhaAparencia() : render(); }
+      case 'tema-surpresa': Tema.salvar(Tema.aplicar(Tema.surpresa())); return folhaAparencia();
+      case 'tema-restaurar': Tema.salvar(Tema.aplicar(Tema.PADRAO)); aviso('restaurar', 'Aparência original'); return folhaAparencia();
+      case 'tema-copiar': { const c = Tema.codigo(); try { await navigator.clipboard.writeText(c); aviso('copiar', 'Código do tema copiado'); } catch (err) { const i = $('#tema-codigo'); if (i) { i.value = c; i.select(); } } return; }
+      case 'tema-colar': { const i = $('#tema-codigo'); try { Tema.salvar(Tema.aplicar(Tema.lerCodigo(i && i.value))); aviso('ok', 'Tema aplicado'); folhaAparencia(); } catch (err) { erro(err); } return; }
+      case 'ajuda-ir': { const v = $('#video-ajuda'); if (v) { v.currentTime = +el.dataset.t; v.play().catch(() => { }); } return; }
+      case 'desparear':
+        if (!await confirmar('cancelar', 'Desparear este aparelho?', 'Você vai precisar do código de novo para controlar o PC.')) return;
+        par = null; salvarPar(); chat = []; salvarChat(); infoPC = null; gravar('gpc_info', null); cx && cx.sair(); cx = null; return render();
+      case 'qr-celular': return folhaConectarCelular();
+      case 'ponte-detalhe': return folhaPonteDetalhe();
+      case 'guia-iphone': return folhaGuiaIphone();
+      case 'copiar-url-app': {
+        const u = location.origin + location.pathname;
+        try { await navigator.clipboard.writeText(u); aviso('ok', 'Link fixo copiado! Abra no Safari.'); }
+        catch (_) { const inp = $('#url-app-fixo'); if (inp) { inp.select(); document.execCommand('copy'); aviso('ok', 'Link copiado!'); } }
+        return;
+      }
+      case 'diagnostico-recursos': return folhaDiagnosticoRecursos();
+      case 'parear': {
+        const ok = await folha(`<div class="grande"><div class="ico">${I('parear')}</div><h3>Novo pareamento</h3></div><textarea class="campo" id="codigo-novo" placeholder="Código de pareamento" style="margin-top:14px"></textarea>
+          <div class="acoes">${btn('cancelar', 'Cancelar', 'g r', 'data-folha="nao"')}${btn('parear', 'Parear', 'g r cheio', 'data-folha="sim"')}</div>`);
+        if (!ok) return;
+        return parearCom($('#codigo-novo').value);
+      }
+      case 'parear-codigo': return parearCom($('#codigo-par').value);
+      case 'trava-ativar': {
+        const pin = await criarPin(); if (!pin) return;
+        await Trava.configurar(pin); await Trava.salvar('par', par); await Trava.salvar('chat', chat.slice(-60));
+        aviso('trava', 'Trava ativada');
+        if (await Trava.suportaBiometria() && await perguntar(icBio(), 'Usar ' + nomeBio() + ' também?', 'Fica mais rápido abrir o app.')) {
+          try { const m = await Trava.ativarBiometria(); aviso(icBio(), nomeBio() + ' ativado' + (m === 'prf' ? '' : ' (porta de entrada)')); } catch (err) { erro(err); }
+        }
+        return render();
+      }
+      case 'trava-desativar':
+        if (!await verificarIdentidade(true)) return;
+        await Trava.desativar(); aviso('trava', 'Trava desativada'); return render();
+      case 'trava-bio':
+        if (Trava.temBiometria()) { Trava.desativarBiometria(); aviso(icBio(), nomeBio() + ' desativado'); return render(); }
+        try { const m = await Trava.ativarBiometria(); aviso(icBio(), nomeBio() + ' ativado' + (m === 'prf' ? '' : ' (porta de entrada)')); } catch (err) { if (err.name !== 'NotAllowedError') erro(err); }
+        return render();
+      case 'trava-pin': {
+        if (!await pedirPin('Digite o PIN atual')) return;
+        const novo = await criarPin(); if (!novo) return;
+        await Trava.trocarPin(novo); return aviso('pin', 'PIN trocado');
+      }
+      case 'avisos-ligar': return ligarAvisos();
+      case 'avisos-desligar': return desligarAvisos();
+      case 'aviso-teste':
+        try { await cx.pedir('avisos_testar', { endpoint: avisos.inscricao.endpoint }); aviso('aviso_teste', 'Aviso enviado'); } catch (err) { erro(err); }
+        return;
+      case 'ponte-config': return folhaPonte();
+      case 'ponte-codigo': return copiarCodigoPonte();
+      case 'ponte-firmware': return atualizarPonte();
+      case 'agente-verificar':
+        el.disabled = true;
+        try { atualizacao = await cx.pedir('atualizacao', {}, { tempo: 40000 }); } catch (err) { erro(err); }
+        return render();
+      case 'agente-atualizar':
+        if (!await confirmar('atualizar_agente', 'Atualizar o agente para ' + atualizacao.disponivel + '?', 'O agente reinicia sozinho e volta em menos de 1 minuto.')) return;
+        try { await cx.pedir('atualizar_agente', {}, { tempo: 300000 }); aviso('atualizar_agente', 'Atualizando… o PC volta em instantes', 7000); atualizacao = null; infoPC = null; } catch (err) { erro(err); }
+        return;
+    }
+  });
+
+  /* ------------------------------------------------------------------ pareamento e conexão */
+  async function parearCom(codigo) {
+    try {
+      const p = GPC.lerPareamento(codigo);
+      par = p; salvarPar();
+      cache.saude = cache.arm = cache.apps = cache.upd = cache.atalhos = null; historico = null; telaUltima = null; relatorio = null;
+      await iniciarConexao();
+      aviso('ok', 'Pareado com ' + p.n);
+    } catch (e) { erro(new Error('Código inválido. Copie o código inteiro mostrado no PC.')); }
+  }
+
+  async function alternarDemo() {
+    if (cx && cx.demo) { cx = null; history.replaceState(null, '', location.pathname); if (par) return iniciarConexao(); return render(); }
+    cx && cx.sair();
+    cx = new GPC.Demo();
+    ligarEventos();
+    await cx.conectar();
+    irPara('inicio');
+  }
+
+  function ligarEventos() {
+    cx.on('conexao', (on, msg) => { if (!on && msg && !cx.demo) aviso('conexao', 'Reconectando…', 2500); if (!on) render(); else atualizarSe('inicio'); });
+    cx.on('estado', () => { atualizarSe('inicio', 'controle'); if (!pcLigado()) { cache.saude = null; } else buscarInfo(); });
+    cx.on('esp', () => atualizarSe('inicio', 'controle'));
+    cx.on('resumo', () => atualizarSe('inicio'));
+  }
+
+  let buscandoInfo = false;
+  async function buscarInfo(forcar) {
+    if (!cx || cx.demo || buscandoInfo || !pcLigado()) return infoPC;
+    if (!forcar && infoPC && infoPC.dev === (par && par.d) && Date.now() - (infoPC.quando || 0) < 600000) return infoPC;
+    buscandoInfo = true;
+    try { infoPC = Object.assign(await cx.pedir('info'), { dev: par && par.d, quando: Date.now() }); gravar('gpc_info', infoPC); }
+    catch (e) { } finally { buscandoInfo = false; }
+    return infoPC;
+  }
+
+  async function iniciarConexao() {
+    if (cx) cx.sair();
+    if (!par) return render();
+    cx = new GPC.Conexao(par);
+    window.cx = cx;
+    ligarEventos();
+    render();
+    try { await cx.conectar(); }
+    catch (e) { erro(e); setTimeout(() => { if (cx && !cx.online && !cx.demo) iniciarConexao(); }, 8000); }
+  }
+
+  async function autoParearLocal() {
+    if (new URLSearchParams(location.search).get('remoto') === '1') return;
+    if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
+    try {
+      const r = await (await fetch('/api/local', { cache: 'no-store' })).json();
+      if (r.codigo) {
+        const p = GPC.lerPareamento(r.codigo);
+        if (!par || par.d !== p.d || par.k !== p.k || par.s !== p.s || par.h !== p.h) { par = p; salvarPar(); }
+      }
+    } catch (e) { }
+  }
+
+  /* ------------------------------------------------------------------ início */
+  async function iniciar() {
+    if (prefs.vozNome) Voz.escolherVoz(prefs.vozNome);
+    if (Trava.ativa()) await mostrarTrava();
+    try { par = await Trava.ler('par'); chat = (await Trava.ler('chat')) || []; } catch (e) { par = null; chat = []; }
+    const hash = location.hash;
+    if (hash.startsWith('#par=')) {
+      try { par = GPC.lerPareamento(hash); salvarPar(); aviso('ok', 'Pareado com ' + par.n); } catch (e) { erro(new Error('Link de pareamento inválido')); }
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+    await autoParearLocal();
+    const h = (location.hash.match(/^#\/(\w+)/) || [])[1];
+    if (h && PAGINAS.includes(h)) pagina = h;
+    const q = new URLSearchParams(location.search);
+    if (q.has('demo')) { await alternarDemo(); }
+    else await iniciarConexao();
+
+    // ?cmd=ligar (atalho da Siri, Google Assistente ou do ícone do app)
+    const cmd = q.get('cmd');
+    if (cmd && cx) {
+      history.replaceState(null, '', location.pathname + location.hash);
+      const esperar = () => new Promise(ok => { if (cx.online && (cx.estado || cx.demo)) return ok(); const t0 = Date.now(); const i = setInterval(() => { if ((cx.online && cx.estado) || Date.now() - t0 > 10000) { clearInterval(i); ok(); } }, 200); });
+      await esperar();
+      await new Promise(s => setTimeout(s, 600));
+      ultimaFoiVoz = true;
+      if (cmd === 'ligar') ligar();
+      else if (MODOS[cmd]) energia(cmd);
+    }
+    window.addEventListener('hashchange', () => { const p = (location.hash.match(/^#\/(\w+)/) || [])[1]; if (p && p !== pagina) irPara(p); });
+    // Navegação por swipe lateral entre abas principais no iPhone/celular
+    (function ativarSwipeMobile() {
+      const raizSwipe = $('#conteudo');
+      if (!raizSwipe) return;
+      let sx = 0, sy = 0, st = 0, ignorar = false;
+      raizSwipe.addEventListener('touchstart', e => {
+        if (window.innerWidth >= 900 || e.touches.length !== 1 || $('#fundo.on')) { ignorar = true; return; }
+        const alvo = e.target;
+        if (alvo && alvo.closest('.trackpad-area, .visor, .hw3d-stage, .tela-controles-bar, .hw3d-topbar-acoes, input, textarea, select, [data-sem-swipe]')) {
+          ignorar = true; return;
+        }
+        ignorar = false;
+        sx = e.touches[0].clientX;
+        sy = e.touches[0].clientY;
+        st = Date.now();
+      }, { passive: true });
+      raizSwipe.addEventListener('touchend', e => {
+        if (ignorar || !e.changedTouches || !e.changedTouches.length) return;
+        const dt = Date.now() - st;
+        if (dt > 450) return;
+        const dx = e.changedTouches[0].clientX - sx;
+        const dy = e.changedTouches[0].clientY - sy;
+        if (Math.abs(dx) < 74 || Math.abs(dx) < Math.abs(dy) * 1.85) return;
+        const abasSwipe = BARRA.filter(p => p !== 'menu' && (p === 'inicio' || ferramentaVisivel(p)));
+        const idx = abasSwipe.indexOf(pagina);
+        if (idx < 0) return;
+        const prox = dx < 0 ? idx + 1 : idx - 1;
+        if (prox >= 0 && prox < abasSwipe.length) {
+          if (navigator.vibrate) navigator.vibrate(6);
+          irPara(abasSwipe[prox]);
+        }
+      }, { passive: true });
+    })();
+    setInterval(() => { if (cx) { renderNav(); renderTopo(); } }, 30000);
+    if (!viuAjuda()) setTimeout(() => {
+      aviso('ajuda', 'Novo por aqui? Toque aqui para ver o vídeo de ajuda.', 9000);
+      const el = $('#avisos').lastElementChild;
+      if (el) { el.style.cursor = 'pointer'; el.style.pointerEvents = 'auto'; el.addEventListener('click', () => { el.remove(); abrirAjuda(); }); }
+    }, 1800);
+  }
+
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => { });
+  iniciar();
+})();
