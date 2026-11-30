@@ -26,6 +26,7 @@
   const TODAS_FERRAMENTAS = [
     { id: 'tela', nome: 'Tela do PC', icone: 'tela', desc: 'Visualização da área de trabalho e cliques' },
     { id: 'mouse', nome: 'Mouse e Teclado', icone: 'mouse', desc: 'Touchpad, atalhos e digitação remota' },
+    { id: 'webcam', nome: 'Webcam ao Vivo', icone: 'camera', desc: 'Câmera do PC ao vivo no celular e tela cheia' },
     { id: 'saude', nome: 'Saúde do PC', icone: 'saude', desc: 'CPU, RAM, temperatura e processos' },
     { id: 'armazenamento', nome: 'Armazenamento', icone: 'armazenamento', desc: 'Espaço em disco e limpeza de cache' },
     { id: 'apps', nome: 'Programas', icone: 'apps', desc: 'Gerenciador de programas e desinstalação' },
@@ -74,7 +75,8 @@
     } catch (_) { return false; }
   }
 
-  const PAGINAS = ['inicio', 'tela', 'mouse', 'saude', 'armazenamento', 'apps', 'assistente', 'memoria', 'controle', 'relatorio', 'manual', 'ajustes'];
+  const PAGINAS = ['inicio', 'tela', 'mouse', 'webcam', 'saude', 'armazenamento', 'apps', 'assistente', 'memoria', 'controle', 'relatorio', 'manual', 'ajustes'];
+  const iconePagina = p => p === 'webcam' ? 'camera' : p;
   const BARRA = ['inicio', 'tela', 'mouse', 'saude', 'menu'];
 
   /* ------------------------------------------------------------------ formatação */
@@ -461,7 +463,7 @@
     descPorId.ajustes = 'Pareamento, IA, trava e tema';
     const cards = pagsVisiveis.map(p => `
       <button type="button" class="menu-card ${p === pagina ? 'ativo' : ''}" data-ir="${p}" aria-label="${esc(nomePagina(p))}">
-        <span class="menu-ico">${I(p)}</span>
+        <span class="menu-ico">${I(iconePagina(p))}</span>
         <b>${esc(nomePagina(p))}</b>
         <span>${esc(descPorId[p] || '')}</span>
       </button>`).join('');
@@ -485,8 +487,8 @@
   const ROTULOS_BARRA = { inicio: 'Início', tela: 'Tela', mouse: 'Mouse', saude: 'Saúde', menu: 'Menu' };
 
   function renderNav() {
-    const btTrilho = p => `<button class="nav ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}">${I(p)}</button>`;
-    const btBarra = p => `<button class="nav nav-tab ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}">${I(p)}<span class="nav-rotulo">${esc(ROTULOS_BARRA[p] || nomePagina(p))}</span></button>`;
+    const btTrilho = p => `<button class="nav ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}">${I(iconePagina(p))}</button>`;
+    const btBarra = p => `<button class="nav nav-tab ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}">${I(iconePagina(p))}<span class="nav-rotulo">${esc(ROTULOS_BARRA[p] || nomePagina(p))}</span></button>`;
     const est = estadoPC();
     const pagsVisiveis = PAGINAS.filter(p => p !== 'ajustes' && ferramentaVisivel(p));
     const barraVisivel = BARRA.filter(p => p === 'menu' || p === 'inicio' || ferramentaVisivel(p));
@@ -509,7 +511,7 @@
         ${I('bateria', 'p')}<span>${bp.disponivel ? `${bp.nivel}%${bp.carregando ? '⚡' : ''}` : (bp.online ? 'ON' : 'OFF')}</span>
       </button>`;
     $('#topo').innerHTML = `
-      <div class="pag" data-dica="${esc(nomeIcone(pagina))}" role="img" aria-label="${esc(nomeIcone(pagina))}">${I(pagina)}</div>
+      <div class="pag" data-dica="${esc(nomePagina(pagina))}" role="img" aria-label="${esc(nomePagina(pagina))}">${I(iconePagina(pagina))}</div>
       <div class="nome">
         <b>${esc(nome)}</b>
         <span><i class="status-ponto ${clsPonto}" aria-hidden="true"></i><span data-live="topo-status">${esc(subTitulo)}</span></span>
@@ -814,60 +816,108 @@
   /* ------------------------------------------------------------------ páginas */
   const PAG = {};
 
-  let camAtiva = false, camAuto = false, camUltima = null, camBuscando = false;
+  let camAtiva = false, camAuto = false, camUltima = null, camBuscando = false, camErroTxt = '';
   let camFullHD = prefs.camFullHD || false;
+  let camPerfil = prefs.camPerfil || (camFullHD ? 'fhd' : 'hd'); // 'eco' | 'hd' | 'fhd'
+  let camFsTimer = null;
+
+  function camEhRemoto() {
+    return /\.(pages\.dev|github\.io|vercel\.app|netlify\.app)$/i.test(location.hostname) || Boolean(cx && cx.modoRemotoEstatico);
+  }
+
+  function camParams() {
+    const remoto = camEhRemoto();
+    if (camPerfil === 'eco') return { largura: 480, qualidade: 48, fullhd: false, rotulo: '4G 480p' };
+    if (camPerfil === 'fhd' || camFullHD) {
+      return remoto
+        ? { largura: 1280, qualidade: 64, fullhd: false, rotulo: 'Alta 720p+' }
+        : { largura: 1920, qualidade: 78, fullhd: true, rotulo: 'Full HD 1080p' };
+    }
+    return { largura: 640, qualidade: 56, fullhd: false, rotulo: 'HD Padrão' };
+  }
+
+  function atualizarEstadoCamDOM(erroMsg) {
+    const imgEl = $('#img-cam');
+    const loadEl = $('#cam-loading');
+    const errEl = $('#cam-erro-box');
+    const imgFs = $('#img-cam-fs');
+    if (erroMsg) {
+      camErroTxt = erroMsg;
+      if (loadEl) loadEl.style.display = 'none';
+      if (errEl) { errEl.style.display = 'flex'; const sp = errEl.querySelector('span'); if (sp) sp.textContent = erroMsg; }
+      return;
+    }
+    camErroTxt = '';
+    if (camUltima && camUltima.jpeg) {
+      const src = 'data:image/jpeg;base64,' + camUltima.jpeg;
+      if (imgEl) { imgEl.src = src; imgEl.style.display = 'block'; }
+      if (imgFs) { imgFs.src = src; imgFs.style.display = 'block'; }
+      if (loadEl) loadEl.style.display = 'none';
+      if (errEl) errEl.style.display = 'none';
+      const resTxt = camUltima.largura ? `${camUltima.largura}x${camUltima.altura} · ` : '';
+      const horaTxt = new Date().toLocaleTimeString('pt-BR');
+      const tsEl = $('#cam-ts');
+      if (tsEl) tsEl.textContent = resTxt + horaTxt;
+      const tsFs = $('#cam-fs-ts');
+      if (tsFs) tsFs.textContent = resTxt + horaTxt;
+    }
+  }
 
   async function capturarCam() {
-    if (camBuscando || !pcLigado()) return;
+    if (camBuscando || !pcLigado() || !cx) return;
     camBuscando = true;
     try {
       let r = null;
-      const larguraReq = camFullHD ? 1920 : 640;
-      const qualReq = camFullHD ? 80 : 55;
+      const p = camParams();
 
-      // 1. Tenta rota HTTP direta se estiver no mesmo host / túnel Cloudflare (instantâneo, sem delay de MQTT)
-      if (window.location.protocol.startsWith('http')) {
+      // 1. Em rede/servidor local, tenta HTTP direto (menor latência); em GitHub Pages/Cloudflare pula direto para MQTT
+      if (!cx.demo && !camEhRemoto() && window.location.protocol.startsWith('http')) {
         try {
           const ctrl = new AbortController();
-          const tId = setTimeout(() => ctrl.abort(), camFullHD ? 4000 : 2000);
-          const res = await fetch(`/api/webcam?largura=${larguraReq}&qualidade=${qualReq}&fullhd=${camFullHD ? 1 : 0}`, { signal: ctrl.signal });
+          const tId = setTimeout(() => ctrl.abort(), p.fullhd ? 6000 : 3500);
+          const res = await fetch(`/api/webcam?largura=${p.largura}&qualidade=${p.qualidade}&fullhd=${p.fullhd ? 1 : 0}`, { signal: ctrl.signal, cache: 'no-store' });
           clearTimeout(tId);
           if (res.ok) r = await res.json();
         } catch (_) {}
       }
-      // 2. Se não conseguiu via HTTP, pede via canal MQTT seguro (otimizado para pacote único)
-      if (!r || !r.jpeg) {
-        r = await cx.pedir('webcam', { largura: larguraReq, qualidade: qualReq, fullhd: camFullHD, aprimorar: true }, { tempo: 8000 });
+      // 2. Canal MQTT criptografado universal (funciona no iPhone em 4G/5G/Wi-Fi e GitHub Pages)
+      if (!r || (!r.jpeg && !r.erro)) {
+        r = await cx.pedir('webcam', { largura: p.largura, qualidade: p.qualidade, fullhd: p.fullhd, aprimorar: true }, { tempo: 12000 });
       }
       if (r && r.jpeg) {
         camUltima = r;
-        const imgEl = $('#img-cam');
-        if (imgEl) imgEl.src = 'data:image/jpeg;base64,' + r.jpeg;
-        const imgFs = $('#img-cam-fs');
-        if (imgFs) imgFs.src = 'data:image/jpeg;base64,' + r.jpeg;
-
-        const resTxt = r.largura ? `${r.largura}x${r.altura} · ` : '';
-        const horaTxt = new Date().toLocaleTimeString('pt-BR');
-        const tsEl = $('#cam-ts');
-        if (tsEl) tsEl.textContent = resTxt + horaTxt;
-        const tsFs = $('#cam-fs-ts');
-        if (tsFs) tsFs.textContent = resTxt + horaTxt;
+        atualizarEstadoCamDOM('');
       } else if (r && r.erro) {
-        aviso('alerta', r.erro, 4000);
+        atualizarEstadoCamDOM(r.erro);
+      } else {
+        atualizarEstadoCamDOM('Não foi possível receber imagem da webcam.');
       }
     } catch (e) {
-      camAuto = false;
+      atualizarEstadoCamDOM((e && e.message) ? e.message : 'Tempo esgotado ao acessar a webcam do PC.');
     } finally {
       camBuscando = false;
     }
   }
 
+  function baixarFotoCam() {
+    if (!camUltima || !camUltima.jpeg) return aviso('alerta', 'Aguarde uma imagem da webcam carregar primeiro.');
+    const a = document.createElement('a');
+    a.href = 'data:image/jpeg;base64,' + camUltima.jpeg;
+    a.download = `webcam-pc-${Date.now()}.jpg`;
+    a.click();
+    aviso('ok', 'Foto da webcam salva!');
+  }
+
   function abrirCamTelaCheia() {
     camAtiva = true;
     camAuto = true;
-    camFullHD = true;
-    prefs.camFullHD = true;
-    salvarPrefs();
+    if (!camEhRemoto() && window.innerWidth >= 900) {
+      camFullHD = true;
+      camPerfil = 'fhd';
+      prefs.camFullHD = true;
+      prefs.camPerfil = 'fhd';
+      salvarPrefs();
+    }
 
     let overlay = document.getElementById('cam-fullscreen-overlay');
     if (!overlay) {
@@ -877,37 +927,44 @@
       document.body.appendChild(overlay);
     }
 
+    function pararTimerFs() {
+      if (camFsTimer) { clearInterval(camFsTimer); camFsTimer = null; }
+    }
+
     function atualizarModal() {
+      const p = camParams();
       const resTxt = camUltima && camUltima.largura ? `${camUltima.largura}x${camUltima.altura} · ` : '';
       const horaTxt = new Date().toLocaleTimeString('pt-BR');
       overlay.innerHTML = `
         <div class="cam-fs-topbar">
           <div class="linha" style="gap:10px; flex-wrap:wrap;">
             <span class="cam-tag"><span class="${camAuto ? 'ponto-vivo' : ''}"></span><b>${camAuto ? 'AO VIVO' : 'PAUSADO'}</b></span>
-            <span class="chip on" style="font-weight:700;">${camFullHD ? '1080p FULL HD' : 'HD 720p'}</span>
+            <span class="chip on" style="font-weight:700;">${esc(p.rotulo)}</span>
             <span class="suave peq" id="cam-fs-ts">${resTxt}${horaTxt}</span>
           </div>
           <div class="linha" style="gap:8px; flex-wrap:wrap;">
-            <button class="bt ${camFullHD ? 'ativo cheio' : ''}" id="bt-fs-fhd" title="Alternar Full HD">
-              ${I('expandir')}<span>${camFullHD ? 'Full HD 1080p' : 'HD Padrão'}</span>
+            <button class="bt ${camPerfil === 'fhd' ? 'ativo cheio' : ''}" id="bt-fs-fhd" title="Alternar qualidade">
+              ${I('expandir')}<span>${esc(p.rotulo)}</span>
             </button>
             <button class="bt ${camAuto ? 'ativo cheio' : ''}" id="bt-fs-auto" title="${camAuto ? 'Pausar' : 'Ao vivo'}">
               ${I(camAuto ? 'pausar' : 'ao_vivo')}<span>${camAuto ? 'Pausar' : 'Ao vivo'}</span>
             </button>
-            <button class="bt" id="bt-fs-download" title="Salvar Foto">${I('baixar')}<span>Salvar Foto</span></button>
+            <button class="bt" id="bt-fs-download" title="Salvar Foto">${I('baixar')}<span>Salvar</span></button>
             <button class="bt" id="bt-fs-fechar" title="Sair da tela cheia">${I('cancelar')}<span>Sair</span></button>
           </div>
         </div>
         <div class="cam-fs-body">
-          <img id="img-cam-fs" alt="Webcam Full HD" src="${camUltima && camUltima.jpeg ? 'data:image/jpeg;base64,' + camUltima.jpeg : ''}">
+          <img id="img-cam-fs" alt="Webcam ao Vivo" src="${camUltima && camUltima.jpeg ? 'data:image/jpeg;base64,' + camUltima.jpeg : ''}">
         </div>
       `;
 
       overlay.querySelector('#bt-fs-fhd').onclick = () => {
-        camFullHD = !camFullHD;
+        camPerfil = camPerfil === 'fhd' ? 'hd' : (camPerfil === 'hd' ? 'eco' : 'fhd');
+        camFullHD = camPerfil === 'fhd';
+        prefs.camPerfil = camPerfil;
         prefs.camFullHD = camFullHD;
         salvarPrefs();
-        aviso('camera', camFullHD ? 'Modo Full HD ativado (1080p)' : 'Modo HD Padrão', 2000);
+        aviso('camera', `Qualidade: ${camParams().rotulo}`, 2000);
         atualizarModal();
         capturarCam();
       };
@@ -916,15 +973,9 @@
         atualizarModal();
         if (camAuto) capturarCam();
       };
-      overlay.querySelector('#bt-fs-download').onclick = () => {
-        if (!camUltima || !camUltima.jpeg) return;
-        const a = document.createElement('a');
-        a.href = 'data:image/jpeg;base64,' + camUltima.jpeg;
-        a.download = `webcam-fullhd-${Date.now()}.jpg`;
-        a.click();
-        aviso('ok', 'Foto Full HD salva com sucesso!');
-      };
+      overlay.querySelector('#bt-fs-download').onclick = () => baixarFotoCam();
       overlay.querySelector('#bt-fs-fechar').onclick = () => {
+        pararTimerFs();
         overlay.classList.remove('visivel');
         if (document.fullscreenElement) {
           document.exitFullscreen().catch(() => {});
@@ -938,7 +989,70 @@
       overlay.requestFullscreen().catch(() => {});
     }
     capturarCam();
+    pararTimerFs();
+    camFsTimer = setInterval(() => {
+      if (!document.hidden && overlay.classList.contains('visivel') && camAuto && !camBuscando) capturarCam();
+    }, camEhRemoto() ? 950 : 650);
   }
+
+  PAG.webcam = {
+    html() {
+      if (!pcLigado()) return offline();
+      const p = camParams();
+      const temImg = !!(camUltima && camUltima.jpeg);
+      return `<section class="cartao vidro c12" style="padding:14px">
+        <div class="linha sep" style="margin-bottom:12px;flex-wrap:wrap;gap:8px">
+          <div class="linha" style="gap:8px">
+            <span class="chip on">${I('camera', 'p')}<b>Webcam do PC</b></span>
+            <span class="chip">${esc(p.rotulo)}</span>
+          </div>
+          <div class="segmentos" role="group" aria-label="Qualidade da webcam">
+            <button type="button" class="bt ${camPerfil === 'eco' ? 'ativo' : ''}" data-cam-perfil="eco"><b>4G</b></button>
+            <button type="button" class="bt ${camPerfil === 'hd' ? 'ativo' : ''}" data-cam-perfil="hd"><b>HD</b></button>
+            <button type="button" class="bt ${camPerfil === 'fhd' ? 'ativo' : ''}" data-cam-perfil="fhd"><b>Alta</b></button>
+          </div>
+        </div>
+        <div class="painel-cam" id="box-cam" data-a="cam-tela-cheia" style="cursor:pointer" title="Toque para abrir em tela cheia">
+          <img id="img-cam" alt="Transmissão da Webcam" src="${temImg ? 'data:image/jpeg;base64,' + camUltima.jpeg : ''}" style="display:${temImg ? 'block' : 'none'}">
+          <div class="vazio" id="cam-loading" style="padding:48px 16px;display:${temImg || camErroTxt ? 'none' : 'flex'}">
+            <span class="digitando"><i></i><i></i><i></i></span>
+            <span class="suave peq" style="margin-top:10px">Conectando à webcam do PC…</span>
+          </div>
+          <div class="vazio cam-erro-box" id="cam-erro-box" style="padding:36px 16px;display:${!temImg && camErroTxt ? 'flex' : 'none'}">
+            <span class="suave">${esc(camErroTxt)}</span>
+            <button type="button" class="bt cheio" data-a="cam-snap" style="margin-top:10px">${I('recarregar', 'p')}<span>Tentar novamente</span></button>
+          </div>
+          <div class="cam-overlay">
+            <div class="linha" style="justify-content:space-between;width:100%">
+              <div class="cam-tag">
+                <span class="${camAuto ? 'ponto-vivo' : ''}"></span>
+                <span>${camAuto ? 'AO VIVO' : 'PAUSADO'}</span>
+              </div>
+              <div class="cam-tag" id="cam-ts">
+                ${temImg ? (camUltima.largura ? `${camUltima.largura}x${camUltima.altura} · ` : '') + new Date((camUltima.ts || Date.now() / 1000) * 1000).toLocaleTimeString('pt-BR') : 'Conectando…'}
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="cam-acoes-mobile">
+          <button type="button" class="bt ${camAuto ? 'ativo cheio' : ''}" data-a="cam-auto">${I(camAuto ? 'pausar' : 'ao_vivo', 'p')}<span>${camAuto ? 'Pausar' : 'Ao vivo'}</span></button>
+          <button type="button" class="bt" data-a="cam-snap">${I('recarregar', 'p')}<span>Foto</span></button>
+          <button type="button" class="bt" data-a="cam-tela-cheia">${I('expandir', 'p')}<span>Tela Cheia</span></button>
+          <button type="button" class="bt" data-a="cam-baixar">${I('baixar', 'p')}<span>Salvar</span></button>
+        </div>
+        <p class="suave peq" style="margin:10px 0 0">${I('seguranca', 'p')} Transmissão criptografada ponta a ponta (funciona no Wi-Fi e 4G/5G).</p>
+      </section>`;
+    },
+    montar() {
+      if (!pcLigado()) return;
+      camAtiva = true;
+      camAuto = true;
+      capturarCam();
+      repetir('cam-page', () => {
+        if (pagina === 'webcam' && camAuto && !camBuscando) capturarCam();
+      }, camEhRemoto() ? 950 : 650);
+    }
+  };
 
   PAG.inicio = {
     html() {
@@ -983,11 +1097,10 @@
               <button class="bt" data-a="cam-fechar" data-dica="Ocultar webcam">${I('cancelar')}</button>
             </div>
           </div>
-          <div class="painel-cam" id="box-cam" data-a="cam-tela-cheia" style="cursor:pointer" title="Toque para abrir em tela cheia Full HD">
-            ${camUltima && camUltima.jpeg 
-              ? `<img id="img-cam" alt="Transmissão da Webcam" src="data:image/jpeg;base64,${camUltima.jpeg}">`
-              : `<div class="vazio" style="padding: 30px 0;"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq" style="margin-top:10px">Conectando à câmera…</span></div>`
-            }
+          <div class="painel-cam" id="box-cam" data-a="cam-tela-cheia" style="cursor:pointer" title="Toque para abrir em tela cheia">
+            <img id="img-cam" alt="Transmissão da Webcam" src="${camUltima && camUltima.jpeg ? 'data:image/jpeg;base64,' + camUltima.jpeg : ''}" style="display:${camUltima && camUltima.jpeg ? 'block' : 'none'}">
+            <div class="vazio" id="cam-loading" style="padding: 36px 0; display:${camUltima && camUltima.jpeg ? 'none' : 'flex'}"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq" style="margin-top:10px">Conectando à câmera…</span></div>
+            <div class="vazio cam-erro-box" id="cam-erro-box" style="padding: 28px 12px; display:none"><span class="suave"></span><button type="button" class="bt cheio" data-a="cam-snap" style="margin-top:8px">${I('recarregar', 'p')}<span>Tentar novamente</span></button></div>
             <div class="cam-overlay">
               <div class="linha" style="justify-content: space-between; width: 100%;">
                 <div class="cam-tag">
@@ -1026,8 +1139,8 @@
           <div class="atalhos-polegar">
             <button type="button" class="atalho-pol" data-ir="tela">${I('tela')}<span>Tela 60 FPS</span></button>
             <button type="button" class="atalho-pol" data-ir="mouse">${I('mouse')}<span>Mouse/Tecl.</span></button>
+            <button type="button" class="atalho-pol" data-ir="webcam">${I('camera')}<span>Webcam</span></button>
             <button type="button" class="atalho-pol" data-ir="saude">${I('saude')}<span>Setup 3D</span></button>
-            <button type="button" class="atalho-pol" data-ir="assistente">${I('assistente')}<span>Assistente</span></button>
           </div>
         </section>
         ${htmlCardPonteMotorola()}
@@ -3435,7 +3548,7 @@
 
   /* ------------------------------------------------------------------ cliques (delegados) */
   document.addEventListener('click', async e => {
-    const el = e.target.closest('button, [data-pasta], [data-abrir], [data-ir]');
+    const el = e.target.closest('button, [data-a], [data-pasta], [data-abrir], [data-ir]');
     if (!el) return;
     const d = el.dataset;
     if (d.ir) { fecharFolha(false); return irPara(d.ir); }
@@ -3483,6 +3596,17 @@
       if (window.TelaWebRTC) window.TelaWebRTC.definirPerfil(p);
       aviso('ok', p === 'ultra' ? 'Qualidade Ultra (60 FPS · 1080p)' : p === 'eco' ? 'Modo Eco 4G (15 FPS · 540p)' : 'Equilibrado (30 FPS · 720p)', 1800);
       return;
+    }
+    if (d.camPerfil) {
+      camPerfil = d.camPerfil;
+      camFullHD = camPerfil === 'fhd';
+      prefs.camPerfil = camPerfil;
+      prefs.camFullHD = camFullHD;
+      salvarPrefs();
+      document.querySelectorAll('[data-cam-perfil]').forEach(b => b.classList.toggle('ativo', b.dataset.camPerfil === camPerfil));
+      aviso('camera', `Webcam: ${camParams().rotulo}`, 1800);
+      render();
+      return capturarCam();
     }
     if (d.pasta) return analisarPasta(d.pasta);
     if (d.abrir) { try { const r = await cx.pedir('abrir_app', { id: d.abrir, nome: d.nome }); aviso('abrir', 'Abrindo ' + (r.aberto || d.nome)); } catch (err) { erro(err); } return; }
@@ -3593,11 +3717,14 @@
       case 'cam-toggle': camAtiva = !camAtiva; if (camAtiva) { camAuto = true; } else { camAuto = false; } render(); return;
       case 'cam-snap': return capturarCam();
       case 'cam-auto': camAuto = !camAuto; render(); if (camAuto) capturarCam(); return;
+      case 'cam-baixar': return baixarFotoCam();
       case 'cam-fullhd':
         camFullHD = !camFullHD;
+        camPerfil = camFullHD ? 'fhd' : 'hd';
         prefs.camFullHD = camFullHD;
+        prefs.camPerfil = camPerfil;
         salvarPrefs();
-        aviso('camera', camFullHD ? 'Modo Full HD ativado (1080p)' : 'Modo HD Padrão', 2000);
+        aviso('camera', `Qualidade: ${camParams().rotulo}`, 2000);
         render();
         return capturarCam();
       case 'cam-tela-cheia': return abrirCamTelaCheia();

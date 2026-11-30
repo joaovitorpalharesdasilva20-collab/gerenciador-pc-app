@@ -413,6 +413,24 @@
         case 'atalhos': return { lista: ['Calculadora', 'Discord', 'Google Chrome', 'OBS Studio', 'Spotify', 'Steam', 'Visual Studio Code', 'VLC media player', 'WhatsApp', 'Word', 'Excel', 'Bloco de Notas'].map(n => ({ nome: n, id: n })) };
         case 'processos': return { lista: [] };
         case 'tela': return { jpeg: null, demo: true, largura: 1280, altura: 720, monitor: 1, monitores: 2 };
+        case 'webcam': {
+          const w = (args && args.largura) || 640, h = Math.round(w * 9 / 16);
+          let b64 = '';
+          try {
+            const cv = document.createElement('canvas');
+            cv.width = 480; cv.height = 270;
+            const ctx = cv.getContext('2d');
+            const g = ctx.createLinearGradient(0, 0, 480, 270);
+            g.addColorStop(0, '#0f172a'); g.addColorStop(1, '#1e293b');
+            ctx.fillStyle = g; ctx.fillRect(0, 0, 480, 270);
+            ctx.fillStyle = '#ff670a'; ctx.beginPath(); ctx.arc(44, 34, 8, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 20px sans-serif'; ctx.fillText('WEBCAM DEMO · AO VIVO', 62, 41);
+            ctx.fillStyle = '#94a3b8'; ctx.font = '15px monospace';
+            ctx.fillText(new Date().toLocaleTimeString('pt-BR') + ` · ${w}x${h}`, 62, 68);
+            b64 = cv.toDataURL('image/jpeg', 0.8).split(',')[1] || '';
+          } catch (_) {}
+          return { jpeg: b64, largura: w, altura: h, fullhd: !!(args && args.fullhd), ts: Math.floor(Date.now() / 1000) };
+        }
         case 'assistente': {
           const m = (args.mensagens || []).slice(-1)[0] || {}; const t = (m.texto || '').toLowerCase();
           if (/deslig/.test(t)) return { texto: 'Certo. Toque em confirmar para desligar o PC.', pendentes: [{ acao: 'desligar', descricao: 'Desligar o PC agora' }] };
