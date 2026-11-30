@@ -437,6 +437,7 @@
     if (p === 'menu') return abrirMenu();
     if (!PAGINAS.includes(p)) p = 'inicio';
     pagina = p;
+    if (p === 'webcam') { camAtiva = true; camAuto = true; }
     if (location.hash !== '#/' + p) history.replaceState(null, '', '#/' + p);
     timers.forEach(t => clearInterval(t)); timers.clear();
     render();
