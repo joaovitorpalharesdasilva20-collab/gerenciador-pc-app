@@ -2057,7 +2057,11 @@
     try {
       if (cx.demo) {
         brilhoAtual = 80;
-        monitoresBrilho = [{ index: 0, nome: 'Monitor Principal', brilho: 80 }];
+        monitoresBrilho = [
+          { index: 0, nome: 'Monitor 1 (Principal)', brilho: 80, modo: 'gamma' },
+          { index: 1, nome: 'Monitor 2 (1440x900)', brilho: 80, modo: 'ddc' },
+          { index: 2, nome: 'Monitor 3 (1440x900)', brilho: 80, modo: 'ddc' }
+        ];
         volumeMasterAtual = 65;
         masterMudo = false;
         appsMixer = [
@@ -2086,12 +2090,67 @@
     }
   }
 
-  function atualizarSlidersHardwareDOM() {
-    // Atualiza elementos de brilho
+  function htmlListaMonitoresBrilho() {
+    if (monitoresBrilho.length <= 1) return '';
+    return monitoresBrilho.map(m => {
+      const val = m.brilho != null ? Math.max(0, Math.min(100, Math.round(m.brilho))) : brilhoAtual;
+      const tagModo = m.modo === 'gamma' ? ' · Software' : (m.modo === 'ddc' ? ' · DDC' : '');
+      return `
+      <div class="linha sep peq" style="margin-top:8px;gap:8px">
+        <span class="suave" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.nome)}<small style="opacity:.65">${esc(tagModo)}</small></span>
+        <div class="linha" style="gap:8px;flex:1;max-width:200px">
+          <input type="range" class="slider-brilho-mon" min="0" max="100" value="${val}" data-mon-idx="${m.index}">
+          <b style="min-width:38px;text-align:right" id="txt-brilho-mon-${m.index}">${val}%</b>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function ligarEventosSlidersMonitores() {
+    document.querySelectorAll('.slider-brilho-mon').forEach(slider => {
+      if (slider.dataset.ligadoBrilho === '1') return;
+      slider.dataset.ligadoBrilho = '1';
+      const idx = +slider.dataset.monIdx;
+      slider.addEventListener('input', () => {
+        const txt = $(`#txt-brilho-mon-${idx}`);
+        if (txt) txt.textContent = slider.value + '%';
+        const alvo = monitoresBrilho.find(m => m.index === idx);
+        if (alvo) alvo.brilho = +slider.value;
+      });
+      slider.addEventListener('change', async () => {
+        try {
+          if (cx && !cx.demo) await pedirHardware('definir_brilho', { nivel: +slider.value, monitor: idx });
+          aviso('tela', `Monitor ajustado para ${slider.value}%`);
+        } catch (e) { erro(e); }
+      });
+    });
+  }
+
+  function atualizarSlidersHardwareDOM(sincronizarListaMonitores = true) {
+    // Atualiza elementos de brilho master
     const sBrilho = document.querySelectorAll('.slider-brilho-master');
     sBrilho.forEach(s => { s.value = brilhoAtual; });
     const tBrilho = document.querySelectorAll('.txt-brilho-master');
     tBrilho.forEach(t => { t.textContent = brilhoAtual + '%'; });
+
+    // Popula ou atualiza sliders individuais de todos os monitores (1, 2 e 3)
+    if (sincronizarListaMonitores) {
+      document.querySelectorAll('.lista-monitores-brilho').forEach(box => {
+        const atuais = box.querySelectorAll('.slider-brilho-mon').length;
+        if (atuais !== (monitoresBrilho.length > 1 ? monitoresBrilho.length : 0)) {
+          box.innerHTML = htmlListaMonitoresBrilho();
+          ligarEventosSlidersMonitores();
+        } else {
+          monitoresBrilho.forEach(m => {
+            const val = m.brilho != null ? Math.max(0, Math.min(100, Math.round(m.brilho))) : brilhoAtual;
+            const sl = box.querySelector(`.slider-brilho-mon[data-mon-idx="${m.index}"]`);
+            if (sl) sl.value = val;
+            const tx = box.querySelector(`#txt-brilho-mon-${m.index}`);
+            if (tx) tx.textContent = val + '%';
+          });
+        }
+      });
+    }
 
     // Atualiza elementos de volume
     const sVol = document.querySelectorAll('.slider-volume-master');
@@ -2102,15 +2161,7 @@
 
   function htmlCardBrilhoVolume(expandido = false) {
     if (!pcLigado()) return '';
-    const monsHtml = (monitoresBrilho.length > 1) ? monitoresBrilho.map(m => `
-      <div class="linha sep peq" style="margin-top:8px">
-        <span class="suave">${esc(m.nome)}</span>
-        <div class="linha" style="gap:8px;flex:1;max-width:200px">
-          <input type="range" class="slider-brilho-mon" min="0" max="100" value="${m.brilho != null ? m.brilho : brilhoAtual}" data-mon-idx="${m.index}">
-          <b style="min-width:38px;text-align:right" id="txt-brilho-mon-${m.index}">${m.brilho != null ? m.brilho + '%' : '—'}</b>
-        </div>
-      </div>
-    `).join('') : '';
+    const monsHtml = htmlListaMonitoresBrilho();
 
     const appsHtml = appsMixer.length ? appsMixer.map(a => `
       <div class="item" style="padding:6px 0">
@@ -2136,7 +2187,7 @@
               <b class="txt-brilho-master">${brilhoAtual}%</b>
             </div>
             <input type="range" class="slider-brilho-master" min="0" max="100" value="${brilhoAtual}">
-            ${monsHtml}
+            <div class="lista-monitores-brilho">${monsHtml}</div>
           </div>
           <div class="col c6">
             <div class="linha sep" style="margin-bottom:6px">
@@ -2169,30 +2220,19 @@
     document.querySelectorAll('.slider-brilho-master').forEach(slider => {
       slider.addEventListener('input', () => {
         brilhoAtual = +slider.value;
-        atualizarSlidersHardwareDOM();
+        monitoresBrilho.forEach(m => { m.brilho = brilhoAtual; });
+        atualizarSlidersHardwareDOM(true);
       });
       slider.addEventListener('change', async () => {
         try {
           if (cx && !cx.demo) await pedirHardware('definir_brilho', { nivel: brilhoAtual });
-          aviso('tela', `Brilho ajustado para ${brilhoAtual}%`);
+          aviso('tela', `Brilho dos ${monitoresBrilho.length || 3} monitores ajustado para ${brilhoAtual}%`);
         } catch (e) { erro(e); }
       });
     });
 
     // Sliders de Brilho por Monitor
-    document.querySelectorAll('.slider-brilho-mon').forEach(slider => {
-      const idx = +slider.dataset.monIdx;
-      slider.addEventListener('input', () => {
-        const txt = $(`#txt-brilho-mon-${idx}`);
-        if (txt) txt.textContent = slider.value + '%';
-      });
-      slider.addEventListener('change', async () => {
-        try {
-          if (cx && !cx.demo) await pedirHardware('definir_brilho', { nivel: +slider.value, monitor: idx });
-          aviso('tela', `Monitor ajustado para ${slider.value}%`);
-        } catch (e) { erro(e); }
-      });
-    });
+    ligarEventosSlidersMonitores();
 
     // Sliders de Volume Master
     document.querySelectorAll('.slider-volume-master').forEach(slider => {
