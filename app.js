@@ -582,6 +582,9 @@
     if (pagina !== 'tela' && window.TelaWebRTC && window.TelaWebRTC.ativo()) {
       window.TelaWebRTC.desconectar(true);
     }
+    if (pagina !== 'webcam' && window.WebcamWebRTC && window.WebcamWebRTC.ativo()) {
+      window.WebcamWebRTC.desconectar();
+    }
     const pg = PAG[pagina];
     $('#pagina').innerHTML = pg.html();
     if (window.Hardware2D && window.Hardware2D.hidratar3D) {
@@ -820,6 +823,12 @@
   let camAtiva = false, camAuto = false, camUltima = null, camBuscando = false, camErroTxt = '';
   let camFullHD = prefs.camFullHD || false;
   let camPerfil = prefs.camPerfil || (camFullHD ? 'fhd' : 'hd'); // 'eco' | 'hd' | 'fhd'
+  let camFlip = !!prefs.camFlip;
+  let camZoom = 1; // 1 | 2
+  let camPanX = 0, camPanY = 0;
+  let camArrastouAgora = false;
+  let camModoFluxo = 'mqtt'; // 'mqtt' | 'webrtc'
+  let sentinelaEst = { ativo: false, sensibilidade: 'media', deteccoes: 0, ultimo_alerta_ts: 0, ultimo_erro: '', telegram_pronto: true, carregado: false };
   let camFsTimer = null;
 
   function camEhRemoto() {
@@ -837,6 +846,119 @@
     return { largura: 640, qualidade: 56, fullhd: false, rotulo: 'HD Padrão' };
   }
 
+  function aplicarTransformCam() {
+    if (camZoom <= 1) { camPanX = 0; camPanY = 0; }
+    const sx = camFlip ? -camZoom : camZoom;
+    const sy = camZoom;
+    const tr = `translate(${camPanX}px, ${camPanY}px) scale(${sx}, ${sy})`;
+    ['#img-cam', '#rtc-video-cam', '#img-cam-fs', '#rtc-video-cam-fs'].forEach(sel => {
+      const el = $(sel);
+      if (el) el.style.transform = tr;
+    });
+    const box = $('#box-cam');
+    if (box) box.classList.toggle('zoom-ativo', camZoom > 1);
+  }
+
+  function ligarPanZoomCam(containerEl) {
+    if (!containerEl || containerEl.dataset.panLigado === '1') return;
+    containerEl.dataset.panLigado = '1';
+    let ativo = false, sx = 0, sy = 0, px0 = 0, py0 = 0, dist = 0;
+    const iniciar = (x, y) => {
+      if (camZoom <= 1) return;
+      ativo = true; sx = x; sy = y; px0 = camPanX; py0 = camPanY; dist = 0;
+    };
+    const mover = (x, y, ev) => {
+      if (!ativo || camZoom <= 1) return;
+      const dx = x - sx, dy = y - sy;
+      dist = Math.max(dist, Math.hypot(dx, dy));
+      if (dist > 6 && ev && ev.cancelable) ev.preventDefault();
+      const limX = Math.max(60, (containerEl.clientWidth || 320) * 0.42);
+      const limY = Math.max(40, (containerEl.clientHeight || 200) * 0.42);
+      camPanX = Math.max(-limX, Math.min(limX, Math.round(px0 + dx)));
+      camPanY = Math.max(-limY, Math.min(limY, Math.round(py0 + dy)));
+      aplicarTransformCam();
+    };
+    const fim = () => {
+      if (!ativo) return;
+      ativo = false;
+      if (dist > 8) {
+        camArrastouAgora = true;
+        setTimeout(() => { camArrastouAgora = false; }, 220);
+      }
+    };
+    containerEl.addEventListener('touchstart', e => { if (e.touches.length === 1) iniciar(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+    containerEl.addEventListener('touchmove', e => { if (e.touches.length === 1) mover(e.touches[0].clientX, e.touches[0].clientY, e); }, { passive: false });
+    containerEl.addEventListener('touchend', fim, { passive: true });
+    containerEl.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') iniciar(e.clientX, e.clientY); });
+    containerEl.addEventListener('pointermove', e => { if (e.pointerType !== 'touch') mover(e.clientX, e.clientY, e); });
+    containerEl.addEventListener('pointerup', fim);
+    containerEl.addEventListener('pointercancel', fim);
+  }
+
+  function atualizarBadgeModoCam() {
+    const b = $('#cam-modo-badge');
+    if (!b) return;
+    if (camModoFluxo === 'webrtc') {
+      b.className = 'chip on cam-badge-modo rtc';
+      b.textContent = '⚡ WebRTC 30 FPS';
+    } else {
+      b.className = 'chip cam-badge-modo';
+      b.textContent = '📡 MQTT';
+    }
+  }
+
+  async function carregarSentinela() {
+    if (!cx || !pcLigado()) return;
+    try {
+      const r = await cx.pedir('sentinela_status', {}, { tempo: 6000 });
+      if (r && r.ok) {
+        sentinelaEst = Object.assign({}, sentinelaEst, r, { carregado: true });
+        atualizarSentinelaDOM();
+      }
+    } catch (_) {}
+  }
+
+  async function definirSentinela(payload) {
+    if (!cx || !pcLigado()) return;
+    try {
+      const r = await cx.pedir('sentinela_definir', payload, { tempo: 8000 });
+      if (r && r.ok) {
+        sentinelaEst = Object.assign({}, sentinelaEst, r, { carregado: true });
+        atualizarSentinelaDOM();
+        if (payload.ativo != null) {
+          aviso(r.ativo ? 'seguranca' : 'ok', r.ativo ? 'Modo Sentinela ATIVADO — alertas com foto no Telegram!' : 'Modo Sentinela desativado.');
+        } else if (payload.sensibilidade) {
+          aviso('ok', `Sensibilidade Sentinela: ${r.sensibilidade}`);
+        }
+      }
+    } catch (e) { erro(e); }
+  }
+
+  function atualizarSentinelaDOM() {
+    const card = $('#cam-sentinela-card');
+    if (!card) return;
+    card.classList.toggle('ativo', !!sentinelaEst.ativo);
+    const bt = card.querySelector('[data-a="sentinela-toggle"]');
+    if (bt) {
+      bt.classList.toggle('ativo', !!sentinelaEst.ativo);
+      bt.classList.toggle('cheio', !!sentinelaEst.ativo);
+      bt.innerHTML = `${I('seguranca', 'p')}<span>${sentinelaEst.ativo ? 'Sentinela: ATIVO' : 'Ativar Sentinela'}</span>`;
+    }
+    card.querySelectorAll('[data-sentinela-sens]').forEach(b => {
+      b.classList.toggle('ativo', b.dataset.sentinelaSens === sentinelaEst.sensibilidade);
+    });
+    const info = $('#sentinela-info-txt');
+    if (info) {
+      const ult = sentinelaEst.ultimo_alerta_ts ? ` · Último alerta ${ha(sentinelaEst.ultimo_alerta_ts * 1000)}` : '';
+      const det = sentinelaEst.deteccoes ? ` · ${sentinelaEst.deteccoes} detecção(ões)` : '';
+      info.textContent = sentinelaEst.ultimo_erro
+        ? `Aviso: ${sentinelaEst.ultimo_erro}`
+        : (sentinelaEst.ativo
+          ? `Vigiando movimento · foto automática no Telegram${det}${ult}`
+          : `Desligado · avisa no Telegram com foto ao detectar movimento${det}`);
+    }
+  }
+
   function atualizarEstadoCamDOM(erroMsg) {
     const imgEl = $('#img-cam');
     const loadEl = $('#cam-loading');
@@ -851,10 +973,12 @@
     camErroTxt = '';
     if (camUltima && camUltima.jpeg) {
       const src = 'data:image/jpeg;base64,' + camUltima.jpeg;
-      if (imgEl) { imgEl.src = src; imgEl.style.display = 'block'; }
-      if (imgFs) { imgFs.src = src; imgFs.style.display = 'block'; }
+      const usandoRtc = camModoFluxo === 'webrtc' && window.WebcamWebRTC && window.WebcamWebRTC.conectado();
+      if (imgEl && !usandoRtc) { imgEl.src = src; imgEl.style.display = 'block'; }
+      if (imgFs && !usandoRtc) { imgFs.src = src; imgFs.style.display = 'block'; }
       if (loadEl) loadEl.style.display = 'none';
       if (errEl) errEl.style.display = 'none';
+      aplicarTransformCam();
       const resTxt = camUltima.largura ? `${camUltima.largura}x${camUltima.altura} · ` : '';
       const horaTxt = new Date().toLocaleTimeString('pt-BR');
       const tsEl = $('#cam-ts');
@@ -866,6 +990,7 @@
 
   async function capturarCam() {
     if (camBuscando || !pcLigado() || !cx) return;
+    if (camModoFluxo === 'webrtc' && window.WebcamWebRTC && window.WebcamWebRTC.conectado()) return;
     camBuscando = true;
     try {
       let r = null;
@@ -901,15 +1026,18 @@
   }
 
   function baixarFotoCam() {
-    if (!camUltima || !camUltima.jpeg) return aviso('alerta', 'Aguarde uma imagem da webcam carregar primeiro.');
+    const rtcFrame = (window.WebcamWebRTC && window.WebcamWebRTC.conectado()) ? window.WebcamWebRTC.capturarFrameJpeg() : null;
+    const b64 = rtcFrame || (camUltima && camUltima.jpeg);
+    if (!b64) return aviso('alerta', 'Aguarde uma imagem da webcam carregar primeiro.');
     const a = document.createElement('a');
-    a.href = 'data:image/jpeg;base64,' + camUltima.jpeg;
+    a.href = 'data:image/jpeg;base64,' + b64;
     a.download = `webcam-pc-${Date.now()}.jpg`;
     a.click();
     aviso('ok', 'Foto da webcam salva!');
   }
 
   function abrirCamTelaCheia() {
+    if (camArrastouAgora) return;
     camAtiva = true;
     camAuto = true;
     if (!camEhRemoto() && window.innerWidth >= 900) {
@@ -934,16 +1062,19 @@
 
     function atualizarModal() {
       const p = camParams();
-      const resTxt = camUltima && camUltima.largura ? `${camUltima.largura}x${camUltima.altura} · ` : '';
+      const usandoRtc = camModoFluxo === 'webrtc' && window.WebcamWebRTC && window.WebcamWebRTC.conectado();
+      const resTxt = usandoRtc ? '30 FPS · ' : (camUltima && camUltima.largura ? `${camUltima.largura}x${camUltima.altura} · ` : '');
       const horaTxt = new Date().toLocaleTimeString('pt-BR');
       overlay.innerHTML = `
         <div class="cam-fs-topbar">
-          <div class="linha" style="gap:10px; flex-wrap:wrap;">
-            <span class="cam-tag"><span class="${camAuto ? 'ponto-vivo' : ''}"></span><b>${camAuto ? 'AO VIVO' : 'PAUSADO'}</b></span>
+          <div class="linha" style="gap:8px; flex-wrap:wrap;">
+            <span class="cam-tag"><span class="${camAuto ? 'ponto-vivo' : ''}"></span><b>${usandoRtc ? 'WEBCAM 30 FPS' : (camAuto ? 'AO VIVO' : 'PAUSADO')}</b></span>
             <span class="chip on" style="font-weight:700;">${esc(p.rotulo)}</span>
             <span class="suave peq" id="cam-fs-ts">${resTxt}${horaTxt}</span>
           </div>
-          <div class="linha" style="gap:8px; flex-wrap:wrap;">
+          <div class="linha" style="gap:6px; flex-wrap:wrap;">
+            <button class="bt ${camFlip ? 'ativo cheio' : ''}" id="bt-fs-flip" title="Espelhar imagem">↔️ <span>Espelhar</span></button>
+            <button class="bt ${camZoom > 1 ? 'ativo cheio' : ''}" id="bt-fs-zoom" title="Zoom 1x / 2x">🔍 <span>${camZoom}x</span></button>
             <button class="bt ${camPerfil === 'fhd' ? 'ativo cheio' : ''}" id="bt-fs-fhd" title="Alternar qualidade">
               ${I('expandir')}<span>${esc(p.rotulo)}</span>
             </button>
@@ -954,11 +1085,30 @@
             <button class="bt" id="bt-fs-fechar" title="Sair da tela cheia">${I('cancelar')}<span>Sair</span></button>
           </div>
         </div>
-        <div class="cam-fs-body">
-          <img id="img-cam-fs" alt="Webcam ao Vivo" src="${camUltima && camUltima.jpeg ? 'data:image/jpeg;base64,' + camUltima.jpeg : ''}">
+        <div class="cam-fs-body" id="cam-fs-body">
+          <video id="rtc-video-cam-fs" class="cam-video-rtc" autoplay playsinline muted style="display:${usandoRtc ? 'block' : 'none'}"></video>
+          <img id="img-cam-fs" alt="Webcam ao Vivo" src="${camUltima && camUltima.jpeg ? 'data:image/jpeg;base64,' + camUltima.jpeg : ''}" style="display:${usandoRtc ? 'none' : 'block'}">
         </div>
       `;
 
+      if (usandoRtc && window.WebcamWebRTC.obterStream()) {
+        const vFs = overlay.querySelector('#rtc-video-cam-fs');
+        if (vFs) { vFs.srcObject = window.WebcamWebRTC.obterStream(); vFs.play().catch(() => {}); }
+      }
+      aplicarTransformCam();
+      ligarPanZoomCam(overlay.querySelector('#cam-fs-body'));
+
+      overlay.querySelector('#bt-fs-flip').onclick = () => {
+        camFlip = !camFlip;
+        prefs.camFlip = camFlip;
+        salvarPrefs();
+        atualizarModal();
+      };
+      overlay.querySelector('#bt-fs-zoom').onclick = () => {
+        camZoom = camZoom > 1 ? 1 : 2;
+        if (camZoom === 1) { camPanX = 0; camPanY = 0; }
+        atualizarModal();
+      };
       overlay.querySelector('#bt-fs-fhd').onclick = () => {
         camPerfil = camPerfil === 'fhd' ? 'hd' : (camPerfil === 'hd' ? 'eco' : 'fhd');
         camFullHD = camPerfil === 'fhd';
@@ -966,6 +1116,7 @@
         prefs.camFullHD = camFullHD;
         salvarPrefs();
         aviso('camera', `Qualidade: ${camParams().rotulo}`, 2000);
+        if (window.WebcamWebRTC && window.WebcamWebRTC.conectado()) window.WebcamWebRTC.definirPerfil(camPerfil);
         atualizarModal();
         capturarCam();
       };
@@ -1001,10 +1152,13 @@
       if (!pcLigado()) return offline();
       const p = camParams();
       const temImg = !!(camUltima && camUltima.jpeg);
+      const ultTxt = sentinelaEst.ultimo_alerta_ts ? ` · Último alerta ${ha(sentinelaEst.ultimo_alerta_ts * 1000)}` : '';
+      const detTxt = sentinelaEst.deteccoes ? ` · ${sentinelaEst.deteccoes} detecção(ões)` : '';
       return `<section class="cartao vidro c12" style="padding:14px">
         <div class="linha sep" style="margin-bottom:12px;flex-wrap:wrap;gap:8px">
-          <div class="linha" style="gap:8px">
-            <span class="chip on">${I('camera', 'p')}<b>Webcam do PC</b></span>
+          <div class="linha" style="gap:6px;flex-wrap:wrap">
+            <span class="chip on">${I('camera', 'p')}<b>Webcam</b></span>
+            <span class="chip cam-badge-modo ${camModoFluxo === 'webrtc' ? 'on rtc' : ''}" id="cam-modo-badge">${camModoFluxo === 'webrtc' ? '⚡ WebRTC 30 FPS' : '📡 MQTT'}</span>
             <span class="chip">${esc(p.rotulo)}</span>
           </div>
           <div class="segmentos" role="group" aria-label="Qualidade da webcam">
@@ -1013,7 +1167,8 @@
             <button type="button" class="bt ${camPerfil === 'fhd' ? 'ativo' : ''}" data-cam-perfil="fhd"><b>Alta</b></button>
           </div>
         </div>
-        <div class="painel-cam" id="box-cam" data-a="cam-tela-cheia" style="cursor:pointer" title="Toque para abrir em tela cheia">
+        <div class="painel-cam ${camZoom > 1 ? 'zoom-ativo' : ''}" id="box-cam" data-a="cam-tela-cheia" style="cursor:pointer" title="Toque para abrir em tela cheia">
+          <video id="rtc-video-cam" class="cam-video-rtc" autoplay playsinline muted style="display:none"></video>
           <img id="img-cam" alt="Transmissão da Webcam" src="${temImg ? 'data:image/jpeg;base64,' + camUltima.jpeg : ''}" style="display:${temImg ? 'block' : 'none'}">
           <div class="vazio" id="cam-loading" style="padding:48px 16px;display:${temImg || camErroTxt ? 'none' : 'flex'}">
             <span class="digitando"><i></i><i></i><i></i></span>
@@ -1037,20 +1192,71 @@
         </div>
         <div class="cam-acoes-mobile">
           <button type="button" class="bt ${camAuto ? 'ativo cheio' : ''}" data-a="cam-auto">${I(camAuto ? 'pausar' : 'ao_vivo', 'p')}<span>${camAuto ? 'Pausar' : 'Ao vivo'}</span></button>
-          <button type="button" class="bt" data-a="cam-snap">${I('recarregar', 'p')}<span>Foto</span></button>
+          <button type="button" class="bt ${camFlip ? 'ativo cheio' : ''}" data-a="cam-flip" aria-label="Espelhar horizontal">↔️ <span>Espelhar</span></button>
+          <button type="button" class="bt ${camZoom > 1 ? 'ativo cheio' : ''}" data-a="cam-zoom" aria-label="Zoom 1x ou 2x">🔍 <span>Zoom ${camZoom}x</span></button>
           <button type="button" class="bt" data-a="cam-tela-cheia">${I('expandir', 'p')}<span>Tela Cheia</span></button>
+          <button type="button" class="bt" data-a="cam-snap">${I('recarregar', 'p')}<span>Foto</span></button>
           <button type="button" class="bt" data-a="cam-baixar">${I('baixar', 'p')}<span>Salvar</span></button>
         </div>
-        <p class="suave peq" style="margin:10px 0 0">${I('seguranca', 'p')} Transmissão criptografada ponta a ponta (funciona no Wi-Fi e 4G/5G).</p>
+        <div class="cam-sentinela-card ${sentinelaEst.ativo ? 'ativo' : ''}" id="cam-sentinela-card">
+          <div class="sentinela-linha">
+            <button type="button" class="bt ${sentinelaEst.ativo ? 'ativo cheio' : ''}" data-a="sentinela-toggle">${I('seguranca', 'p')}<span>${sentinelaEst.ativo ? 'Sentinela: ATIVO' : 'Ativar Sentinela'}</span></button>
+            <div class="segmentos" role="group" aria-label="Sensibilidade do Modo Sentinela">
+              <button type="button" class="bt ${sentinelaEst.sensibilidade === 'baixa' ? 'ativo' : ''}" data-sentinela-sens="baixa"><b>Baixa</b></button>
+              <button type="button" class="bt ${sentinelaEst.sensibilidade === 'media' ? 'ativo' : ''}" data-sentinela-sens="media"><b>Média</b></button>
+              <button type="button" class="bt ${sentinelaEst.sensibilidade === 'alta' ? 'ativo' : ''}" data-sentinela-sens="alta"><b>Alta</b></button>
+            </div>
+          </div>
+          <p class="suave peq" id="sentinela-info-txt" style="margin:8px 0 0">${sentinelaEst.ativo ? `Vigiando movimento · foto automática no Telegram${detTxt}${ultTxt}` : `Desligado · avisa no Telegram com foto ao detectar movimento${detTxt}`}</p>
+        </div>
+        <p class="suave peq" style="margin:10px 0 0">${I('seguranca', 'p')} ${camZoom > 1 ? 'Arraste a imagem para explorar os cantos em Zoom 2x · ' : ''}WebRTC 30 FPS automático com fallback MQTT criptografado.</p>
       </section>`;
     },
     montar() {
       if (!pcLigado()) return;
       camAtiva = true;
       camAuto = true;
-      capturarCam();
+      camModoFluxo = 'mqtt';
+      aplicarTransformCam();
+      ligarPanZoomCam($('#box-cam'));
+      carregarSentinela();
+
+      // Tenta WebRTC 30 FPS primeiro; se indisponível/timeout (4.8s), cai suavemente para MQTT
+      const vEl = $('#rtc-video-cam');
+      if (window.WebcamWebRTC && cx && !cx.demo && vEl) {
+        window.WebcamWebRTC.conectar(cx, vEl, {
+          perfil: camPerfil,
+          onEstado(st) {
+            if (st === 'conectado') {
+              camModoFluxo = 'webrtc';
+              const imgEl = $('#img-cam');
+              const loadEl = $('#cam-loading');
+              const errEl = $('#cam-erro-box');
+              if (imgEl) imgEl.style.display = 'none';
+              if (loadEl) loadEl.style.display = 'none';
+              if (errEl) errEl.style.display = 'none';
+              const tsEl = $('#cam-ts');
+              if (tsEl) tsEl.textContent = '30 FPS · WebRTC';
+              atualizarBadgeModoCam();
+              aplicarTransformCam();
+            } else {
+              camModoFluxo = 'mqtt';
+              atualizarBadgeModoCam();
+              capturarCam();
+            }
+          },
+          onFallback() {
+            camModoFluxo = 'mqtt';
+            atualizarBadgeModoCam();
+            capturarCam();
+          }
+        });
+      } else {
+        capturarCam();
+      }
+
       repetir('cam-page', () => {
-        if (pagina === 'webcam' && camAuto && !camBuscando) capturarCam();
+        if (pagina === 'webcam' && camAuto && !camBuscando && camModoFluxo !== 'webrtc') capturarCam();
       }, camEhRemoto() ? 950 : 650);
     }
   };
@@ -3606,8 +3812,15 @@
       salvarPrefs();
       document.querySelectorAll('[data-cam-perfil]').forEach(b => b.classList.toggle('ativo', b.dataset.camPerfil === camPerfil));
       aviso('camera', `Webcam: ${camParams().rotulo}`, 1800);
+      if (window.WebcamWebRTC && window.WebcamWebRTC.conectado()) {
+        window.WebcamWebRTC.definirPerfil(camPerfil);
+        return;
+      }
       render();
       return capturarCam();
+    }
+    if (d.sentinelaSens) {
+      return definirSentinela({ sensibilidade: d.sentinelaSens });
     }
     if (d.pasta) return analisarPasta(d.pasta);
     if (d.abrir) { try { const r = await cx.pedir('abrir_app', { id: d.abrir, nome: d.nome }); aviso('abrir', 'Abrindo ' + (r.aberto || d.nome)); } catch (err) { erro(err); } return; }
@@ -3719,6 +3932,28 @@
       case 'cam-snap': return capturarCam();
       case 'cam-auto': camAuto = !camAuto; render(); if (camAuto) capturarCam(); return;
       case 'cam-baixar': return baixarFotoCam();
+      case 'cam-flip':
+        camFlip = !camFlip;
+        prefs.camFlip = camFlip;
+        salvarPrefs();
+        aplicarTransformCam();
+        document.querySelectorAll('[data-a="cam-flip"]').forEach(b => { b.classList.toggle('ativo', camFlip); b.classList.toggle('cheio', camFlip); });
+        aviso('camera', camFlip ? 'Imagem espelhada (Flip H)' : 'Espelhamento desativado', 1600);
+        return;
+      case 'cam-zoom':
+        camZoom = camZoom > 1 ? 1 : 2;
+        if (camZoom === 1) { camPanX = 0; camPanY = 0; }
+        aplicarTransformCam();
+        document.querySelectorAll('[data-a="cam-zoom"]').forEach(b => {
+          b.classList.toggle('ativo', camZoom > 1);
+          b.classList.toggle('cheio', camZoom > 1);
+          const sp = b.querySelector('span');
+          if (sp) sp.textContent = `Zoom ${camZoom}x`;
+        });
+        aviso('camera', camZoom > 1 ? 'Zoom 2x ativo — arraste a imagem para mover' : 'Zoom 1x normal', 1800);
+        return;
+      case 'sentinela-toggle':
+        return definirSentinela({ ativo: !sentinelaEst.ativo });
       case 'cam-fullhd':
         camFullHD = !camFullHD;
         camPerfil = camFullHD ? 'fhd' : 'hd';

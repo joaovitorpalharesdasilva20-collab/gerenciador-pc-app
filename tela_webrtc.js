@@ -593,4 +593,170 @@
     conectado: () => !!estado.conectado,
     audioAtivo: () => !!(estado.audioAtivo && estado.videoEl && !estado.videoEl.muted)
   };
+
+  /* ---------------------------------------------------------------- Webcam WebRTC 30 FPS */
+  const camRtc = {
+    pc: null,
+    dc: null,
+    stream: null,
+    videoEl: null,
+    conectado: false,
+    conectando: false,
+    fallbackAtivo: false,
+    timeoutTimer: null,
+    pingTimer: null,
+    onFallback: null,
+    onEstado: null,
+  };
+
+  function camDesconectar() {
+    clearTimeout(camRtc.timeoutTimer);
+    clearInterval(camRtc.pingTimer);
+    camRtc.timeoutTimer = null;
+    camRtc.pingTimer = null;
+    try { if (camRtc.dc) camRtc.dc.close(); } catch (_) {}
+    try { if (camRtc.pc) camRtc.pc.close(); } catch (_) {}
+    camRtc.dc = null;
+    camRtc.pc = null;
+    camRtc.stream = null;
+    camRtc.conectado = false;
+    camRtc.conectando = false;
+    if (camRtc.videoEl) {
+      try { camRtc.videoEl.srcObject = null; } catch (_) {}
+      camRtc.videoEl.style.display = 'none';
+      camRtc.videoEl = null;
+    }
+  }
+
+  async function camConectar(cx, videoEl, opts) {
+    opts = opts || {};
+    if (!cx || !videoEl || !window.RTCPeerConnection || !cx.pedirWebrtc || cx.demo) {
+      if (opts.onFallback) opts.onFallback('MQTT');
+      return false;
+    }
+    camDesconectar();
+    camRtc.videoEl = videoEl;
+    camRtc.conectando = true;
+    camRtc.conectado = false;
+    camRtc.fallbackAtivo = false;
+    camRtc.onFallback = opts.onFallback || null;
+    camRtc.onEstado = opts.onEstado || null;
+
+    const iceServers = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+    const turn = obterTurnConfig();
+    if (turn) iceServers.push(turn);
+
+    const pc = new RTCPeerConnection({ iceServers });
+    camRtc.pc = pc;
+
+    const acionarFallback = motivo => {
+      if (camRtc.fallbackAtivo || camRtc.conectado) return;
+      camRtc.fallbackAtivo = true;
+      camDesconectar();
+      if (camRtc.onFallback) camRtc.onFallback(motivo);
+    };
+
+    camRtc.timeoutTimer = setTimeout(() => {
+      if (!camRtc.conectado) acionarFallback('Timeout WebRTC — usando MQTT');
+    }, 4800);
+
+    const stream = new MediaStream();
+    camRtc.stream = stream;
+    pc.ontrack = ev => {
+      if (ev.streams && ev.streams[0]) {
+        ev.streams[0].getTracks().forEach(t => stream.addTrack(t));
+      } else {
+        stream.addTrack(ev.track);
+      }
+      if (camRtc.videoEl) {
+        camRtc.videoEl.srcObject = stream;
+        camRtc.videoEl.style.display = 'block';
+        camRtc.videoEl.play().catch(() => {});
+      }
+    };
+
+    pc.addTransceiver('video', { direction: 'recvonly' });
+    const dc = pc.createDataChannel('webcam', { ordered: false, maxRetransmits: 0 });
+    camRtc.dc = dc;
+    dc.onopen = () => {
+      clearInterval(camRtc.pingTimer);
+      camRtc.pingTimer = setInterval(() => {
+        try { if (camRtc.dc && camRtc.dc.readyState === 'open') camRtc.dc.send(JSON.stringify({ t: 'ping', ts: performance.now() })); } catch (_) {}
+      }, 4000);
+    };
+
+    pc.onconnectionstatechange = () => {
+      if (pc !== camRtc.pc) return;
+      const st = pc.connectionState;
+      if (st === 'connected') {
+        clearTimeout(camRtc.timeoutTimer);
+        camRtc.conectando = false;
+        camRtc.conectado = true;
+        if (camRtc.onEstado) camRtc.onEstado('conectado', stream);
+      } else if (st === 'failed' || st === 'closed') {
+        if (!camRtc.conectado) acionarFallback('Falha P2P — usando MQTT');
+        else if (camRtc.onEstado) camRtc.onEstado('desconectado', null);
+      }
+    };
+
+    try {
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await new Promise(resolve => {
+        if (pc.iceGatheringState === 'complete') return resolve();
+        const t = setTimeout(resolve, 1200);
+        pc.onicegatheringstatechange = () => {
+          if (pc.iceGatheringState === 'complete') { clearTimeout(t); resolve(); }
+        };
+      });
+      if (pc !== camRtc.pc) return false;
+      const resp = await cx.pedirWebrtc('webrtc_offer', {
+        sdp: pc.localDescription.sdp,
+        type: pc.localDescription.type,
+        fonte: 'webcam',
+        perfil: opts.perfil || 'hd',
+        audio: false,
+        iceServers: turn ? [turn] : []
+      }, { tempo: 4500 });
+      if (pc !== camRtc.pc) return false;
+      if (!resp || !resp.sdp) throw new Error('Resposta WebRTC vazia');
+      await pc.setRemoteDescription(new RTCSessionDescription({ sdp: resp.sdp, type: resp.type || 'answer' }));
+      return true;
+    } catch (e) {
+      acionarFallback(e && e.message ? e.message : 'WebRTC indisponível');
+      return false;
+    }
+  }
+
+  function camDefinirPerfil(p) {
+    try {
+      if (camRtc.dc && camRtc.dc.readyState === 'open') {
+        camRtc.dc.send(JSON.stringify({ t: 'perfil', p: String(p || 'hd') }));
+      }
+    } catch (_) {}
+  }
+
+  function camCapturarFrameJpeg() {
+    const v = camRtc.videoEl;
+    if (!v || !v.videoWidth || !v.videoHeight) return null;
+    try {
+      const c = document.createElement('canvas');
+      c.width = v.videoWidth;
+      c.height = v.videoHeight;
+      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+      return (c.toDataURL('image/jpeg', 0.9).split(',')[1]) || null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  window.WebcamWebRTC = {
+    conectar: camConectar,
+    desconectar: camDesconectar,
+    definirPerfil: camDefinirPerfil,
+    capturarFrameJpeg: camCapturarFrameJpeg,
+    obterStream: () => camRtc.stream,
+    ativo: () => !!(camRtc.conectado || camRtc.conectando),
+    conectado: () => !!camRtc.conectado
+  };
 })();

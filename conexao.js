@@ -431,6 +431,14 @@
           } catch (_) {}
           return { jpeg: b64, largura: w, altura: h, fullhd: !!(args && args.fullhd), ts: Math.floor(Date.now() / 1000) };
         }
+        case 'sentinela_status':
+          this._sent = this._sent || { ok: true, ativo: false, sensibilidade: 'media', cooldown_s: 45, deteccoes: 0, ultimo_alerta_ts: 0, ultimo_pct: 0, ultimo_erro: '', telegram_pronto: true };
+          return Object.assign({}, this._sent);
+        case 'sentinela_definir':
+          this._sent = this._sent || { ok: true, ativo: false, sensibilidade: 'media', cooldown_s: 45, deteccoes: 0, ultimo_alerta_ts: 0, ultimo_pct: 0, ultimo_erro: '', telegram_pronto: true };
+          if (args && args.ativo != null) this._sent.ativo = !!args.ativo;
+          if (args && args.sensibilidade) this._sent.sensibilidade = args.sensibilidade;
+          return Object.assign({}, this._sent);
         case 'assistente': {
           const m = (args.mensagens || []).slice(-1)[0] || {}; const t = (m.texto || '').toLowerCase();
           if (/deslig/.test(t)) return { texto: 'Certo. Toque em confirmar para desligar o PC.', pendentes: [{ acao: 'desligar', descricao: 'Desligar o PC agora' }] };
