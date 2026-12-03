@@ -1,24 +1,29 @@
 /**
- * TelaWebRTC - Cliente WebRTC 60 FPS + Áudio Opus + DataChannel de Controle Completo
- * Embutido diretamente no #visor da aba Tela do Gerenciador PC, com fallback automático em 4G/CGNAT.
+ * TelaWebRTC - Motor Estilo Google Chrome Remote Desktop (WebRTC 60 FPS + Áudio Opus + 3 Monitores + Pinch-Zoom/Pan + Toque/Trackpad)
+ * Embutido diretamente no #visor da aba Tela do Gerenciador PC, com fallback interativo completo em 4G/CGNAT.
  */
 (function () {
   'use strict';
 
   const KEY_PERFIL = 'gpc_webrtc_perfil';
   const KEY_TURN = 'gpc_webrtc_turn';
+  const KEY_MODO = 'gpc_crd_modo';
 
   let estado = {
     pc: null,
     dc: null,
     cx: null,
     visor: null,
+    palcoEl: null,
     videoEl: null,
     badgeEl: null,
+    kbdWrap: null,
     kbdInput: null,
-    monitor: 1,
+    monitor: 0, // 0 = Todos os monitores (panorama contínuo), 1..N = monitor individual
+    monitoresTotal: 3,
     perfil: 'equilibrado',
-    audioAtivo: true,
+    modoControle: 'toque', // 'toque' (Toque Direto) | 'trackpad' (Mouse relativo)
+    audioAtivo: false, // inicia mudo igual Chrome Remote Desktop (toque no ícone ativa áudio)
     conectado: false,
     conectando: false,
     fallbackAtivo: false,
@@ -29,12 +34,18 @@
     ultimoFps: null,
     onFallback: null,
     onEstado: null,
-    limparListeners: []
+    limparListeners: [],
+    limparCanvas: []
   };
+
+  // Estado da câmera (Pinch-to-Zoom + Pan suave em GPU)
+  let vp = { scale: 1, tx: 0, ty: 0, minScale: 1, maxScale: 6 };
 
   try {
     const salvo = localStorage.getItem(KEY_PERFIL);
     if (salvo && ['ultra', 'equilibrado', 'eco'].includes(salvo)) estado.perfil = salvo;
+    const modoSalvo = localStorage.getItem(KEY_MODO);
+    if (modoSalvo && ['toque', 'trackpad'].includes(modoSalvo)) estado.modoControle = modoSalvo;
   } catch (e) {}
 
   function obterTurnConfig() {
@@ -59,302 +70,748 @@
     return estado.perfil;
   }
 
+  function obterModoControle() {
+    return estado.modoControle;
+  }
+
+  function definirModoControle(modo) {
+    if (!['toque', 'trackpad'].includes(modo)) return estado.modoControle;
+    estado.modoControle = modo;
+    try { localStorage.setItem(KEY_MODO, modo); } catch (e) {}
+    atualizarStatusUI();
+    return estado.modoControle;
+  }
+
+  function alternarModoControle() {
+    return definirModoControle(estado.modoControle === 'toque' ? 'trackpad' : 'toque');
+  }
+
   function atualizarBadge(texto, classe) {
-    if (!estado.badgeEl) return;
-    estado.badgeEl.textContent = texto;
-    estado.badgeEl.className = 'rtc-pill ' + (classe || '');
+    const el = estado.badgeEl || document.getElementById('crd-status-pill') || document.getElementById('rtc-stats-pill');
+    if (!el) return;
+    el.textContent = texto;
+    el.className = 'rtc-pill ' + (classe || '');
   }
 
+  function atualizarStatusUI() {
+    if (estado.onEstado) {
+      try {
+        estado.onEstado(estado.conectado ? 'conectado' : (estado.conectando ? 'conectando' : 'fallback'), {
+          monitor: estado.monitor,
+          modo: estado.modoControle,
+          audio: audioAtivo(),
+          zoom: Math.round(vp.scale * 10) / 10,
+          fps: estado.ultimoFps,
+          rtt: estado.ultimoRtt
+        });
+      } catch (_) {}
+    }
+  }
+
+  // Envia evento via WebRTC DataChannel (baixa latência) ou traduz automaticamente para fallback MQTT/HTTP
+  let ultimoFallbackMove = 0;
   function enviarControle(payload) {
-    if (!estado.dc || estado.dc.readyState !== 'open') return false;
-    try {
-      estado.dc.send(JSON.stringify(payload));
-      return true;
-    } catch (e) {
-      return false;
+    if (estado.dc && estado.dc.readyState === 'open') {
+      try {
+        estado.dc.send(JSON.stringify(payload));
+        return true;
+      } catch (e) {}
     }
+    // Fallback interativo 4G/MQTT (garante controle completo mesmo quando WebRTC UDP é bloqueado)
+    const cx = estado.cx;
+    if (!cx || cx.demo) return false;
+    const t = payload.t;
+    const mon = estado.monitor;
+    if (t === 'click') {
+      if (payload.x != null && payload.y != null) cx.pedir('mouse', { tipo: 'posicao_absoluta', relX: payload.x, relY: payload.y, monitor: mon }).catch(() => {});
+      else cx.pedir('mouse', { tipo: 'clique' }).catch(() => {});
+      return true;
+    }
+    if (t === 'dblclick') {
+      if (payload.x != null && payload.y != null) cx.pedir('mouse', { tipo: 'duplo_clique_abs', relX: payload.x, relY: payload.y, monitor: mon }).catch(() => {});
+      else cx.pedir('mouse', { tipo: 'duplo_clique' }).catch(() => {});
+      return true;
+    }
+    if (t === 'rclick') {
+      if (payload.x != null && payload.y != null) cx.pedir('mouse', { tipo: 'clique_direito_abs', relX: payload.x, relY: payload.y, monitor: mon }).catch(() => {});
+      else cx.pedir('mouse', { tipo: 'clique_direito' }).catch(() => {});
+      return true;
+    }
+    if (t === 'down') {
+      if (payload.x != null && payload.y != null) cx.pedir('mouse', { tipo: 'descer_abs', relX: payload.x, relY: payload.y, monitor: mon }).catch(() => {});
+      else cx.pedir('mouse', { tipo: 'descer' }).catch(() => {});
+      return true;
+    }
+    if (t === 'up') {
+      if (payload.x != null && payload.y != null) cx.pedir('mouse', { tipo: 'subir_abs', relX: payload.x, relY: payload.y, monitor: mon }).catch(() => {});
+      else cx.pedir('mouse', { tipo: 'subir' }).catch(() => {});
+      return true;
+    }
+    if (t === 'move' || t === 'rmove') {
+      const agora = performance.now();
+      if (agora - ultimoFallbackMove < 95) return false;
+      ultimoFallbackMove = agora;
+      if (t === 'rmove') cx.pedir('mouse', { tipo: 'mover', dx: Math.round(payload.dx || 0), dy: Math.round(payload.dy || 0) }).catch(() => {});
+      else if (payload.x != null && payload.y != null) cx.pedir('mouse', { tipo: 'mover_abs', relX: payload.x, relY: payload.y, monitor: mon }).catch(() => {});
+      return true;
+    }
+    if (t === 'wheel') {
+      const w = -Math.round((payload.dy || 0) / 36) || (payload.dy > 0 ? -1 : 1);
+      if (payload.x != null && payload.y != null) cx.pedir('mouse', { tipo: 'rolar_abs', relX: payload.x, relY: payload.y, wheel: w, monitor: mon }).catch(() => {});
+      else cx.pedir('mouse', { tipo: 'rolar', wheel: w }).catch(() => {});
+      return true;
+    }
+    if (t === 'text' && payload.s) {
+      cx.pedir('digitar', { texto: payload.s, enviar: false }).catch(() => {});
+      return true;
+    }
+    if (t === 'key' && payload.k) {
+      const mapa = { Enter: 'enter', Backspace: 'backspace', Escape: 'esc', Tab: 'tab', Delete: 'delete', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+      const k = mapa[payload.k] || payload.k.toLowerCase();
+      const partes = [];
+      if (payload.ctrl) partes.push('ctrl');
+      if (payload.alt) partes.push('alt');
+      if (payload.shift) partes.push('shift');
+      partes.push(k);
+      cx.pedir('teclas', { combinacao: partes.join('+') }).catch(() => {});
+      return true;
+    }
+    if (t === 'shortcut' && payload.combo) {
+      cx.pedir('teclas', { combinacao: payload.combo }).catch(() => {});
+      return true;
+    }
+    return false;
   }
 
-  function montarOverlayNoVisor(visor) {
-    // Limpa apenas elementos rtc anteriores sem destruir a estrutura esperada pelo app.js
-    visor.querySelectorAll('.rtc-video, .rtc-hud, .rtc-kbd-input').forEach(el => el.remove());
+  function enviarAtalho(combo) {
+    return enviarControle({ t: 'shortcut', combo });
+  }
 
-    const video = document.createElement('video');
-    video.className = 'rtc-video';
-    video.id = 'rtc-video-tela';
-    video.autoplay = true;
-    video.playsInline = true;
-    video.muted = true; // inicia mudo p/ garantir autoplay imediato; libera áudio logo após
-    video.tabIndex = 0;
-    video.setAttribute('aria-label', 'Transmissão ao vivo WebRTC da tela do PC');
+  function enviarTecla(k, mods) {
+    mods = mods || {};
+    return enviarControle({ t: 'key', k, ctrl: !!mods.ctrl, alt: !!mods.alt, shift: !!mods.shift });
+  }
 
-    const hud = document.createElement('div');
-    hud.className = 'rtc-hud';
-    hud.innerHTML = `
-      <span class="rtc-pill conectando" id="rtc-stats-pill">⚡ Conectando WebRTC…</span>
-      <div class="rtc-hud-acoes">
-        <button type="button" class="rtc-mini-bt" data-rtc-btn="audio" title="Ativar ou silenciar áudio do PC">🔊</button>
-        <button type="button" class="rtc-mini-bt" data-rtc-btn="teclado" title="Abrir teclado para digitar no PC">⌨️</button>
-      </div>
-    `;
+  // ---- Motor de Câmera (Zoom + Pan GPU) idêntico ao Google Chrome Remote Desktop ----
+  function obterMediaAtiva(visor) {
+    if (!visor) return null;
+    if (estado.videoEl && estado.conectado && estado.videoEl.videoWidth > 0) return estado.videoEl;
+    const img = visor.querySelector('#img-tela');
+    if (img && img.style.display !== 'none') return img;
+    const svg = visor.querySelector('.crd-palco svg, svg');
+    if (svg) return svg;
+    return estado.videoEl || img;
+  }
 
-    const kbd = document.createElement('input');
-    kbd.type = 'text';
-    kbd.className = 'rtc-kbd-input';
-    kbd.id = 'rtc-kbd-input';
-    kbd.autocomplete = 'off';
-    kbd.autocapitalize = 'off';
-    kbd.spellcheck = false;
-    kbd.placeholder = 'Digite para enviar ao PC…';
-
-    visor.prepend(video);
-    visor.appendChild(hud);
-    visor.appendChild(kbd);
-
-    estado.videoEl = video;
-    estado.badgeEl = hud.querySelector('#rtc-stats-pill');
-    estado.kbdInput = kbd;
-
-    const btnAudio = hud.querySelector('[data-rtc-btn="audio"]');
-    const btnKbd = hud.querySelector('[data-rtc-btn="teclado"]');
-
-    const atualizarBtnAudio = () => {
-      if (!btnAudio) return;
-      const mudo = !estado.audioAtivo || (estado.videoEl && estado.videoEl.muted);
-      btnAudio.textContent = mudo ? '🔇' : '🔊';
-      btnAudio.classList.toggle('ativo', !mudo);
-    };
-
-    if (btnAudio) {
-      btnAudio.addEventListener('click', e => {
-        e.stopPropagation();
-        alternarAudio();
-        atualizarBtnAudio();
-      });
-    }
-    if (btnKbd) {
-      btnKbd.addEventListener('click', e => {
-        e.stopPropagation();
-        abrirTeclado();
-      });
-    }
-
-    // Interação completa de Mouse, Toque e Teclado sobre o <video>
-    const coordsRel = (clientX, clientY) => {
-      const rect = video.getBoundingClientRect();
-      if (!rect.width || !rect.height) return null;
-      // Considera letterboxing caso aspect-ratio do vídeo difira do container
-      const vw = video.videoWidth || rect.width;
-      const vh = video.videoHeight || rect.height;
-      const vr = vw / vh;
-      const rr = rect.width / rect.height;
-      let drawW = rect.width, drawH = rect.height, offX = 0, offY = 0;
-      if (vr > rr) {
-        drawH = rect.width / vr;
-        offY = (rect.height - drawH) / 2;
-      } else {
-        drawW = rect.height * vr;
-        offX = (rect.width - drawW) / 2;
+  function obterDimensoesBase(visor) {
+    const rect = visor.getBoundingClientRect();
+    const vw = rect.width || 1, vh = rect.height || 1;
+    const m = obterMediaAtiva(visor);
+    let natW = vw, natH = vh;
+    if (m) {
+      if (m.tagName === 'VIDEO' && m.videoWidth && m.videoHeight) { natW = m.videoWidth; natH = m.videoHeight; }
+      else if (m.tagName === 'IMG' && m.naturalWidth && m.naturalHeight) { natW = m.naturalWidth; natH = m.naturalHeight; }
+      else if (m.tagName === 'svg' || m.tagName === 'SVG') {
+        const vb = m.viewBox && m.viewBox.baseVal;
+        if (vb && vb.width && vb.height) { natW = vb.width; natH = vb.height; }
       }
-      const x = (clientX - rect.left - offX) / drawW;
-      const y = (clientY - rect.top - offY) / drawH;
-      if (x < 0 || x > 1 || y < 0 || y > 1) return null;
-      return { x: Math.round(x * 10000) / 10000, y: Math.round(y * 10000) / 10000 };
+    }
+    const vr = natW / natH;
+    const rr = vw / vh;
+    let baseW = vw, baseH = vh, baseOffX = 0, baseOffY = 0;
+    if (vr > rr) {
+      baseH = vw / vr;
+      baseOffY = (vh - baseH) / 2;
+    } else {
+      baseW = vh * vr;
+      baseOffX = (vw - baseW) / 2;
+    }
+    return { vw, vh, baseW, baseH, baseOffX, baseOffY, natW, natH };
+  }
+
+  function aplicarTransformViewport(suave) {
+    const visor = estado.visor;
+    const palco = estado.palcoEl || (visor && visor.querySelector('.crd-palco'));
+    if (!visor || !palco) return;
+    const { vw, vh, baseW, baseH, baseOffX, baseOffY } = obterDimensoesBase(visor);
+    vp.scale = Math.max(vp.minScale, Math.min(vp.maxScale, vp.scale));
+    if (vp.scale <= 1.01) {
+      vp.scale = 1;
+      vp.tx = 0;
+      vp.ty = 0;
+    } else {
+      const scaledW = baseW * vp.scale;
+      const scaledH = baseH * vp.scale;
+      if (scaledW <= vw) {
+        vp.tx = (vw - scaledW) / 2 - baseOffX * vp.scale;
+      } else {
+        const minTx = vw - (baseOffX + baseW) * vp.scale;
+        const maxTx = -baseOffX * vp.scale;
+        vp.tx = Math.max(minTx, Math.min(maxTx, vp.tx));
+      }
+      if (scaledH <= vh) {
+        vp.ty = (vh - scaledH) / 2 - baseOffY * vp.scale;
+      } else {
+        const minTy = vh - (baseOffY + baseH) * vp.scale;
+        const maxTy = -baseOffY * vp.scale;
+        vp.ty = Math.max(minTy, Math.min(maxTy, vp.ty));
+      }
+    }
+    palco.style.transition = suave ? 'transform .22s cubic-bezier(.2,.8,.2,1)' : 'none';
+    palco.style.transform = `translate3d(${vp.tx.toFixed(2)}px, ${vp.ty.toFixed(2)}px, 0) scale(${vp.scale.toFixed(4)})`;
+    atualizarStatusUI();
+  }
+
+  function resetarZoom(suave) {
+    vp.scale = 1;
+    vp.tx = 0;
+    vp.ty = 0;
+    aplicarTransformViewport(suave !== false);
+  }
+
+  function alternarAjusteTela() {
+    const visor = estado.visor;
+    if (!visor) return resetarZoom(true);
+    if (vp.scale > 1.15) return resetarZoom(true);
+    // Dá zoom ergonômico encaixando a altura do monitor central no visor (ideal em 3 monitores no iPhone)
+    const { vw, vh, baseW, baseH, baseOffX, baseOffY } = obterDimensoesBase(visor);
+    const alvoScale = Math.max(1.8, Math.min(4.2, (vh * 0.72) / Math.max(1, baseH)));
+    const midX = vw / 2, midY = vh / 2;
+    const oldScale = vp.scale;
+    vp.scale = alvoScale;
+    vp.tx = midX - (midX - vp.tx) * (vp.scale / oldScale);
+    vp.ty = midY - (midY - vp.ty) * (vp.scale / oldScale);
+    aplicarTransformViewport(true);
+  }
+
+  function zoomEmPonto(novoScale, clientX, clientY) {
+    const visor = estado.visor;
+    if (!visor) return;
+    const rect = visor.getBoundingClientRect();
+    const px = clientX - rect.left;
+    const py = clientY - rect.top;
+    const oldScale = vp.scale;
+    const clamped = Math.max(vp.minScale, Math.min(vp.maxScale, novoScale));
+    const ratio = clamped / oldScale;
+    vp.scale = clamped;
+    vp.tx = px - (px - vp.tx) * ratio;
+    vp.ty = py - (py - vp.ty) * ratio;
+    aplicarTransformViewport(false);
+  }
+
+  function coordsRelNoVisor(visor, clientX, clientY) {
+    const m = obterMediaAtiva(visor);
+    if (!m) return null;
+    const rect = m.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    let vw = rect.width, vh = rect.height;
+    if (m.tagName === 'VIDEO' && m.videoWidth && m.videoHeight) { vw = m.videoWidth; vh = m.videoHeight; }
+    else if (m.tagName === 'IMG' && m.naturalWidth && m.naturalHeight) { vw = m.naturalWidth; vh = m.naturalHeight; }
+    else if (m.tagName === 'svg' || m.tagName === 'SVG') {
+      const vb = m.viewBox && m.viewBox.baseVal;
+      if (vb && vb.width && vb.height) { vw = vb.width; vh = vb.height; }
+    }
+    const vr = vw / vh;
+    const rr = rect.width / rect.height;
+    let drawW = rect.width, drawH = rect.height, offX = 0, offY = 0;
+    if (vr > rr) {
+      drawH = rect.width / vr;
+      offY = (rect.height - drawH) / 2;
+    } else {
+      drawW = rect.height * vr;
+      offX = (rect.width - drawW) / 2;
+    }
+    const x = (clientX - rect.left - offX) / drawW;
+    const y = (clientY - rect.top - offY) / drawH;
+    if (x < -0.02 || x > 1.02 || y < -0.02 || y > 1.02) return null;
+    return {
+      x: Math.round(Math.max(0, Math.min(1, x)) * 10000) / 10000,
+      y: Math.round(Math.max(0, Math.min(1, y)) * 10000) / 10000
     };
+  }
+
+  function mostrarRipple(visor, clientX, clientY, tipo) {
+    if (!visor) return;
+    const rect = visor.getBoundingClientRect();
+    const el = document.createElement('span');
+    el.className = 'crd-ripple ' + (tipo || 'click');
+    el.style.left = (clientX - rect.left) + 'px';
+    el.style.top = (clientY - rect.top) + 'px';
+    visor.appendChild(el);
+    setTimeout(() => el.remove(), 460);
+  }
+
+  function garantirEstruturaPalco(visor) {
+    let palco = visor.querySelector('.crd-palco');
+    if (!palco) {
+      palco = document.createElement('div');
+      palco.className = 'crd-palco';
+      palco.id = 'crd-palco';
+      // Move mídia existente (#img-tela ou svg demo) para dentro do palco zoomável
+      Array.from(visor.children).forEach(ch => {
+        if (ch.id === 'img-tela' || ch.tagName === 'SVG' || ch.tagName === 'svg' || ch.classList.contains('carregando')) {
+          palco.appendChild(ch);
+        }
+      });
+      visor.prepend(palco);
+    }
+    estado.palcoEl = palco;
+
+    if (!visor.querySelector('.crd-kbd-wrap')) {
+      const kWrap = document.createElement('div');
+      kWrap.className = 'crd-kbd-wrap';
+      kWrap.id = 'crd-kbd-wrap';
+      kWrap.innerHTML = `
+        <div class="crd-teclas-esp">
+          <button type="button" data-crd-key="Escape">Esc</button>
+          <button type="button" data-crd-key="Tab">Tab</button>
+          <button type="button" data-crd-combo="win">Win</button>
+          <button type="button" data-crd-combo="ctrl+c">Ctrl+C</button>
+          <button type="button" data-crd-combo="ctrl+v">Ctrl+V</button>
+          <button type="button" data-crd-combo="ctrl+z">Ctrl+Z</button>
+          <button type="button" data-crd-combo="alt+tab">Alt+Tab</button>
+          <button type="button" data-crd-key="Delete">Del</button>
+          <button type="button" data-crd-key="ArrowLeft">←</button>
+          <button type="button" data-crd-key="ArrowUp">↑</button>
+          <button type="button" data-crd-key="ArrowDown">↓</button>
+          <button type="button" data-crd-key="ArrowRight">→</button>
+        </div>
+        <div class="crd-kbd-linha">
+          <input type="text" class="rtc-kbd-input visivel" id="rtc-kbd-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Digite para enviar ao PC…">
+          <button type="button" class="crd-kbd-fechar" data-crd-kbd-fechar="1" aria-label="Fechar teclado">✕</button>
+        </div>`;
+      visor.appendChild(kWrap);
+      estado.kbdWrap = kWrap;
+      estado.kbdInput = kWrap.querySelector('#rtc-kbd-input');
+
+      kWrap.addEventListener('click', e => {
+        e.stopPropagation();
+        const btK = e.target.closest('[data-crd-key]');
+        if (btK) {
+          enviarTecla(btK.dataset.crdKey);
+          if (navigator.vibrate) navigator.vibrate(10);
+          return;
+        }
+        const btC = e.target.closest('[data-crd-combo]');
+        if (btC) {
+          enviarAtalho(btC.dataset.crdCombo);
+          if (navigator.vibrate) navigator.vibrate(12);
+          return;
+        }
+        if (e.target.closest('[data-crd-kbd-fechar]')) {
+          fecharTeclado();
+        }
+      });
+
+      const kbd = estado.kbdInput;
+      if (kbd) {
+        kbd.addEventListener('input', () => {
+          const val = kbd.value;
+          if (val) {
+            enviarControle({ t: 'text', s: val });
+            kbd.value = '';
+          }
+        });
+        kbd.addEventListener('keydown', e => {
+          if (['Enter', 'Backspace', 'Escape', 'Tab', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+            e.preventDefault();
+            e.stopPropagation();
+            enviarControle({ t: 'key', k: e.key, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey });
+          }
+        });
+      }
+    } else {
+      estado.kbdWrap = visor.querySelector('.crd-kbd-wrap');
+      estado.kbdInput = visor.querySelector('#rtc-kbd-input');
+    }
+    return palco;
+  }
+
+  // Conecta todos os gestos estilo Chrome Remote Desktop no #visor (funciona em WebRTC, 4G Fallback e Demo!)
+  function montarInteracaoVisor(visor, cx, monitorInicial, onEstado) {
+    if (!visor) return;
+    estado.limparCanvas.forEach(fn => { try { fn(); } catch (_) {} });
+    estado.limparCanvas = [];
+
+    estado.visor = visor;
+    if (cx) estado.cx = cx;
+    if (monitorInicial != null) estado.monitor = Number(monitorInicial);
+    if (typeof onEstado === 'function') estado.onEstado = onEstado;
+    garantirEstruturaPalco(visor);
+    resetarZoom(false);
 
     let ultimoMove = 0;
+
+    // --- Mouse Desktop ---
     const onPointerDown = e => {
       if (e.pointerType === 'touch') return;
+      if (e.target.closest('.crd-kbd-wrap, .rtc-hud')) return;
       e.stopPropagation();
-      video.focus();
-      // Libera áudio no primeiro clique do usuário caso autoplay tenha mantido mudo
-      if (estado.audioAtivo && video.muted) {
-        video.muted = false;
-        video.play().catch(() => {});
-        atualizarBtnAudio();
-      }
-      const c = coordsRel(e.clientX, e.clientY);
+      if (estado.videoEl) estado.videoEl.focus();
+      const c = coordsRelNoVisor(visor, e.clientX, e.clientY);
       if (!c) return;
       enviarControle({ t: 'down', b: e.button, x: c.x, y: c.y });
     };
-
     const onPointerMove = e => {
       if (e.pointerType === 'touch') return;
+      if (e.target.closest('.crd-kbd-wrap, .rtc-hud')) return;
       const agora = performance.now();
-      if (agora - ultimoMove < 16) return; // ~60 Hz
+      if (agora - ultimoMove < 16) return;
       ultimoMove = agora;
-      const c = coordsRel(e.clientX, e.clientY);
+      const c = coordsRelNoVisor(visor, e.clientX, e.clientY);
       if (c) enviarControle({ t: 'move', x: c.x, y: c.y });
     };
-
     const onPointerUp = e => {
       if (e.pointerType === 'touch') return;
+      if (e.target.closest('.crd-kbd-wrap, .rtc-hud')) return;
       e.stopPropagation();
-      const c = coordsRel(e.clientX, e.clientY);
+      const c = coordsRelNoVisor(visor, e.clientX, e.clientY);
       if (c) enviarControle({ t: 'up', b: e.button, x: c.x, y: c.y });
     };
-
     const onContext = e => {
+      if (e.target.closest('.crd-kbd-wrap')) return;
       e.preventDefault();
       e.stopPropagation();
     };
-
     const onWheel = e => {
+      if (e.target.closest('.crd-kbd-wrap')) return;
       e.preventDefault();
       e.stopPropagation();
-      const c = coordsRel(e.clientX, e.clientY);
+      if (e.ctrlKey || e.metaKey) {
+        const fator = e.deltaY < 0 ? 1.16 : 0.86;
+        zoomEmPonto(vp.scale * fator, e.clientX, e.clientY);
+        return;
+      }
+      const c = coordsRelNoVisor(visor, e.clientX, e.clientY);
       if (!c) return;
       const dy = Math.round(Math.max(-360, Math.min(360, e.deltaY * 1.4)));
       const dx = Math.round(Math.max(-360, Math.min(360, e.deltaX * 1.4)));
       enviarControle({ t: 'wheel', dx, dy, x: c.x, y: c.y });
     };
-
     const onKeyDown = e => {
-      if (!estado.conectado) return;
-      // Não captura atalho F12/F5 se não desejar, mas envia todas as demais teclas ao PC
+      if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
       if (e.key === 'F12') return;
       e.preventDefault();
       e.stopPropagation();
       enviarControle({ t: 'key', k: e.key, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey });
     };
 
-    // Gestos Touch dedicados para celular (tap = clique, segurar = botão direito, 1 dedo = arrastar, 2 dedos = scroll)
-    let tMode = null, tStartX = 0, tStartY = 0, tLastY = 0, tMoved = false, tLongTimer = null, tDownSent = false;
+    // --- Máquina de Gestos Touch Estilo Google Chrome Remote Desktop ---
+    let g = {
+      modo: null, // 'one' | 'pan' | 'drag' | 'trackpad_move' | 'two_decide' | 'pinch' | 'scroll' | 'long_done'
+      sx: 0, sy: 0, lx: 0, ly: 0,
+      armado: false,
+      downEnviado: false,
+      holdTimer: null,
+      rclickTimer: null,
+      ultTapTs: 0, ultTapX: 0, ultTapY: 0,
+      d0: 0, s0: 1, tx0: 0, ty0: 0,
+      mx0: 0, my0: 0, lmx: 0, lmy: 0,
+      twoStartTs: 0, twoMoved: false
+    };
+
+    const limparTimers = () => {
+      clearTimeout(g.holdTimer);
+      clearTimeout(g.rclickTimer);
+      g.holdTimer = null;
+      g.rclickTimer = null;
+    };
 
     const onTouchStart = e => {
+      if (e.target.closest('.crd-kbd-wrap, .rtc-hud')) return;
       e.stopPropagation();
-      if (estado.audioAtivo && video.muted) {
-        video.muted = false;
-        video.play().catch(() => {});
-        atualizarBtnAudio();
-      }
+      limparTimers();
+
       if (e.touches.length === 1) {
-        tMode = 'one';
-        tStartX = e.touches[0].clientX;
-        tStartY = e.touches[0].clientY;
-        tMoved = false;
-        tDownSent = false;
-        clearTimeout(tLongTimer);
-        tLongTimer = setTimeout(() => {
-          if (!tMoved && tMode === 'one') {
-            const c = coordsRel(tStartX, tStartY);
-            if (c) {
-              enviarControle({ t: 'rclick', x: c.x, y: c.y });
-              if (navigator.vibrate) navigator.vibrate([25, 30, 25]);
-              tMode = 'long_done';
-            }
+        const t0 = e.touches[0];
+        g.modo = 'one';
+        g.sx = g.lx = t0.clientX;
+        g.sy = g.ly = t0.clientY;
+        g.armado = false;
+        g.downEnviado = false;
+
+        // Segurar 320ms: arma modo Arrastar/Seleção Retangular Azul (igual 00:26-00:30 do vídeo!)
+        g.holdTimer = setTimeout(() => {
+          if (g.modo === 'one') {
+            g.armado = true;
+            mostrarRipple(visor, g.sx, g.sy, 'drag');
+            if (navigator.vibrate) navigator.vibrate(14);
           }
-        }, 460);
+        }, 320);
+
+        // Segurar parado 680ms sem arrastar: Clique Direito!
+        g.rclickTimer = setTimeout(() => {
+          if (g.modo === 'one' && g.armado && !g.downEnviado) {
+            g.modo = 'long_done';
+            if (estado.modoControle === 'trackpad') {
+              enviarControle({ t: 'rclick' });
+            } else {
+              const c = coordsRelNoVisor(visor, g.sx, g.sy);
+              if (c) enviarControle({ t: 'rclick', x: c.x, y: c.y });
+            }
+            mostrarRipple(visor, g.sx, g.sy, 'rclick');
+            if (navigator.vibrate) navigator.vibrate([22, 28, 22]);
+          }
+        }, 680);
       } else if (e.touches.length === 2) {
-        clearTimeout(tLongTimer);
-        tMode = 'scroll';
-        tLastY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+        const a = e.touches[0], b = e.touches[1];
+        if (g.downEnviado) {
+          enviarControle({ t: 'up', b: 0 });
+          g.downEnviado = false;
+        }
+        g.modo = 'two_decide';
+        g.d0 = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY) || 1;
+        g.s0 = vp.scale;
+        g.tx0 = vp.tx;
+        g.ty0 = vp.ty;
+        g.mx0 = g.lmx = (a.clientX + b.clientX) / 2;
+        g.my0 = g.lmy = (a.clientY + b.clientY) / 2;
+        g.twoStartTs = performance.now();
+        g.twoMoved = false;
       }
     };
 
     const onTouchMove = e => {
-      if (tMode === 'one' && e.touches.length === 1) {
+      if (e.target.closest('.crd-kbd-wrap, .rtc-hud')) return;
+
+      if (e.touches.length === 1 && ['one', 'pan', 'drag', 'trackpad_move'].includes(g.modo)) {
         e.preventDefault();
-        const x = e.touches[0].clientX, y = e.touches[0].clientY;
-        if (!tMoved && Math.hypot(x - tStartX, y - tStartY) > 10) {
-          tMoved = true;
-          clearTimeout(tLongTimer);
-          const cs = coordsRel(tStartX, tStartY);
-          if (cs) {
-            enviarControle({ t: 'down', b: 0, x: cs.x, y: cs.y });
-            tDownSent = true;
+        const t0 = e.touches[0];
+        const x = t0.clientX, y = t0.clientY;
+        const dist = Math.hypot(x - g.sx, y - g.sy);
+
+        if (g.modo === 'one' && dist > 9) {
+          clearTimeout(g.rclickTimer);
+          clearTimeout(g.holdTimer);
+          if (g.armado) {
+            // Arrasto armado -> segura botão esquerdo e desenha caixa de seleção azul do Windows!
+            g.modo = 'drag';
+            if (estado.modoControle === 'trackpad') {
+              enviarControle({ t: 'down', b: 0 });
+            } else {
+              const cs = coordsRelNoVisor(visor, g.sx, g.sy);
+              if (cs) enviarControle({ t: 'down', b: 0, x: cs.x, y: cs.y });
+            }
+            g.downEnviado = true;
+          } else if (estado.modoControle === 'trackpad') {
+            g.modo = 'trackpad_move';
+          } else if (vp.scale > 1.03) {
+            // Com zoom ativo no modo Toque: 1 dedo faz Pan fluido entre os 3 monitores!
+            g.modo = 'pan';
+          } else {
+            // Em 1x no modo Toque: arrastar imediatamente também seleciona/arrasta!
+            g.modo = 'drag';
+            const cs = coordsRelNoVisor(visor, g.sx, g.sy);
+            if (cs) {
+              enviarControle({ t: 'down', b: 0, x: cs.x, y: cs.y });
+              g.downEnviado = true;
+            }
           }
         }
-        if (tDownSent) {
+
+        if (g.modo === 'pan') {
+          vp.tx += (x - g.lx);
+          vp.ty += (y - g.ly);
+          aplicarTransformViewport(false);
+        } else if (g.modo === 'drag') {
           const agora = performance.now();
-          if (agora - ultimoMove >= 18) {
+          if (agora - ultimoMove >= 16) {
             ultimoMove = agora;
-            const c = coordsRel(x, y);
-            if (c) enviarControle({ t: 'move', x: c.x, y: c.y });
+            if (estado.modoControle === 'trackpad') {
+              const sens = 1.65;
+              enviarControle({ t: 'rmove', dx: (x - g.lx) * sens, dy: (y - g.ly) * sens });
+            } else {
+              const c = coordsRelNoVisor(visor, x, y);
+              if (c) enviarControle({ t: 'move', x: c.x, y: c.y });
+            }
+          }
+        } else if (g.modo === 'trackpad_move') {
+          const dxRaw = x - g.lx, dyRaw = y - g.ly;
+          const vel = Math.hypot(dxRaw, dyRaw);
+          const ganho = Math.min(3.4, 1.35 + vel * 0.06);
+          const agora = performance.now();
+          if (agora - ultimoMove >= 14) {
+            ultimoMove = agora;
+            enviarControle({ t: 'rmove', dx: dxRaw * ganho, dy: dyRaw * ganho });
           }
         }
-      } else if (tMode === 'scroll' && e.touches.length === 2) {
+        g.lx = x;
+        g.ly = y;
+      } else if (e.touches.length === 2 && ['two_decide', 'pinch', 'scroll'].includes(g.modo)) {
         e.preventDefault();
-        const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-        const dy = Math.round((tLastY - midY) * 4);
-        tLastY = midY;
-        const c = coordsRel(e.touches[0].clientX, e.touches[0].clientY);
-        if (Math.abs(dy) > 4 && c) enviarControle({ t: 'wheel', dx: 0, dy, x: c.x, y: c.y });
+        const a = e.touches[0], b = e.touches[1];
+        const d = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY) || 1;
+        const mx = (a.clientX + b.clientX) / 2;
+        const my = (a.clientY + b.clientY) / 2;
+
+        if (g.modo === 'two_decide') {
+          const dDiff = Math.abs(d - g.d0);
+          const mDiff = Math.hypot(mx - g.mx0, my - g.my0);
+          if (dDiff > 11 || Math.abs(d / g.d0 - 1) > 0.09) {
+            g.modo = 'pinch';
+            g.twoMoved = true;
+          } else if (mDiff > 14) {
+            g.modo = 'scroll';
+            g.twoMoved = true;
+          }
+        }
+
+        if (g.modo === 'pinch') {
+          const rect = visor.getBoundingClientRect();
+          const fX = g.mx0 - rect.left;
+          const fY = g.my0 - rect.top;
+          const novoScale = Math.max(vp.minScale, Math.min(vp.maxScale, g.s0 * (d / g.d0)));
+          const ratio = novoScale / g.s0;
+          vp.scale = novoScale;
+          vp.tx = (mx - rect.left) - (fX - g.tx0) * ratio;
+          vp.ty = (my - rect.top) - (fY - g.ty0) * ratio;
+          aplicarTransformViewport(false);
+        } else if (g.modo === 'scroll') {
+          const dy = Math.round((g.lmy - my) * 4.2);
+          const dx = Math.round((g.lmx - mx) * 3.0);
+          if (Math.abs(dy) > 4 || Math.abs(dx) > 4) {
+            if (estado.modoControle === 'trackpad') {
+              enviarControle({ t: 'wheel', dx, dy });
+            } else {
+              const c = coordsRelNoVisor(visor, mx, my);
+              if (c) enviarControle({ t: 'wheel', dx, dy, x: c.x, y: c.y });
+            }
+          }
+        }
+        g.lmx = mx;
+        g.lmy = my;
       }
     };
 
     const onTouchEnd = e => {
-      clearTimeout(tLongTimer);
-      if (tMode === 'one' && e.touches.length === 0) {
-        const c = coordsRel(tStartX, tStartY);
-        if (tDownSent) {
-          const ch = e.changedTouches[0];
-          const ce = ch ? coordsRel(ch.clientX, ch.clientY) : c;
-          if (ce) enviarControle({ t: 'up', b: 0, x: ce.x, y: ce.y });
-        } else if (!tMoved && c) {
-          enviarControle({ t: 'click', x: c.x, y: c.y });
-          if (navigator.vibrate) navigator.vibrate(15);
+      if (e.target.closest('.crd-kbd-wrap, .rtc-hud')) return;
+      limparTimers();
+
+      if (g.modo === 'drag' && e.touches.length === 0) {
+        if (g.downEnviado) {
+          if (estado.modoControle === 'trackpad') {
+            enviarControle({ t: 'up', b: 0 });
+          } else {
+            const ch = e.changedTouches[0];
+            const ce = ch ? coordsRelNoVisor(visor, ch.clientX, ch.clientY) : coordsRelNoVisor(visor, g.lx, g.ly);
+            if (ce) enviarControle({ t: 'up', b: 0, x: ce.x, y: ce.y });
+          }
+          g.downEnviado = false;
         }
+      } else if (g.modo === 'one' && e.touches.length === 0) {
+        if (g.armado) {
+          // Segurou entre 320ms e 680ms e soltou parado -> Clique Direito
+          if (estado.modoControle === 'trackpad') {
+            enviarControle({ t: 'rclick' });
+          } else {
+            const c = coordsRelNoVisor(visor, g.sx, g.sy);
+            if (c) enviarControle({ t: 'rclick', x: c.x, y: c.y });
+          }
+          mostrarRipple(visor, g.sx, g.sy, 'rclick');
+          if (navigator.vibrate) navigator.vibrate([18, 25, 18]);
+        } else {
+          // Toque rápido -> Clique ou Duplo Clique!
+          const agora = performance.now();
+          const ehDuplo = (agora - g.ultTapTs) < 300 && Math.hypot(g.sx - g.ultTapX, g.sy - g.ultTapY) < 32;
+          g.ultTapTs = ehDuplo ? 0 : agora;
+          g.ultTapX = g.sx;
+          g.ultTapY = g.sy;
+
+          if (estado.modoControle === 'trackpad') {
+            enviarControle({ t: ehDuplo ? 'dblclick' : 'click' });
+            mostrarRipple(visor, g.sx, g.sy, 'click');
+            if (navigator.vibrate) navigator.vibrate(ehDuplo ? [12, 22, 12] : 10);
+          } else {
+            const c = coordsRelNoVisor(visor, g.sx, g.sy);
+            if (c) {
+              enviarControle({ t: ehDuplo ? 'dblclick' : 'click', x: c.x, y: c.y });
+              mostrarRipple(visor, g.sx, g.sy, 'click');
+              if (navigator.vibrate) navigator.vibrate(ehDuplo ? [12, 22, 12] : 10);
+            }
+          }
+        }
+      } else if (g.modo === 'two_decide' && e.touches.length === 0 && !g.twoMoved && (performance.now() - g.twoStartTs) < 280) {
+        // Toque rápido com 2 dedos = Clique Direito (igual trackpad do Chrome Remote Desktop!)
+        if (estado.modoControle === 'trackpad') {
+          enviarControle({ t: 'rclick' });
+        } else {
+          const c = coordsRelNoVisor(visor, g.mx0, g.my0);
+          if (c) enviarControle({ t: 'rclick', x: c.x, y: c.y });
+        }
+        mostrarRipple(visor, g.mx0, g.my0, 'rclick');
+        if (navigator.vibrate) navigator.vibrate([18, 25, 18]);
       }
-      if (e.touches.length === 0) tMode = null;
+
+      if (e.touches.length === 0) g.modo = null;
     };
 
-    // Teclado virtual móvel -> envia texto Unicode ou Backspace/Enter direto ao PC
-    const onKbdInput = () => {
-      const val = kbd.value;
-      if (val) {
-        enviarControle({ t: 'text', s: val });
-        kbd.value = '';
-      }
-    };
-    const onKbdKey = e => {
-      if (['Enter', 'Backspace', 'Escape', 'Tab'].includes(e.key)) {
-        e.preventDefault();
-        enviarControle({ t: 'key', k: e.key });
-      }
-    };
+    const onResize = () => aplicarTransformViewport(false);
 
-    video.addEventListener('pointerdown', onPointerDown);
-    video.addEventListener('pointermove', onPointerMove);
-    video.addEventListener('pointerup', onPointerUp);
-    video.addEventListener('contextmenu', onContext);
-    video.addEventListener('wheel', onWheel, { passive: false });
-    video.addEventListener('keydown', onKeyDown);
-    video.addEventListener('touchstart', onTouchStart, { passive: true });
-    video.addEventListener('touchmove', onTouchMove, { passive: false });
-    video.addEventListener('touchend', onTouchEnd, { passive: true });
-    kbd.addEventListener('input', onKbdInput);
-    kbd.addEventListener('keydown', onKbdKey);
+    visor.addEventListener('pointerdown', onPointerDown);
+    visor.addEventListener('pointermove', onPointerMove);
+    visor.addEventListener('pointerup', onPointerUp);
+    visor.addEventListener('contextmenu', onContext);
+    visor.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('keydown', onKeyDown);
+    visor.addEventListener('touchstart', onTouchStart, { passive: true });
+    visor.addEventListener('touchmove', onTouchMove, { passive: false });
+    visor.addEventListener('touchend', onTouchEnd, { passive: true });
+    visor.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    window.addEventListener('resize', onResize);
 
-    estado.limparListeners.push(() => {
-      video.removeEventListener('pointerdown', onPointerDown);
-      video.removeEventListener('pointermove', onPointerMove);
-      video.removeEventListener('pointerup', onPointerUp);
-      video.removeEventListener('contextmenu', onContext);
-      video.removeEventListener('wheel', onWheel);
-      video.removeEventListener('keydown', onKeyDown);
-      video.removeEventListener('touchstart', onTouchStart);
-      video.removeEventListener('touchmove', onTouchMove);
-      video.removeEventListener('touchend', onTouchEnd);
-      kbd.removeEventListener('input', onKbdInput);
-      kbd.removeEventListener('keydown', onKbdKey);
+    estado.limparCanvas.push(() => {
+      limparTimers();
+      visor.removeEventListener('pointerdown', onPointerDown);
+      visor.removeEventListener('pointermove', onPointerMove);
+      visor.removeEventListener('pointerup', onPointerUp);
+      visor.removeEventListener('contextmenu', onContext);
+      visor.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onKeyDown);
+      visor.removeEventListener('touchstart', onTouchStart);
+      visor.removeEventListener('touchmove', onTouchMove);
+      visor.removeEventListener('touchend', onTouchEnd);
+      visor.removeEventListener('touchcancel', onTouchEnd);
+      window.removeEventListener('resize', onResize);
     });
+  }
+
+  function montarOverlayNoVisor(visor) {
+    const palco = garantirEstruturaPalco(visor);
+    palco.querySelectorAll('.rtc-video').forEach(el => el.remove());
+
+    const video = document.createElement('video');
+    video.className = 'rtc-video';
+    video.id = 'rtc-video-tela';
+    video.autoplay = true;
+    video.playsInline = true;
+    video.muted = !estado.audioAtivo;
+    video.tabIndex = 0;
+    video.setAttribute('aria-label', 'Transmissão ao vivo WebRTC da tela do PC');
+    video.addEventListener('loadedmetadata', () => aplicarTransformViewport(false));
+
+    palco.prepend(video);
+    estado.videoEl = video;
+    estado.badgeEl = document.getElementById('crd-status-pill') || document.getElementById('rtc-stats-pill');
   }
 
   async function conectar(cx, visor, opts) {
     opts = opts || {};
-    if (!cx || !visor || !window.RTCPeerConnection || !cx.pedirWebrtc) {
+    if (!visor) return false;
+    estado.cx = cx;
+    estado.monitor = opts.monitor != null ? Number(opts.monitor) : 0;
+    montarInteracaoVisor(visor, cx, estado.monitor);
+
+    if (!cx || !window.RTCPeerConnection || !cx.pedirWebrtc) {
       if (opts.onFallback) opts.onFallback('Navegador sem suporte a WebRTC');
       return false;
     }
 
     desconectar(false);
-
     estado.cx = cx;
     estado.visor = visor;
-    estado.monitor = Number(opts.monitor || 1);
+    estado.monitor = opts.monitor != null ? Number(opts.monitor) : 0;
     estado.perfil = opts.perfil || estado.perfil || 'equilibrado';
-    estado.audioAtivo = opts.audio !== false;
+    if (opts.audio === false) estado.audioAtivo = false;
     estado.onFallback = opts.onFallback || null;
     estado.onEstado = opts.onEstado || null;
     estado.conectando = true;
@@ -363,6 +820,7 @@
 
     montarOverlayNoVisor(visor);
     visor.classList.add('rtc-modo');
+    atualizarBadge('⚡ Conectando…', 'conectando');
 
     const imgAntiga = visor.querySelector('#img-tela');
     if (imgAntiga) imgAntiga.style.display = 'none';
@@ -379,12 +837,12 @@
       estado.fallbackAtivo = true;
       estado.conectando = false;
       desconectar(true);
+      atualizarBadge('📶 4G Interativo', '');
       if (estado.onFallback) estado.onFallback(motivo);
     };
 
-    // Timeout inteligente de 5.5s para CGNAT/4G sem TURN ou serviço offline
     estado.timeoutTimer = setTimeout(() => {
-      if (!estado.conectado) acionarFallback('Conexão P2P bloqueada (4G/CGNAT) — alternando p/ modo compatível');
+      if (!estado.conectado) acionarFallback('Conexão P2P bloqueada (4G/CGNAT) — alternando p/ modo interativo');
     }, 6500);
 
     const stream = new MediaStream();
@@ -400,11 +858,9 @@
       }
     };
 
-    // Cria transceivers recvonly para receber vídeo 60 FPS + áudio do PC
     pc.addTransceiver('video', { direction: 'recvonly' });
     pc.addTransceiver('audio', { direction: 'recvonly' });
 
-    // Canal de dados de baixíssima latência para controle de mouse/teclado/monitores
     const dc = pc.createDataChannel('controle', { ordered: false, maxRetransmits: 0 });
     estado.dc = dc;
     dc.onopen = () => {
@@ -429,8 +885,8 @@
         clearTimeout(estado.timeoutTimer);
         estado.conectando = false;
         estado.conectado = true;
-        atualizarBadge('⚡ WebRTC Ativo', 'online');
-        if (estado.onEstado) estado.onEstado('conectado');
+        atualizarBadge('⚡ Ao vivo', 'online');
+        atualizarStatusUI();
         iniciarColetaStats();
       } else if (st === 'failed') {
         acionarFallback('WebRTC falhou na rede atual');
@@ -443,7 +899,6 @@
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
 
-      // Aguarda coleta ICE rápida (máx 1.5s) para enviar candidatos na offer
       await new Promise(resolve => {
         if (pc.iceGatheringState === 'complete') return resolve();
         const t = setTimeout(resolve, 1500);
@@ -465,6 +920,7 @@
 
       if (pc !== estado.pc) return false;
       if (!resp || !resp.sdp) throw new Error('Resposta WebRTC vazia');
+      if (resp.monitores) estado.monitoresTotal = Number(resp.monitores);
 
       await pc.setRemoteDescription(new RTCSessionDescription({ sdp: resp.sdp, type: resp.type || 'answer' }));
       return true;
@@ -489,7 +945,8 @@
         estado.ultimoFps = fps;
         const pFps = fps != null ? `${fps} FPS` : estado.perfil.toUpperCase();
         const pRtt = estado.ultimoRtt != null ? ` · ${estado.ultimoRtt}ms` : '';
-        atualizarBadge(`⚡ WebRTC · ${pFps}${pRtt}`, 'online');
+        atualizarBadge(`${pFps}${pRtt}`, 'online');
+        atualizarStatusUI();
       } catch (e) {}
     }, 1200);
   }
@@ -510,7 +967,7 @@
 
     if (estado.visor) {
       estado.visor.classList.remove('rtc-modo');
-      estado.visor.querySelectorAll('.rtc-video, .rtc-hud, .rtc-kbd-input').forEach(el => el.remove());
+      estado.visor.querySelectorAll('.rtc-video').forEach(el => el.remove());
       if (restaurarImg !== false) {
         const imgAntiga = estado.visor.querySelector('#img-tela');
         if (imgAntiga) imgAntiga.style.display = '';
@@ -518,16 +975,21 @@
     }
 
     estado.videoEl = null;
-    estado.badgeEl = null;
-    estado.kbdInput = null;
     estado.conectado = false;
     estado.conectando = false;
     estado.ultimoFps = null;
     estado.ultimoRtt = null;
   }
 
+  function desmontarTudo() {
+    desconectar(true);
+    estado.limparCanvas.forEach(fn => { try { fn(); } catch (_) {} });
+    estado.limparCanvas = [];
+  }
+
   function definirMonitor(m) {
-    estado.monitor = Number(m || 1);
+    estado.monitor = Number(m != null ? m : 0);
+    resetarZoom(true);
     return enviarControle({ t: 'monitor', m: estado.monitor });
   }
 
@@ -538,29 +1000,38 @@
     return enviarControle({ t: 'perfil', p });
   }
 
+  function audioAtivo() {
+    return !!(estado.audioAtivo && (!estado.videoEl || !estado.videoEl.muted));
+  }
+
   function alternarAudio() {
     if (!estado.videoEl) {
       estado.audioAtivo = !estado.audioAtivo;
+      atualizarStatusUI();
       return estado.audioAtivo;
     }
     const novoMudo = !estado.videoEl.muted;
     estado.videoEl.muted = novoMudo;
     estado.audioAtivo = !novoMudo;
     if (!novoMudo) estado.videoEl.play().catch(() => {});
-    const bt = estado.visor && estado.visor.querySelector('[data-rtc-btn="audio"]');
-    if (bt) {
-      bt.textContent = novoMudo ? '🔇' : '🔊';
-      bt.classList.toggle('ativo', !novoMudo);
-    }
+    atualizarStatusUI();
     return estado.audioAtivo;
   }
 
   function abrirTeclado() {
-    if (!estado.kbdInput) return;
-    estado.kbdInput.classList.toggle('visivel');
-    if (estado.kbdInput.classList.contains('visivel')) {
+    if (!estado.kbdWrap) return;
+    const abriu = estado.kbdWrap.classList.toggle('visivel');
+    if (abriu && estado.kbdInput) {
       estado.kbdInput.focus();
+    } else if (!abriu && estado.kbdInput) {
+      estado.kbdInput.blur();
     }
+    return abriu;
+  }
+
+  function fecharTeclado() {
+    if (estado.kbdWrap) estado.kbdWrap.classList.remove('visivel');
+    if (estado.kbdInput) estado.kbdInput.blur();
   }
 
   function capturarFrameJpeg() {
@@ -581,17 +1052,29 @@
   window.TelaWebRTC = {
     conectar,
     desconectar,
+    desmontarTudo,
+    montarInteracaoVisor,
     definirMonitor,
     definirPerfil,
     obterPerfil,
+    obterModoControle,
+    definirModoControle,
+    alternarModoControle,
+    resetarZoom,
+    alternarAjusteTela,
+    zoomEmPonto,
+    obterViewport: () => Object.assign({}, vp),
+    enviarAtalho,
+    enviarTecla,
     alternarAudio,
     abrirTeclado,
+    fecharTeclado,
     capturarFrameJpeg,
     obterTurnConfig,
     salvarTurnConfig,
     ativo: () => !!(estado.conectado || estado.conectando),
     conectado: () => !!estado.conectado,
-    audioAtivo: () => !!(estado.audioAtivo && estado.videoEl && !estado.videoEl.muted)
+    audioAtivo
   };
 
   /* ---------------------------------------------------------------- Webcam WebRTC 30 FPS */

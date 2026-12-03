@@ -551,7 +551,7 @@
   }
   window.abrirMonitorTela = function (numMonitor) {
     const m = parseInt(numMonitor, 10);
-    if (m >= 1 && m <= 3) telaMonitor = m;
+    if (m >= 0 && m <= 3) telaMonitor = m;
     irPara('tela');
   };
   // um timer por nome e por página: render() chama montar() várias vezes e não pode criar timers repetidos
@@ -686,12 +686,14 @@
     estadoDesenhado = estadoPC();
     renderNav();
     const pareado = !!(par || (cx && cx.demo));
+    document.body.classList.toggle('modo-crd', pareado && pagina === 'tela' && pcLigado() && telaImersiva);
     $('#barra').style.display = pareado ? '' : 'none';
     $('#trilho').style.visibility = pareado ? '' : 'hidden';
     if (!pareado) { $('#topo').innerHTML = ''; $('#pagina').innerHTML = telaBoasVindas(); $('#fab').hidden = true; return; }
     renderTopo();
-    if (pagina !== 'tela' && window.TelaWebRTC && window.TelaWebRTC.ativo()) {
-      window.TelaWebRTC.desconectar(true);
+    if (pagina !== 'tela' && window.TelaWebRTC) {
+      if (window.TelaWebRTC.desmontarTudo) window.TelaWebRTC.desmontarTudo();
+      else if (window.TelaWebRTC.ativo()) window.TelaWebRTC.desconectar(true);
     }
     if (pagina !== 'webcam' && window.WebcamWebRTC && window.WebcamWebRTC.ativo()) {
       window.WebcamWebRTC.desconectar();
@@ -1771,114 +1773,236 @@
     if (abaApps === 'atalhos' && (forcar || !cache.atalhos)) { if (forcar) { cache.atalhos = null; fim(); } cx.pedir('atalhos', {}, { tempo: 40000 }).then(r => { cache.atalhos = r; fim(); }).catch(erro); }
   }
 
-  let telaAuto = false, telaMonitor = 1, telaUltima = null, telaBuscando = false;
+  let telaAuto = false, telaMonitor = 0, telaUltima = null, telaBuscando = false, telaImersiva = true;
+
+  const CRD_SVG = {
+    voltar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
+    monitores: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4.5" width="13" height="9.5" rx="1.6"/><path d="M8 14v3M5.5 17h5"/><rect x="8.5" y="9" width="13" height="9.5" rx="1.6" fill="rgba(20,21,24,0.85)"/></svg>',
+    fit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="12.5" rx="1.8"/><path d="M8 20h8M12 17v3"/></svg>',
+    teclado: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5.5" width="19" height="13" rx="2"/><path d="M6.5 9.5h.01M10 9.5h.01M13.5 9.5h.01M17 9.5h.01M6.5 13h.01M17 13h.01M9.5 15.5h5"/></svg>',
+    toque: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 11.5V5.5a1.5 1.5 0 0 1 3 0V11"/><path d="M14 10.5a1.5 1.5 0 0 1 3 0V12"/><path d="M17 11.5a1.5 1.5 0 0 1 3 0v3.5a6 6 0 0 1-6 6h-2a6 6 0 0 1-5.2-3l-2.3-4a1.5 1.5 0 0 1 2.5-1.6L11 15V11.5"/><path d="M9 4.5a4 4 0 0 1 7 0" opacity=".55"/></svg>',
+    trackpad: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3.5l6.5 16.5 2.4-6.1 6.1-2.4L5.5 3.5z"/></svg>',
+    audioOn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
+    audioOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M21 9l-6 6M15 9l6 6"/></svg>',
+    mais: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5.5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="18.5" r="1.6"/></svg>'
+  };
+
+  function fecharPopoversCrd() {
+    document.querySelectorAll('.crd-pop.aberto').forEach(p => p.classList.remove('aberto'));
+  }
+
+  function atualizarBotoesBarraCrd(info) {
+    const modo = (info && info.modo) || (window.TelaWebRTC && window.TelaWebRTC.obterModoControle()) || 'toque';
+    const audioOn = info && info.audio != null ? info.audio : (window.TelaWebRTC && window.TelaWebRTC.audioAtivo());
+    const btModo = $('#crd-btn-modo');
+    if (btModo) {
+      btModo.innerHTML = modo === 'trackpad' ? CRD_SVG.trackpad : CRD_SVG.toque;
+      btModo.classList.toggle('ativo', modo === 'trackpad');
+      btModo.setAttribute('aria-label', modo === 'trackpad' ? 'Modo Trackpad (toque para Toque Direto)' : 'Modo Toque Direto (toque para Trackpad)');
+      btModo.dataset.dica = modo === 'trackpad' ? 'Modo Trackpad ativo' : 'Modo Toque Direto ativo';
+    }
+    const btAudio = $('#crd-btn-audio');
+    if (btAudio) {
+      btAudio.innerHTML = audioOn ? CRD_SVG.audioOn : CRD_SVG.audioOff;
+      btAudio.classList.toggle('ativo', !!audioOn);
+    }
+    const zoomTag = $('#crd-zoom-tag');
+    if (zoomTag && info && info.zoom != null) {
+      zoomTag.textContent = info.zoom > 1.05 ? `${info.zoom.toFixed(1)}x` : '';
+      zoomTag.hidden = !(info.zoom > 1.05);
+    }
+  }
+
   PAG.tela = {
     html() {
       if (!pcLigado()) return offline();
       const t = telaUltima;
-      const img = t ? (t.jpeg ? `<img id="img-tela" alt="Tela do PC" src="data:image/jpeg;base64,${t.jpeg}">` : telaDemo()) : carregando();
+      const ehDemo = !!(cx && cx.demo);
+      const midiaInicial = ehDemo
+        ? telaDemo(telaMonitor)
+        : (t && t.jpeg ? `<img id="img-tela" alt="Tela do PC" src="data:image/jpeg;base64,${t.jpeg}">` : `<img id="img-tela" alt="Tela do PC" style="display:none">${carregando()}`);
       const numMons = Math.max((t && t.monitores) || 0, 3);
-      const mons = numMons > 1 ? `<div class="segmentos">${Array.from({ length: numMons }, (_, i) => `<button class="bt ${telaMonitor === i + 1 ? 'ativo' : ''}" data-monitor="${i + 1}" data-dica="Monitor ${i + 1}" aria-label="Monitor ${i + 1}"><b>${i + 1}</b></button>`).join('')}</div>` : '';
       const perf = (window.TelaWebRTC && window.TelaWebRTC.obterPerfil()) || 'equilibrado';
-      const perfis = `<div class="segmentos rtc-perfis" role="group" aria-label="Qualidade WebRTC">
-        <button class="bt ${perf === 'ultra' ? 'ativo' : ''}" data-rtc-perfil="ultra" data-dica="Ultra: 60 FPS · 1080p"><b>60</b></button>
-        <button class="bt ${perf === 'equilibrado' ? 'ativo' : ''}" data-rtc-perfil="equilibrado" data-dica="Equilibrado: 30 FPS · 720p"><b>30</b></button>
-        <button class="bt ${perf === 'eco' ? 'ativo' : ''}" data-rtc-perfil="eco" data-dica="Eco 4G: 15 FPS · 540p"><b>4G</b></button>
+      const modo = (window.TelaWebRTC && window.TelaWebRTC.obterModoControle()) || 'toque';
+      const audioOn = !!(window.TelaWebRTC && window.TelaWebRTC.audioAtivo());
+      const rotuloMon = telaMonitor === 0 ? `Todos (${numMons})` : `Monitor ${telaMonitor}`;
+
+      const itensMon = [
+        `<button type="button" class="crd-pop-item ${telaMonitor === 0 ? 'ativo' : ''}" data-monitor="0"><span>🖥️ Todos os ${numMons} Monitores</span><small>Panorama</small></button>`,
+        ...Array.from({ length: numMons }, (_, i) => {
+          const n = i + 1;
+          const desc = n === 1 ? 'Principal' : (n === 2 ? 'Centro' : 'Lateral');
+          return `<button type="button" class="crd-pop-item ${telaMonitor === n ? 'ativo' : ''}" data-monitor="${n}"><span>Monitor ${n}</span><small>${desc}</small></button>`;
+        })
+      ].join('');
+
+      return `<div class="crd-shell ${telaImersiva ? 'imersivo' : ''}" id="crd-shell">
+        <header class="crd-bar" role="toolbar" aria-label="Controles do Controle Remoto">
+          <div class="crd-bar-esq">
+            <button type="button" class="crd-ic" data-ir="inicio" data-dica="Voltar ao painel" aria-label="Voltar ao painel">${CRD_SVG.voltar}</button>
+            <span class="rtc-pill ${ehDemo ? 'online' : 'conectando'}" id="crd-status-pill">${ehDemo ? `Demo · ${rotuloMon}` : rotuloMon}</span>
+            <span class="crd-zoom-tag" id="crd-zoom-tag" hidden></span>
+          </div>
+          <div class="crd-bar-dir">
+            <button type="button" class="crd-ic" data-a="crd-monitores" data-dica="Escolher monitor (${rotuloMon})" aria-label="Escolher monitor">${CRD_SVG.monitores}</button>
+            <button type="button" class="crd-ic" data-a="crd-fit" data-dica="Ajustar à tela / Resetar zoom" aria-label="Ajustar à tela">${CRD_SVG.fit}</button>
+            <button type="button" class="crd-ic" data-a="rtc-teclado" data-dica="Abrir teclado do PC" aria-label="Abrir teclado">${CRD_SVG.teclado}</button>
+            <button type="button" class="crd-ic ${modo === 'trackpad' ? 'ativo' : ''}" id="crd-btn-modo" data-a="crd-modo" data-dica="${modo === 'trackpad' ? 'Modo Trackpad ativo' : 'Modo Toque Direto ativo'}" aria-label="Alternar modo Toque ou Trackpad">${modo === 'trackpad' ? CRD_SVG.trackpad : CRD_SVG.toque}</button>
+            <button type="button" class="crd-ic ${audioOn ? 'ativo' : ''}" id="crd-btn-audio" data-a="rtc-audio" data-dica="Ativar ou silenciar áudio do PC" aria-label="Áudio do PC">${audioOn ? CRD_SVG.audioOn : CRD_SVG.audioOff}</button>
+            <button type="button" class="crd-ic" data-a="crd-menu" data-dica="Mais opções e qualidade" aria-label="Mais opções">${CRD_SVG.mais}</button>
+          </div>
+        </header>
+
+        <div class="crd-pop" id="crd-pop-mon" role="menu" aria-label="Selecionar monitor">
+          <div class="crd-pop-tit">Monitores</div>
+          ${itensMon}
+        </div>
+
+        <div class="crd-pop" id="crd-pop-menu" role="menu" aria-label="Opções do controle remoto">
+          <div class="crd-pop-tit">Qualidade da Transmissão</div>
+          <div class="crd-pop-seg">
+            <button type="button" class="bt ${perf === 'ultra' ? 'ativo' : ''}" data-rtc-perfil="ultra">60 FPS</button>
+            <button type="button" class="bt ${perf === 'equilibrado' ? 'ativo' : ''}" data-rtc-perfil="equilibrado">30 FPS</button>
+            <button type="button" class="bt ${perf === 'eco' ? 'ativo' : ''}" data-rtc-perfil="eco">4G</button>
+          </div>
+          <div class="crd-pop-tit" style="margin-top:8px">Atalhos do Windows</div>
+          <div class="crd-pop-grid">
+            <button type="button" class="bt" data-crd-combo="win+d">Win+D</button>
+            <button type="button" class="bt" data-crd-combo="alt+tab">Alt+Tab</button>
+            <button type="button" class="bt" data-crd-combo="ctrl+shift+esc">Tarefas</button>
+            <button type="button" class="bt" data-crd-combo="alt+f4">Alt+F4</button>
+          </div>
+          <div class="crd-pop-sep"></div>
+          <button type="button" class="crd-pop-item" data-a="tela"><span>🔄 Reconectar WebRTC</span></button>
+          <button type="button" class="crd-pop-item" data-a="tela-auto"><span>${telaAuto ? '⏸️ Pausar captura' : '▶️ Retomar captura'}</span></button>
+          <button type="button" class="crd-pop-item" data-a="tela-ia"><span>✨ Analisar tela com IA</span></button>
+          <button type="button" class="crd-pop-item" data-a="tela-baixar"><span>💾 Baixar print da tela</span></button>
+          <button type="button" class="crd-pop-item" data-a="rtc-turn"><span>⚙️ Configurar TURN 4G</span></button>
+          <button type="button" class="crd-pop-item" data-a="tela-expandir"><span>${telaImersiva ? '🪟 Sair da Tela Cheia' : '⛶ Modo Tela Cheia'}</span></button>
+          <button type="button" class="crd-pop-item" data-ir="mouse"><span>🖱️ Abrir Trackpad Clássico</span></button>
+        </div>
+
+        <div class="visor crd-visor" id="visor" aria-label="Tela remota interativa">${midiaInicial}</div>
       </div>`;
-      return `<section class="cartao vidro">
-        <div class="linha tela-controles-bar" style="margin-bottom:12px">
-          ${btn(telaAuto ? 'pausar' : 'ao_vivo', telaAuto ? 'Pausar' : 'Ao vivo', telaAuto ? 'ativo' : '', 'data-a="tela-auto"')}
-          ${btn('recarregar', 'Atualizar', '', 'data-a="tela"')}${mons}${perfis}<div class="esp ocultar-mobile" style="flex:1"></div>
-          ${btn('vol_mais', 'Áudio WebRTC', '', 'data-a="rtc-audio"')}
-          ${btn('hardware', 'Google Remote (60 FPS)', 'cheio', 'data-a="abrir-google-remote"')}
-          ${btn('mouse', 'Controlar Mouse/Teclado', '', 'data-ir="mouse"')}
-          ${btn('analisar', 'Analisar com IA', '', 'data-a="tela-ia"')}${btn('expandir', 'Expandir', '', 'data-a="tela-expandir"')}${btn('baixar', 'Baixar imagem', '', 'data-a="tela-baixar"')}
-        </div>
-        <div class="visor" id="visor" style="cursor:crosshair" data-dica="Toque ou arraste na tela para controlar o PC">${img}<div class="marca">${telaAuto ? `<span class="chip">${I('ao_vivo', 'p')}</span>` : ''}${t ? `<span class="chip">${new Date((t.ts || Date.now() / 1000) * 1000).toLocaleTimeString('pt-BR')}</span>` : ''}</div></div>
-        <div class="tela-barra-mobile">
-          <button type="button" class="bt cheio" data-ir="mouse">${I('mouse', 'p')}<span>Mouse & Teclado</span></button>
-          <button type="button" class="bt" data-a="rtc-audio">${I('vol_mais', 'p')}<span>Áudio</span></button>
-          <button type="button" class="bt" data-a="tela-expandir">${I('expandir', 'p')}<span>Tela Cheia</span></button>
-        </div>
-        <div class="linha suave peq" style="margin-top:10px;justify-content:space-between;flex-wrap:wrap;gap:8px">
-          <span id="tela-dica-rodape">${I('seguranca', 'p')}WebRTC 60 FPS + Áudio + Mouse/Teclado completos direto no visor!</span>
-          <span class="linha" style="gap:14px">
-            <a href="#" data-a="rtc-turn" style="color:var(--branco-70);text-decoration:none;font-size:12px">⚙️ TURN 4G</a>
-            <span class="linha">${I('mouse', 'p')}<a href="#/mouse" style="color:var(--destaque);text-decoration:none;font-weight:700">Abrir Trackpad Completo →</a></span>
-          </span>
-        </div>
-      </section>`;
     },
     montar() {
       if (!pcLigado()) return;
       const visor = $('#visor');
+      if (!visor) return;
 
-      // Inicia motor WebRTC 60 FPS automaticamente (com fallback inteligente de 6.5s para o modo compatibilidade)
-      if (window.TelaWebRTC && cx && !cx.demo && visor) {
+      // Fecha popovers ao tocar no visor
+      visor.addEventListener('pointerdown', fecharPopoversCrd);
+      visor.addEventListener('touchstart', fecharPopoversCrd, { passive: true });
+
+      // Inicializa motor estilo Google Remote Desktop (Zoom/Pan/Toque/Trackpad) imediatamente (WebRTC, 4G ou Demo)
+      if (window.TelaWebRTC && window.TelaWebRTC.montarInteracaoVisor) {
+        window.TelaWebRTC.montarInteracaoVisor(visor, cx, telaMonitor, (_st, info) => atualizarBotoesBarraCrd(info));
+      }
+
+      if (window.TelaWebRTC && cx && !cx.demo) {
         telaAuto = true;
         window.TelaWebRTC.conectar(cx, visor, {
           monitor: telaMonitor,
           perfil: window.TelaWebRTC.obterPerfil(),
-          audio: true,
-          onFallback(motivo) {
-            const dica = $('#tela-dica-rodape');
-            if (dica) dica.innerHTML = `${I('seguranca', 'p')}Modo compatibilidade ativo (${esc(motivo)}). Toque na imagem para clicar!`;
+          audio: window.TelaWebRTC.audioAtivo(),
+          onEstado: (_st, info) => atualizarBotoesBarraCrd(info),
+          onFallback() {
             if (!telaUltima) capturarTela();
           }
         });
+      } else if (cx && cx.demo) {
+        atualizarBotoesBarraCrd();
       } else if (!telaUltima) {
         capturarTela();
       }
 
-      // Polling de fallback só executa quando WebRTC NÃO está ativo
+      // Polling 4G/fallback só executa quando WebRTC NÃO está ativo
       repetir('tela', () => {
         if (window.TelaWebRTC && window.TelaWebRTC.ativo()) return;
+        if (cx && cx.demo) return;
         if (telaAuto && !telaBuscando) capturarTela();
-      }, 150);
-
-      // Função Mesa Digitalizadora (modo fallback JPEG): Toque direto move e clica
-      if (visor) {
-        visor.addEventListener('click', e => {
-          if (window.TelaWebRTC && window.TelaWebRTC.ativo()) return;
-          const img = $('#img-tela');
-          if (!img) return;
-          const rect = img.getBoundingClientRect();
-          const clickX = e.clientX - rect.left;
-          const clickY = e.clientY - rect.top;
-          if (clickX >= 0 && clickX <= rect.width && clickY >= 0 && clickY <= rect.height) {
-            const relX = clickX / rect.width;
-            const relY = clickY / rect.height;
-            if (cx) {
-              cx.pedir('mouse', { tipo: 'posicao_absoluta', relX, relY }).catch(() => {});
-              aviso('mouse', 'Clicado na tela do PC!');
-              if (navigator.vibrate) navigator.vibrate(20);
-            }
-          }
-        });
-      }
+      }, 220);
     }
   };
   async function capturarTela() {
     telaBuscando = true;
     try {
-      telaUltima = await cx.pedir('tela', { monitor: telaMonitor, largura: window.innerWidth > 900 ? 1280 : 960, qualidade: telaAuto ? 48 : 60 }, { tempo: 10000 });
+      const larg = telaMonitor === 0 ? 2048 : (window.innerWidth > 900 ? 1280 : 960);
+      telaUltima = await cx.pedir('tela', { monitor: telaMonitor, largura: larg, qualidade: telaAuto ? 50 : 62 }, { tempo: 10000 });
       const imgEl = $('#img-tela');
       if (imgEl && telaUltima && telaUltima.jpeg) {
         imgEl.src = `data:image/jpeg;base64,${telaUltima.jpeg}`;
-        const marcaChips = document.querySelectorAll('#visor .marca .chip');
-        if (marcaChips.length > 0) {
-          const chipHora = marcaChips[marcaChips.length - 1];
-          chipHora.textContent = new Date((telaUltima.ts || Date.now() / 1000) * 1000).toLocaleTimeString('pt-BR');
-        }
-      } else if (pagina === 'tela') {
-        render();
+        imgEl.style.display = 'block';
+        const carr = document.querySelector('#visor .carregando');
+        if (carr) carr.remove();
+      } else if (pagina === 'tela' && cx && cx.demo) {
+        const palco = $('#crd-palco');
+        if (palco) palco.innerHTML = telaDemo(telaMonitor);
       }
     }
     catch (e) { telaAuto = false; erro(e); } finally { telaBuscando = false; }
   }
-  function telaDemo() {
-    return `<svg viewBox="0 0 1280 720" style="width:100%;display:block" role="img" aria-label="Tela de exemplo"><rect width="1280" height="720" fill="#0e2a6b"/><rect x="0" y="672" width="1280" height="48" fill="rgba(255,255,255,.12)"/>
+  function telaDemo(mon) {
+    const m = mon != null ? Number(mon) : telaMonitor;
+    if (m === 0) {
+      // Panorama contínuo 3 monitores (4800x1080 -> 2400x540) idêntico ao setup real do vídeo
+      return `<svg viewBox="0 0 2400 540" role="img" aria-label="Panorama dos 3 monitores">
+        <rect width="2400" height="540" fill="#05070c"/>
+        <!-- Monitor 3 (Esquerda): Painel AHM -->
+        <g transform="translate(0,68)">
+          <rect width="720" height="450" fill="#0f0b08" stroke="#1e293b" stroke-width="2"/>
+          <rect x="0" y="0" width="130" height="450" fill="#16110d"/>
+          <rect x="16" y="18" width="96" height="24" rx="6" fill="#f97316"/>
+          <rect x="16" y="62" width="96" height="36" rx="8" fill="rgba(249,115,22,0.22)" stroke="#f97316" stroke-width="1"/>
+          <rect x="16" y="110" width="96" height="36" rx="8" fill="rgba(255,255,255,0.05)"/>
+          <rect x="16" y="158" width="96" height="36" rx="8" fill="rgba(255,255,255,0.05)"/>
+          <rect x="148" y="20" width="340" height="190" rx="12" fill="#1b1510" stroke="rgba(249,115,22,0.3)"/>
+          <rect x="164" y="42" width="180" height="14" rx="5" fill="#fb923c"/>
+          <rect x="164" y="70" width="290" height="10" rx="4" fill="#64748b"/>
+          <rect x="164" y="92" width="240" height="10" rx="4" fill="#475569"/>
+          <rect x="164" y="138" width="140" height="36" rx="10" fill="#f97316"/>
+          <rect x="504" y="20" width="198" height="390" rx="14" fill="#18120e" stroke="rgba(255,255,255,0.1)"/>
+          <circle cx="603" cy="210" r="34" fill="#f97316" opacity="0.9"/>
+          <text x="20" y="432" fill="#94a3b8" font-size="14" font-family="sans-serif">Monitor 3 · 1440×900</text>
+        </g>
+        <!-- Monitor 2 (Centro): Windows 11 + Espelhamento -->
+        <g transform="translate(720,45)">
+          <defs><linearGradient id="w11a" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#071a3e"/><stop offset="50%" stop-color="#0d47a1"/><stop offset="100%" stop-color="#021024"/></linearGradient></defs>
+          <rect width="720" height="450" fill="url(#w11a)" stroke="#1e293b" stroke-width="2"/>
+          <ellipse cx="360" cy="230" rx="190" ry="125" fill="#2563eb" opacity="0.48"/>
+          <ellipse cx="390" cy="210" rx="120" ry="85" fill="#38bdf8" opacity="0.38"/>
+          <rect x="150" y="42" width="200" height="350" rx="14" fill="#0f172a" stroke="#475569" stroke-width="2"/>
+          <rect x="166" y="66" width="168" height="290" rx="8" fill="#f8fafc"/>
+          <rect x="180" y="88" width="140" height="16" rx="4" fill="#1e293b"/>
+          <rect x="180" y="118" width="110" height="10" rx="4" fill="#94a3b8"/>
+          <rect x="180" y="142" width="130" height="10" rx="4" fill="#94a3b8"/>
+          <rect x="372" y="42" width="200" height="350" rx="14" fill="#0f172a" stroke="#475569" stroke-width="2"/>
+          <rect x="388" y="66" width="168" height="290" rx="8" fill="#1e293b"/>
+          <rect x="410" y="190" width="124" height="34" rx="8" fill="#f43f5e"/>
+          <text x="16" y="432" fill="#cbd5e1" font-size="14" font-family="sans-serif">Monitor 2 · 1440×900</text>
+        </g>
+        <!-- Monitor 1 (Direita Principal): Windows 11 + Pastas -->
+        <g transform="translate(1440,0)">
+          <rect width="960" height="540" fill="url(#w11a)" stroke="#1e293b" stroke-width="2"/>
+          <ellipse cx="520" cy="270" rx="260" ry="165" fill="#2563eb" opacity="0.52"/>
+          <ellipse cx="560" cy="240" rx="165" ry="110" fill="#38bdf8" opacity="0.4"/>
+          <g fill="#facc15">
+            <rect x="36" y="34" width="54" height="40" rx="6"/><rect x="116" y="34" width="54" height="40" rx="6"/><rect x="196" y="34" width="54" height="40" rx="6"/>
+            <rect x="36" y="116" width="54" height="40" rx="6"/><rect x="116" y="116" width="54" height="40" rx="6"/>
+          </g>
+          <g fill="#f8fafc" font-size="12" font-family="sans-serif">
+            <text x="34" y="92">Projeto MOTO</text><text x="116" y="92">PROJETOS</text><text x="196" y="92">GERENCIADOR</text>
+            <text x="36" y="174">TESTE TIKTOK</text><text x="116" y="174">PASTA DEZ</text>
+          </g>
+          <rect x="0" y="502" width="960" height="38" fill="rgba(15,23,42,0.78)"/>
+          <rect x="430" y="511" width="20" height="20" rx="4" fill="#38bdf8"/><rect x="462" y="511" width="20" height="20" rx="4" fill="#f97316"/><rect x="494" y="511" width="20" height="20" rx="4" fill="#22c55e"/>
+          <text x="18" y="486" fill="#cbd5e1" font-size="14" font-family="sans-serif">Monitor 1 (Principal) · 1920×1080</text>
+        </g>
+      </svg>`;
+    }
+    return `<svg viewBox="0 0 1280 720" role="img" aria-label="Monitor ${m} de exemplo"><rect width="1280" height="720" fill="#0e2a6b"/><rect x="0" y="672" width="1280" height="48" fill="rgba(255,255,255,.12)"/>
       <rect x="160" y="90" width="760" height="470" rx="14" fill="rgba(255,255,255,.92)"/><rect x="160" y="90" width="760" height="40" rx="14" fill="#fff"/>
+      <text x="190" y="118" fill="#0f172a" font-size="18" font-weight="700" font-family="sans-serif">Monitor ${m} · Controle Remoto</text>
       <rect x="190" y="160" width="420" height="22" rx="8" fill="#0b1f4b" opacity=".8"/><rect x="190" y="200" width="680" height="12" rx="6" fill="#0b1f4b" opacity=".25"/><rect x="190" y="225" width="620" height="12" rx="6" fill="#0b1f4b" opacity=".25"/>
       <rect x="190" y="270" width="320" height="200" rx="12" fill="#0b1f4b" opacity=".15"/><rect x="540" y="270" width="330" height="200" rx="12" fill="#0b1f4b" opacity=".15"/>
       <rect x="980" y="120" width="230" height="160" rx="14" fill="rgba(255,255,255,.18)"/><circle cx="620" cy="696" r="14" fill="#fff" opacity=".8"/><circle cx="660" cy="696" r="14" fill="#fff" opacity=".5"/></svg>`;
@@ -3898,21 +4022,38 @@
       return;
     }
     if (d.aba) { abaApps = d.aba; render(); return carregarApps(false); }
-    if (d.monitor) {
+    if (d.monitor !== undefined) {
       telaMonitor = +d.monitor;
+      fecharPopoversCrd();
       document.querySelectorAll('[data-monitor]').forEach(b => b.classList.toggle('ativo', +b.dataset.monitor === telaMonitor));
+      const rot = telaMonitor === 0 ? 'Todos os Monitores' : 'Monitor ' + telaMonitor;
+      if (window.TelaWebRTC) window.TelaWebRTC.definirMonitor(telaMonitor);
+      if (cx && cx.demo) {
+        const palco = $('#crd-palco');
+        if (palco) palco.innerHTML = telaDemo(telaMonitor);
+        const pill = $('#crd-status-pill');
+        if (pill) pill.textContent = 'Demo · ' + (telaMonitor === 0 ? 'Todos (3)' : 'Monitor ' + telaMonitor);
+        aviso('ok', rot + ' selecionado', 1500);
+        return;
+      }
       if (window.TelaWebRTC && window.TelaWebRTC.ativo()) {
-        window.TelaWebRTC.definirMonitor(telaMonitor);
-        aviso('ok', 'Monitor ' + telaMonitor + ' selecionado', 1500);
+        aviso('ok', rot + ' selecionado', 1500);
         return;
       }
       return capturarTela();
     }
+    if (d.crdCombo) {
+      fecharPopoversCrd();
+      if (window.TelaWebRTC) window.TelaWebRTC.enviarAtalho(d.crdCombo);
+      aviso('teclado', 'Atalho ' + d.crdCombo.toUpperCase() + ' enviado', 1400);
+      return;
+    }
     if (d.rtcPerfil) {
       const p = d.rtcPerfil;
+      fecharPopoversCrd();
       document.querySelectorAll('[data-rtc-perfil]').forEach(b => b.classList.toggle('ativo', b.dataset.rtcPerfil === p));
       if (window.TelaWebRTC) window.TelaWebRTC.definirPerfil(p);
-      aviso('ok', p === 'ultra' ? 'Qualidade Ultra (60 FPS · 1080p)' : p === 'eco' ? 'Modo Eco 4G (15 FPS · 540p)' : 'Equilibrado (30 FPS · 720p)', 1800);
+      aviso('ok', p === 'ultra' ? 'Qualidade Ultra (60 FPS)' : p === 'eco' ? 'Modo Eco 4G (15 FPS)' : 'Equilibrado (30 FPS)', 1800);
       return;
     }
     if (d.camPerfil) {
@@ -3997,27 +4138,59 @@
         aviso('atualizacoes', 'Atualizando tudo…', 6000);
         try { await cx.tarefa('atualizar_todos'); aviso('ok', 'Atualizações concluídas'); cache.upd = null; carregarApps(false); } catch (err) { erro(err); }
         return;
+      case 'crd-monitores': {
+        const popM = $('#crd-pop-mon'), popO = $('#crd-pop-menu');
+        if (popO) popO.classList.remove('aberto');
+        if (popM) popM.classList.toggle('aberto');
+        return;
+      }
+      case 'crd-menu': {
+        const popO = $('#crd-pop-menu'), popM = $('#crd-pop-mon');
+        if (popM) popM.classList.remove('aberto');
+        if (popO) popO.classList.toggle('aberto');
+        return;
+      }
+      case 'crd-fit': {
+        fecharPopoversCrd();
+        if (window.TelaWebRTC) window.TelaWebRTC.alternarAjusteTela();
+        return;
+      }
+      case 'crd-modo': {
+        fecharPopoversCrd();
+        if (window.TelaWebRTC) {
+          const novo = window.TelaWebRTC.alternarModoControle();
+          atualizarBotoesBarraCrd({ modo: novo });
+          aviso('mouse', novo === 'trackpad' ? 'Modo Trackpad (arraste p/ mover cursor)' : 'Modo Toque Direto (toque direto na tela)', 2000);
+        }
+        return;
+      }
       case 'tela':
+        fecharPopoversCrd();
         if (window.TelaWebRTC && $('#visor') && cx && !cx.demo) {
-          return window.TelaWebRTC.conectar(cx, $('#visor'), { monitor: telaMonitor, perfil: window.TelaWebRTC.obterPerfil(), audio: true, onFallback: () => capturarTela() });
+          return window.TelaWebRTC.conectar(cx, $('#visor'), { monitor: telaMonitor, perfil: window.TelaWebRTC.obterPerfil(), audio: window.TelaWebRTC.audioAtivo(), onEstado: (_st, info) => atualizarBotoesBarraCrd(info), onFallback: () => capturarTela() });
         }
         return capturarTela();
       case 'tela-auto':
+        fecharPopoversCrd();
         telaAuto = !telaAuto;
         if (!telaAuto && window.TelaWebRTC) window.TelaWebRTC.desconectar(true);
         render();
         if (telaAuto && (!window.TelaWebRTC || !window.TelaWebRTC.ativo())) capturarTela();
         return;
       case 'rtc-audio':
+        fecharPopoversCrd();
         if (window.TelaWebRTC) {
           const on = window.TelaWebRTC.alternarAudio();
+          atualizarBotoesBarraCrd({ audio: on });
           aviso('vol_mais', on ? 'Áudio do PC ativado' : 'Áudio do PC silenciado', 1600);
         }
         return;
       case 'rtc-teclado':
+        fecharPopoversCrd();
         if (window.TelaWebRTC) window.TelaWebRTC.abrirTeclado();
         return;
       case 'rtc-turn': {
+        fecharPopoversCrd();
         const atual = (window.TelaWebRTC && window.TelaWebRTC.obterTurnConfig()) || {};
         const url = prompt('Servidor TURN opcional p/ 4G bloqueado (ex.: turn:global.relay.metered.ca:80). Deixe vazio para usar apenas STUN Google:', atual.urls || '');
         if (url === null) return;
@@ -4029,16 +4202,25 @@
         const username = prompt('Usuário TURN:', atual.username || '') || '';
         const credential = prompt('Senha/Credencial TURN:', atual.credential || '') || '';
         window.TelaWebRTC && window.TelaWebRTC.salvarTurnConfig({ urls: url.trim(), username, credential });
-        aviso('ok', 'Servidor TURN salvo! Clique em Atualizar para reconectar.');
+        aviso('ok', 'Servidor TURN salvo! Toque em Reconectar WebRTC.');
         return;
       }
-      case 'tela-expandir': { const v = $('#visor'); v && v.classList.toggle('expandido'); return; }
+      case 'tela-expandir': {
+        fecharPopoversCrd();
+        telaImersiva = !telaImersiva;
+        document.body.classList.toggle('modo-crd', pagina === 'tela' && pcLigado() && telaImersiva);
+        const sh = $('#crd-shell');
+        if (sh) sh.classList.toggle('imersivo', telaImersiva);
+        if (window.TelaWebRTC) setTimeout(() => window.TelaWebRTC.resetarZoom(false), 60);
+        return;
+      }
       case 'tela-baixar': {
+        fecharPopoversCrd();
         const frameRtc = window.TelaWebRTC && window.TelaWebRTC.capturarFrameJpeg();
         const b64Img = frameRtc || (telaUltima && telaUltima.jpeg);
         return b64Img && baixar('tela-pc.jpg', Uint8Array.from(atob(b64Img), c => c.charCodeAt(0)), 'image/jpeg');
       }
-      case 'tela-ia': prefs.verTela = true; salvarPrefs(); irPara('assistente'); return perguntarIA('Olhe a tela do meu PC agora e me diga o que está acontecendo.', false);
+      case 'tela-ia': fecharPopoversCrd(); prefs.verTela = true; salvarPrefs(); irPara('assistente'); return perguntarIA('Olhe a tela do meu PC agora e me diga o que está acontecendo.', false);
       case 'cam-toggle': camAtiva = !camAtiva; if (camAtiva) { camAuto = true; } else { camAuto = false; } render(); return;
       case 'cam-snap': return capturarCam();
       case 'cam-auto': camAuto = !camAuto; render(); if (camAuto) capturarCam(); return;
