@@ -45,6 +45,7 @@
       this.estado = null;
       this.resumo = null;
       this.esp = null;
+      this.espNos = {};
       this.demo = false;
     }
     t(s) { return 'gpc/' + this.dev + '/' + s; }
@@ -157,7 +158,7 @@
         this.mqttOnline = true;
         const jaOnline = this.online;
         this.online = true;
-        ['estado', 'resumo', 'esp/estado', 'res/' + this.cid].forEach(s => this.cliente.subscribe(this.t(s), { qos: 1 }));
+        ['estado', 'resumo', 'esp/estado', 'esp/nos/+', 'res/' + this.cid].forEach(s => this.cliente.subscribe(this.t(s), { qos: 1 }));
         if (!jaOnline) this.emit('conexao', true);
       };
       const promMqtt = new Promise((ok, falha) => {
@@ -192,6 +193,15 @@
         return;
       }
       if (topico === this.t('esp/estado')) { this.esp = JSON.parse(texto); this.emit('esp', this.esp); return; }
+      const prefNos = this.t('esp/nos/');
+      if (topico.startsWith(prefNos)) {
+        const noId = topico.slice(prefNos.length);
+        if (noId) {
+          this.espNos[noId] = JSON.parse(texto);
+          this.emit('esp', this.esp);
+        }
+        return;
+      }
       if (topico === this.t('resumo')) { const o = await this.abrir(texto); this.resumo = o.resumo; this.emit('resumo', this.resumo); return; }
       if (topico === this.t('res/' + this.cid)) {
         let env = JSON.parse(texto);
@@ -357,7 +367,13 @@
       super();
       this.demo = true; this.online = true; this.dev = 'demo';
       this.estado = { estado: 'ligado', ts: Date.now(), nome: 'PC da Sala', versao: '1.0.0' };
-      this.esp = { online: true, led: true, tipo: 'android', modelo: 'Motorola', bateria_nivel: 23, bateria_carregando: false, bateria_ts: Math.floor(Date.now() / 1000), ts: Math.floor(Date.now() / 1000) };
+      const agoraS = Math.floor(Date.now() / 1000);
+      this.esp = { online: true, led: true, tipo: 'android', modelo: 'Moto G10', bateria_nivel: 23, bateria_carregando: false, bateria_temp: 32.4, bateria_ts: agoraS, ts: agoraS, versao: 'android-1.4', ip: '192.168.15.13', papel: 'primaria', prioridade: 0 };
+      this.espNos = {
+        'moto-g-10': { online: true, tipo: 'android', no_id: 'moto-g-10', modelo: 'Moto G10', papel: 'primaria', prioridade: 0, bateria_nivel: 23, bateria_carregando: false, bateria_temp: 32.4, bateria_ts: agoraS, ts: agoraS, versao: 'android-1.4', ip: '192.168.15.13', bot_failover_ativo: false },
+        'realme-rmx3834': { online: true, tipo: 'android', no_id: 'realme-rmx3834', modelo: 'Realme RMX3834', papel: 'reserva', prioridade: 1, bateria_nivel: 48, bateria_carregando: true, bateria_temp: 34.6, bateria_ts: agoraS, ts: agoraS, versao: 'android-1.4', ip: '192.168.15.10', bot_failover_ativo: false },
+        'realme-rmx3938': { online: true, tipo: 'android', no_id: 'realme-rmx3938', modelo: 'Realme RMX3938', papel: 'reserva', prioridade: 2, bateria_nivel: 81, bateria_carregando: false, bateria_temp: 36.8, bateria_ts: agoraS, ts: agoraS, versao: 'android-1.4', ip: '192.168.15.2', bot_failover_ativo: false }
+      };
       this.t0 = Date.now() / 1000 - 3600 * 5.3;
       this.resumo = this._resumo();
       this.apps = [

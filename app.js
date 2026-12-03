@@ -305,9 +305,16 @@
     return ESTADOS[e.estado] ? e.estado : 'sem_sinal';
   }
   const pcLigado = () => estadoPC() === 'ligado';
-  const espOnline = () => !!(cx && cx.esp && cx.esp.online && (cx.demo || Date.now() / 1000 - (cx.esp.ts || 0) < 180));
+  const espOnline = () => {
+    if (!cx) return false;
+    const agoraS = Date.now() / 1000;
+    if (cx.esp && cx.esp.online && (cx.demo || agoraS - (cx.esp.ts || 0) < 180)) return true;
+    if (cx.espNos && Object.values(cx.espNos).some(n => n && n.online && (cx.demo || agoraS - Number(n.ts || 0) < 180))) return true;
+    return false;
+  };
 
   function bateriaPonte() {
+    const agoraS = Date.now() / 1000;
     const candidatos = [];
     const esp = cx && cx.esp;
     if (esp) {
@@ -341,13 +348,77 @@
     };
     if (cx && cx.resumo && cx.resumo.ponte_bateria) pushPC(cx.resumo.ponte_bateria, 'pc-resumo');
     if (cx && cx.estado && cx.estado.ponte_bateria) pushPC(cx.estado.ponte_bateria, 'pc-estado');
+
+    // Monta visão ao vivo do cluster a partir de esp/nos/+ (funciona 24/7 mesmo com o PC desligado)
+    let pontesLista = [];
+    const nosObj = cx && cx.espNos ? cx.espNos : null;
+    const nosChaves = nosObj ? Object.keys(nosObj) : [];
+    if (nosChaves.length) {
+      pontesLista = nosChaves.map(nid => {
+        const n = nosObj[nid] || {};
+        const tsNo = Number(n.bateria_ts || (n.bateria && n.bateria.ts) || n.ts || 0);
+        const nvRaw = n.bateria_nivel != null ? n.bateria_nivel : (n.bateria && n.bateria.nivel != null ? n.bateria.nivel : null);
+        const tempRaw = n.bateria_temp != null ? n.bateria_temp : (n.bateria && n.bateria.temp_c != null ? n.bateria.temp_c : null);
+        const noOnline = Boolean(n.online) && (cx.demo || (agoraS - Number(n.ts || 0)) < 180);
+        const prio = n.prioridade != null ? Number(n.prioridade) : (n.papel === 'primaria' ? 0 : 1);
+        return {
+          no_id: n.no_id || nid,
+          modelo: n.modelo || nid,
+          papel: n.papel || (prio === 0 ? 'primaria' : 'reserva'),
+          prioridade: prio,
+          online: noOnline,
+          nivel: nvRaw != null && !isNaN(Number(nvRaw)) ? Math.max(0, Math.min(100, Math.round(Number(nvRaw)))) : null,
+          carregando: Boolean(n.bateria_carregando != null ? n.bateria_carregando : (n.bateria && n.bateria.carregando)),
+          temp_c: tempRaw != null && !isNaN(Number(tempRaw)) ? Number(tempRaw) : null,
+          ts: tsNo,
+          ip: n.ip || null,
+          versao: n.versao || null,
+          bot_failover_ativo: Boolean(n.bot_failover_ativo)
+        };
+      }).sort((a, b) => a.prioridade - b.prioridade);
+      if (!candidatos.length) {
+        const ativo = pontesLista.find(p => p.online && p.nivel != null && p.papel === 'reserva-ativa')
+          || pontesLista.find(p => p.online && p.nivel != null)
+          || pontesLista.find(p => p.nivel != null);
+        if (ativo) {
+          candidatos.push({
+            nivel: ativo.nivel,
+            carregando: ativo.carregando,
+            ts: ativo.ts,
+            modelo: ativo.modelo,
+            temp_c: ativo.temp_c,
+            papel: ativo.papel,
+            pontes: [],
+            fonte: 'cluster-mqtt'
+          });
+        }
+      }
+    } else {
+      const listaPc = candidatos.find(c => c.pontes && c.pontes.length)?.pontes || [];
+      pontesLista = listaPc.map((x, idx) => ({
+        no_id: x.no_id || `no-${idx}`,
+        modelo: x.modelo || 'Android',
+        papel: x.papel || (idx === 0 ? 'primaria' : 'reserva'),
+        prioridade: x.prioridade != null ? Number(x.prioridade) : idx,
+        online: x.online != null ? Boolean(x.online) : (x.ts ? (agoraS - Number(x.ts)) < 300 : true),
+        nivel: x.nivel != null ? Math.round(Number(x.nivel)) : null,
+        carregando: Boolean(x.carregando),
+        temp_c: x.temp_c != null ? Number(x.temp_c) : null,
+        ts: Number(x.ts || 0),
+        bot_failover_ativo: Boolean(x.bot_failover_ativo)
+      })).sort((a, b) => a.prioridade - b.prioridade);
+    }
+
+    const pontesTotal = pontesLista.length;
+    const pontesOnline = pontesLista.filter(p => p.online).length;
+    const botFailoverNo = pontesLista.find(p => p.online && p.bot_failover_ativo) || null;
+
     if (!candidatos.length) {
-      return { disponivel: false, nivel: null, carregando: false, ts: 0, modelo: 'Motorola', temp_c: null, papel: 'primaria', pontes: [], online: espOnline(), alertaBaixa: false, alertaTemp: false, classeCor: 'off' };
+      return { disponivel: false, nivel: null, carregando: false, ts: 0, modelo: 'Motorola', temp_c: null, papel: 'primaria', pontes: pontesLista, pontesOnline, pontesTotal, botFailoverNo, online: espOnline(), alertaBaixa: false, alertaTemp: false, classeCor: 'off' };
     }
     candidatos.sort((a, b) => (b.ts || 0) - (a.ts || 0));
     const best = candidatos[0];
-    const pontesLista = candidatos.find(c => c.pontes && c.pontes.length)?.pontes || [];
-    const online = espOnline() || (best.ts > 0 && (Date.now() / 1000 - best.ts) < 300);
+    const online = espOnline() || (best.ts > 0 && (agoraS - best.ts) < 300);
     const alertaTemp = best.temp_c != null && Number(best.temp_c) >= 42;
     const classeCor = alertaTemp ? 'critico' : (best.carregando ? 'ok' : (best.nivel >= 50 ? 'ok' : (best.nivel >= 20 ? 'aviso' : 'critico')));
     return {
@@ -359,6 +430,9 @@
       temp_c: best.temp_c,
       papel: best.papel,
       pontes: pontesLista,
+      pontesOnline,
+      pontesTotal,
+      botFailoverNo,
       online,
       alertaBaixa: best.nivel < 20 && !best.carregando,
       alertaTemp,
@@ -375,9 +449,12 @@
     const online = bp.online;
     const pctTxt = bp.disponivel ? `${bp.nivel}%` : '—';
     const tempTxt = bp.temp_c != null ? ` · ${bp.temp_c}°C` : '';
-    const failoverTag = bp.pontes.length > 1
-      ? `<span class="chip on">Failover (${bp.pontes.length})</span>`
+    const failoverTag = bp.pontesTotal > 1
+      ? `<span class="chip ${bp.pontesOnline >= 2 ? 'on' : ''}" data-live="ponte-failover-chip">Failover ${bp.pontesOnline}/${bp.pontesTotal}</span>`
       : (bp.papel === 'reserva-ativa' ? `<span class="chip on">Reserva Ativa</span>` : '');
+    const botTag = bp.botFailoverNo
+      ? `<span class="chip on">🤖 Bot Reserva</span>`
+      : '';
     const estadoTxt = !bp.disponivel
       ? (online ? 'Ponte online · aguardando leitura da bateria…' : 'Ponte offline ou sem leitura recente')
       : (bp.carregando ? 'Carregando na tomada ⚡' : (bp.alertaBaixa ? 'Bateria baixa — conecte o carregador!' : 'Na bateria · pronto para Wake-on-LAN'));
@@ -390,7 +467,7 @@
             <div class="ponte-bat-topo">
               <b>Ponte ${esc(bp.modelo)}</b>
               <span class="chip ${online ? 'on' : ''}">${online ? '● Online 24/7' : 'Offline'}</span>
-              ${failoverTag}
+              ${failoverTag}${botTag}
             </div>
             <span class="suave peq" data-live="ponte-bat-estado">${esc(estadoTxt + tempTxt)}${quandoTxt ? ' · ' + esc(quandoTxt) : ''}</span>
           </div>
@@ -400,7 +477,7 @@
         </div>
         ${bp.disponivel ? `<div class="barra fina ponte-bat-barra ${bp.classeCor}"><i data-live-bar="ponte-bat" style="width:${bp.nivel}%"></i></div>` : ''}
         ${bp.alertaTemp ? `<div class="ponte-bat-alerta">🌡️ Temperatura alta na ponte (${bp.temp_c}°C)! Verifique o carregador/ventilação.</div>` : ''}
-        ${bp.alertaBaixa ? `<div class="ponte-bat-alerta">⚠️ Bateria da ponte abaixo de 20% fora do carregador.${bp.pontes.length > 1 ? ' A ponte reserva assume automaticamente se desligar.' : ` Conecte o ${esc(bp.modelo)} na tomada.`}</div>` : ''}
+        ${bp.alertaBaixa ? `<div class="ponte-bat-alerta">⚠️ Bateria da ponte abaixo de 20% fora do carregador.${bp.pontesTotal > 1 ? ` Cluster ${bp.pontesOnline}/${bp.pontesTotal} assume automaticamente se desligar.` : ` Conecte o ${esc(bp.modelo)} na tomada.`}</div>` : ''}
       </section>`;
   }
 
@@ -410,23 +487,29 @@
     const esp = cx && cx.esp;
     const ipTxt = (esp && esp.ip) ? esp.ip : 'Rede local';
     const verTxt = (esp && esp.versao) ? String(esp.versao).replace(/^android-/, 'v') : 'ADB/MQTT';
+    const rotuloPapel = x => {
+      if (x.papel === 'reserva-ativa') return `Reserva Ativa · T${x.prioridade}`;
+      if (x.papel === 'primaria' || x.prioridade === 0) return 'Primária · T0';
+      return `Reserva · T${x.prioridade}`;
+    };
     const listaCluster = bp.pontes && bp.pontes.length
-      ? `<div class="ponte-detalhe-box" style="margin-top:10px"><b style="font-size:13px;opacity:.8">Cluster de Pontes (Failover Automático)</b>${bp.pontes.map(x => `<div class="linha sep"><span>${esc(x.modelo || 'Android')} <small class="suave">(${esc(x.papel || '')})</small></span><b>${x.nivel != null ? x.nivel + '%' : '—'}${x.carregando ? ' ⚡' : ''}${x.temp_c != null ? ` · ${x.temp_c}°C` : ''}</b></div>`).join('')}</div>`
+      ? `<div class="ponte-detalhe-box" style="margin-top:10px"><b style="font-size:13px;opacity:.85">Cluster de Pontes (${bp.pontesOnline}/${bp.pontesTotal} online)</b>${bp.pontes.map(x => `<div class="linha sep"><span><i class="ponte-no-dot ${x.online ? 'on' : ''}"></i>${esc(x.modelo || 'Android')} <small class="suave">(${esc(rotuloPapel(x))})</small>${x.bot_failover_ativo ? ' <small class="chip on" style="padding:1px 6px;font-size:10px">🤖 Bot</small>' : ''}</span><b>${x.online ? (x.nivel != null ? x.nivel + '%' : 'ON') : 'Offline'}${x.online && x.carregando ? ' ⚡' : ''}${x.online && x.temp_c != null ? ` · ${x.temp_c}°C` : ''}</b></div>`).join('')}</div>`
       : '';
     folha(`<div class="grande">
         <div class="ico">${I('bateria')}</div>
         <h3>Ponte ${esc(bp.modelo)}</h3>
-        <p class="suave" style="margin:6px 0 0">${online ? 'Conectada 24/7 (Wake-on-LAN ativo)' : 'Sem sinal recente da ponte'}</p>
+        <p class="suave" style="margin:6px 0 0">${online ? `Conectada 24/7 (Wake-on-LAN ativo${bp.pontesTotal > 1 ? ` · ${bp.pontesOnline}/${bp.pontesTotal} nós` : ''})` : 'Sem sinal recente da ponte'}</p>
       </div>
       <div class="ponte-detalhe-box">
         <div class="linha sep"><span>Nível de bateria</span><b class="ponte-txt-${bp.classeCor}">${bp.disponivel ? bp.nivel + '%' : 'Aguardando leitura'}</b></div>
         <div class="linha sep"><span>Energia</span><b>${bp.disponivel ? (bp.carregando ? '⚡ Carregando' : '🔋 Na bateria') : '—'}</b></div>
         ${bp.temp_c != null ? `<div class="linha sep"><span>Temperatura</span><b class="${bp.alertaTemp ? 'ponte-txt-critico' : ''}">${bp.temp_c}°C</b></div>` : ''}
+        ${bp.botFailoverNo ? `<div class="linha sep"><span>Bot Telegram</span><b class="ponte-txt-ok">🤖 Failover em ${esc(bp.botFailoverNo.modelo)}</b></div>` : ''}
         <div class="linha sep"><span>Última leitura</span><b>${bp.ts ? ha(bp.ts * 1000) : '—'}</b></div>
         <div class="linha sep"><span>Rede / Versão</span><b>${esc(ipTxt)} · ${esc(verTxt)}</b></div>
       </div>
       ${listaCluster}
-      ${bp.alertaBaixa ? `<div class="ponte-bat-alerta" style="margin-top:12px">⚠️ Bateria crítica (${bp.nivel}%). ${bp.pontes.length > 1 ? 'Ponte reserva pronta para assumir!' : `Conecte o ${esc(bp.modelo)} na tomada!`}</div>` : ''}
+      ${bp.alertaBaixa ? `<div class="ponte-bat-alerta" style="margin-top:12px">⚠️ Bateria crítica (${bp.nivel}%). ${bp.pontesTotal > 1 ? `Cluster ${bp.pontesOnline}/${bp.pontesTotal} pronto para assumir!` : `Conecte o ${esc(bp.modelo)} na tomada!`}</div>` : ''}
       <div class="acoes" style="margin-top:16px">
         ${!pcLigado() ? `<button type="button" class="bt cheio" data-a="ligar">${I('ligar', 'p')}<span>Ligar PC</span></button>` : ''}
         <button type="button" class="bt" data-folha="nao">Fechar</button>
@@ -530,9 +613,12 @@
     const clsPonto = est === 'ligado' ? 'on' : est === 'ligando' ? 'alerta' : '';
     const subTitulo = `${rotulo}${cx && cx.demo ? ' · demo' : (cx && cx.modoRemotoEstatico ? ' · PWA' : '')}`;
     const bp = bateriaPonte();
+    const clsContagem = bp.pontesOnline >= bp.pontesTotal ? 'ok' : (bp.pontesOnline >= 2 ? 'aviso' : 'critico');
+    const badgeNos = bp.pontesTotal > 1 ? `<em class="ponte-contagem ${clsContagem}" aria-label="${bp.pontesOnline} de ${bp.pontesTotal} pontes online">${bp.pontesOnline}/${bp.pontesTotal}</em>` : '';
+    const dicaPonte = (bp.disponivel ? `Ponte ${bp.modelo}: ${bp.nivel}%${bp.carregando ? ' (Carregando)' : ''}` : `Ponte ${bp.modelo}: ${bp.online ? 'online' : 'offline'}`) + (bp.pontesTotal > 1 ? ` · ${bp.pontesOnline}/${bp.pontesTotal} pontes online` : '');
     const pillPonteBat = `
-      <button type="button" class="luz-ponte-bat ${bp.classeCor} ${bp.alertaBaixa ? 'pulsando' : ''}" data-a="ponte-detalhe" data-dica="${esc(bp.disponivel ? `Ponte ${bp.modelo}: ${bp.nivel}%${bp.carregando ? ' (Carregando)' : ''}` : `Ponte ${bp.modelo}: ${bp.online ? 'online' : 'offline'}`)}" aria-label="Bateria da ponte Motorola">
-        ${I('bateria', 'p')}<span>${bp.disponivel ? `${bp.nivel}%${bp.carregando ? '⚡' : ''}` : (bp.online ? 'ON' : 'OFF')}</span>
+      <button type="button" class="luz-ponte-bat ${bp.classeCor} ${bp.alertaBaixa ? 'pulsando' : ''}" data-a="ponte-detalhe" data-dica="${esc(dicaPonte)}" aria-label="Bateria da ponte Motorola">
+        ${I('bateria', 'p')}<span>${bp.disponivel ? `${bp.nivel}%${bp.carregando ? '⚡' : ''}` : (bp.online ? 'ON' : 'OFF')}</span>${badgeNos}
       </button>`;
     $('#topo').innerHTML = `
       <div class="pag" data-dica="${esc(nomePagina(pagina))}" role="img" aria-label="${esc(nomePagina(pagina))}">${I(iconePagina(pagina))}</div>
@@ -572,7 +658,9 @@
       setBar('ponte-bat', bp.nivel);
       const qTxt = bp.ts ? ` · Atualizado ${ha(bp.ts * 1000)}` : '';
       const eTxt = bp.carregando ? 'Carregando na tomada ⚡' : (bp.alertaBaixa ? 'Bateria baixa — conecte o carregador!' : 'Na bateria · pronto para Wake-on-LAN');
-      setTxt('ponte-bat-estado', eTxt + qTxt);
+      const tTxt = bp.temp_c != null ? ` · ${bp.temp_c}°C` : '';
+      setTxt('ponte-bat-estado', eTxt + tTxt + qTxt);
+      if (bp.pontesTotal > 1) setTxt('ponte-failover-chip', `Failover ${bp.pontesOnline}/${bp.pontesTotal}`);
     }
     const r = cx && cx.resumo;
     if (!r || !pcLigado()) return bp.disponivel;

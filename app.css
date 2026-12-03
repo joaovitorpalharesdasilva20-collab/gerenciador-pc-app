@@ -1839,6 +1839,41 @@ button, a, .nav, .bt, .chip, .atalho-pol, .menu-card, .card-ponte-bat {
 .luz-ponte-bat.pulsando {
   animation: pulsoBatCrit 1.8s infinite;
 }
+.ponte-contagem {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 3px 5px;
+  border-radius: 7px;
+  background: rgba(var(--tx), 0.14);
+  letter-spacing: -0.02em;
+}
+.ponte-contagem.ok {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.24);
+}
+.ponte-contagem.aviso {
+  color: #fde047;
+  background: rgba(234, 179, 8, 0.26);
+}
+.ponte-contagem.critico {
+  color: #fda4af;
+  background: rgba(244, 63, 94, 0.30);
+}
+.ponte-no-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 6px;
+  background: rgba(var(--tx), 0.28);
+  vertical-align: middle;
+}
+.ponte-no-dot.on {
+  background: #34d399;
+  box-shadow: 0 0 6px rgba(52, 211, 153, 0.65);
+}
 
 .card-ponte-bat {
   cursor: pointer;
@@ -2045,8 +2080,21 @@ button, a, .nav, .bt, .chip, .atalho-pol, .menu-card, .card-ponte-bat {
   }
   .luz-ponte-bat {
     height: 36px;
-    padding: 0 8px;
-    font-size: 11.5px;
+    padding: 0 7px;
+    gap: 4px;
+    font-size: 11px;
+    border-radius: 12px;
+  }
+  .luz-ponte-bat .ponte-contagem {
+    font-size: 10px;
+    padding: 2px 4px;
+  }
+  #topo .luzes {
+    gap: 4px;
+  }
+  #topo .luz {
+    width: 36px;
+    height: 36px;
     border-radius: 12px;
   }
   .tela-controles-bar {
