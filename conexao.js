@@ -316,7 +316,7 @@
           /^(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
         if (ehHttpLocal) {
           const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-          const tmr = ctrl ? setTimeout(() => ctrl.abort(), 4500) : null;
+          const tmr = ctrl ? setTimeout(() => ctrl.abort(), Math.min(tempo, 9000)) : null;
           try {
             const resp = await fetch(`http://${host}:8767/offer`, {
               method: 'POST',

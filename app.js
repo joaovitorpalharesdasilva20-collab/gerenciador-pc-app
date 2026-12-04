@@ -20,7 +20,7 @@
     _scriptsCarregados.set(src, p);
     return p;
   }
-  const garantirTelaWebRTC = () => (window.TelaWebRTC && window.WebcamWebRTC) ? Promise.resolve() : carregarScript('tela_webrtc.js?v=7');
+  const garantirTelaWebRTC = () => (window.TelaWebRTC && window.WebcamWebRTC) ? Promise.resolve() : carregarScript('tela_webrtc.js?v=8');
   const garantirHardware2D = () => window.Hardware2D ? Promise.resolve() : carregarScript('hardware2d.js?v=6');
   async function garantirHardware3D() {
     if (window.Hardware3D) return;
@@ -935,7 +935,7 @@
       else if (window.TelaWebRTC.ativo()) window.TelaWebRTC.desconectar(true);
     }
     if (pagina !== 'webcam' && window.WebcamWebRTC && window.WebcamWebRTC.ativo()) {
-      window.WebcamWebRTC.desconectar();
+      window.WebcamWebRTC.desconectar(true);
     }
     if (pagina !== 'saude' && pagina !== 'relatorio' && window.Hardware3D && window.Hardware3D.destruirTodas) {
       window.Hardware3D.destruirTodas();
@@ -1354,6 +1354,7 @@
 
   async function capturarCam() {
     if (camBuscando || !pcLigado() || !cx) return;
+    if (window.WebcamWebRTC && window.WebcamWebRTC.ativo()) return;
     if (camModoFluxo === 'webrtc' && window.WebcamWebRTC && window.WebcamWebRTC.conectado()) return;
     camBuscando = true;
     try {
@@ -1630,7 +1631,7 @@
       }
 
       repetir('cam-page', () => {
-        if (pagina === 'webcam' && camAuto && !camBuscando && camModoFluxo !== 'webrtc') capturarCam();
+        if (pagina === 'webcam' && camAuto && !camBuscando && camModoFluxo !== 'webrtc' && !(window.WebcamWebRTC && window.WebcamWebRTC.ativo())) capturarCam();
       }, camEhRemoto() ? 950 : 650);
     }
   };

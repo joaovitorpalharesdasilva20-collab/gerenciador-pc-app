@@ -1043,9 +1043,17 @@
     estado.badgeEl = document.getElementById('crd-status-pill') || document.getElementById('rtc-stats-pill');
   }
 
+  function ehRedeLocalHttp() {
+    if (typeof location === 'undefined') return false;
+    return location.protocol === 'http:' && /^(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname || '');
+  }
+
   async function montarIceServers(cx) {
+    if (ehRedeLocalHttp()) {
+      return { iceServers: [], turnLocal: null, ehLocal: true };
+    }
     const iceServers = [
-      { urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }
+      { urls: ['stun:stun.cloudflare.com:3478'] }
     ];
     const turnLocal = obterTurnConfig();
     if (turnLocal) iceServers.push(turnLocal);
@@ -1062,7 +1070,7 @@
         }
       } catch (_) {}
     }
-    return { iceServers, turnLocal };
+    return { iceServers, turnLocal, ehLocal: false };
   }
 
   async function conectar(cx, visor, opts) {
@@ -1096,7 +1104,7 @@
     const imgAntiga = visor.querySelector('#img-tela');
     if (imgAntiga) imgAntiga.style.display = 'none';
 
-    const { iceServers, turnLocal: turn } = await montarIceServers(cx);
+    const { iceServers, turnLocal: turn, ehLocal } = await montarIceServers(cx);
     if (!estado.conectando) return false;
 
     const pc = new RTCPeerConnection({ iceServers });
@@ -1195,8 +1203,9 @@
         monitor: estado.monitor,
         perfil: estado.perfil,
         audio: true,
+        local: ehLocal,
         iceServers: turn ? [turn] : []
-      }, { tempo: 8000 });
+      }, { tempo: 9000 });
 
       if (pc !== estado.pc) return false;
       if (!resp || !resp.sdp) throw new Error('Resposta WebRTC vazia');
@@ -1376,6 +1385,7 @@
 
   /* ---------------------------------------------------------------- Webcam WebRTC 30 FPS */
   const camRtc = {
+    cx: null,
     pc: null,
     dc: null,
     stream: null,
@@ -1389,11 +1399,13 @@
     onEstado: null,
   };
 
-  function camDesconectar() {
+  function camDesconectar(avisarServidor) {
     clearTimeout(camRtc.timeoutTimer);
     clearInterval(camRtc.pingTimer);
     camRtc.timeoutTimer = null;
     camRtc.pingTimer = null;
+    const tinhaSessao = !!(camRtc.pc || camRtc.conectado || camRtc.conectando);
+    const cxRef = camRtc.cx;
     try { if (camRtc.dc) camRtc.dc.close(); } catch (_) {}
     try { if (camRtc.pc) camRtc.pc.close(); } catch (_) {}
     camRtc.dc = null;
@@ -1406,6 +1418,9 @@
       camRtc.videoEl.style.display = 'none';
       camRtc.videoEl = null;
     }
+    if (avisarServidor && tinhaSessao && cxRef && cxRef.pedirWebrtc && !cxRef.demo) {
+      cxRef.pedirWebrtc('webrtc_close', {}, { tempo: 1500 }).catch(() => {});
+    }
   }
 
   async function camConectar(cx, videoEl, opts) {
@@ -1414,7 +1429,8 @@
       if (opts.onFallback) opts.onFallback('MQTT');
       return false;
     }
-    camDesconectar();
+    camDesconectar(false);
+    camRtc.cx = cx;
     camRtc.videoEl = videoEl;
     camRtc.conectando = true;
     camRtc.conectado = false;
@@ -1422,22 +1438,30 @@
     camRtc.onFallback = opts.onFallback || null;
     camRtc.onEstado = opts.onEstado || null;
 
-    const { iceServers, turnLocal: turn } = await montarIceServers(cx);
+    const { iceServers, turnLocal: turn, ehLocal } = await montarIceServers(cx);
     if (!camRtc.conectando) return false;
 
     const pc = new RTCPeerConnection({ iceServers });
     camRtc.pc = pc;
 
+    const marcarConectado = () => {
+      if (pc !== camRtc.pc || camRtc.conectado) return;
+      clearTimeout(camRtc.timeoutTimer);
+      camRtc.conectando = false;
+      camRtc.conectado = true;
+      if (camRtc.onEstado) camRtc.onEstado('conectado', stream);
+    };
+
     const acionarFallback = motivo => {
       if (camRtc.fallbackAtivo || camRtc.conectado) return;
       camRtc.fallbackAtivo = true;
-      camDesconectar();
+      camDesconectar(true);
       if (camRtc.onFallback) camRtc.onFallback(motivo);
     };
 
     camRtc.timeoutTimer = setTimeout(() => {
       if (!camRtc.conectado) acionarFallback('Timeout WebRTC — usando MQTT');
-    }, 4800);
+    }, 10000);
 
     const stream = new MediaStream();
     camRtc.stream = stream;
@@ -1450,6 +1474,7 @@
       if (camRtc.videoEl) {
         camRtc.videoEl.srcObject = stream;
         camRtc.videoEl.style.display = 'block';
+        camRtc.videoEl.onplaying = () => marcarConectado();
         camRtc.videoEl.play().catch(() => {});
       }
     };
@@ -1468,14 +1493,16 @@
       if (pc !== camRtc.pc) return;
       const st = pc.connectionState;
       if (st === 'connected') {
-        clearTimeout(camRtc.timeoutTimer);
-        camRtc.conectando = false;
-        camRtc.conectado = true;
-        if (camRtc.onEstado) camRtc.onEstado('conectado', stream);
+        marcarConectado();
       } else if (st === 'failed' || st === 'closed') {
         if (!camRtc.conectado) acionarFallback('Falha P2P — usando MQTT');
         else if (camRtc.onEstado) camRtc.onEstado('desconectado', null);
       }
+    };
+    pc.oniceconnectionstatechange = () => {
+      if (pc !== camRtc.pc) return;
+      const st = pc.iceConnectionState;
+      if (st === 'connected' || st === 'completed') marcarConectado();
     };
 
     try {
@@ -1483,7 +1510,7 @@
       await pc.setLocalDescription(offer);
       await new Promise(resolve => {
         if (pc.iceGatheringState === 'complete') return resolve();
-        const t = setTimeout(resolve, 1200);
+        const t = setTimeout(resolve, ehLocal ? 250 : 1200);
         pc.onicegatheringstatechange = () => {
           if (pc.iceGatheringState === 'complete') { clearTimeout(t); resolve(); }
         };
@@ -1495,8 +1522,9 @@
         fonte: 'webcam',
         perfil: opts.perfil || 'hd',
         audio: false,
+        local: ehLocal,
         iceServers: turn ? [turn] : []
-      }, { tempo: 4500 });
+      }, { tempo: 9000 });
       if (pc !== camRtc.pc) return false;
       if (!resp || !resp.sdp) throw new Error('Resposta WebRTC vazia');
       await pc.setRemoteDescription(new RTCSessionDescription({ sdp: resp.sdp, type: resp.type || 'answer' }));
