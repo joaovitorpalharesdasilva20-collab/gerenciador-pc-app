@@ -3360,7 +3360,7 @@
           if (rot) rot.textContent = ({ vidro: pct, desfoque: px, borda: pct, raio: vezes, tamanho: pct }[k] || String)(+v);
           const aviso = raiz.querySelector('.aviso-contraste'); if (aviso) aviso.hidden = Tema.contraste(novo.texto, novo.fundo) >= 4.5;
           raiz.querySelectorAll('.amostra').forEach(b => b.classList.toggle('ativa', Tema.igual(Tema.PRONTOS[+b.dataset.tema] || {}, novo)));
-          clearTimeout(tempo); tempo = setTimeout(() => Tema.salvar(novo), 250);
+          clearTimeout(tempo); tempo = setTimeout(() => { Tema.salvar(novo); agendarSyncTema(); }, 250);
         };
         raiz.querySelectorAll('input[data-tema-k]').forEach(i => i.addEventListener('input', () => mudar(i.dataset.temaK, i.type === 'range' ? +i.value : i.value)));
         raiz.querySelectorAll('[data-tema-chave]').forEach(b => b.addEventListener('click', e => {
@@ -3804,8 +3804,8 @@
           ${btn('nuvem', 'Atualizar QR Code & Rota', 'p r', 'id="bt-atualizar-servidor" style="flex:1"')}
         </div>
 
-        <div class="col peq suave" style="margin-top:14px;text-align:left;background:rgba(255,255,255,0.05);padding:12px 14px;border-radius:14px;width:100%;box-sizing:border-box;line-height:1.4">
-          <b style="color:var(--tx)">Dica para iPhone (virar app na tela):</b>
+        <div class="col peq suave" style="margin-top:14px;text-align:left;background:var(--surf-1);padding:12px 14px;border-radius:14px;width:100%;box-sizing:border-box;line-height:1.4">
+          <b style="color:var(--branco)">Dica para iPhone (virar app na tela):</b>
           <span>1. Abra o link no <b>Safari</b>.</span>
           <span>2. Toque em <b>Compartilhar</b> (ícone do quadrado com seta para cima).</span>
           <span>3. Selecione <b>"Adicionar à Tela de Início"</b>.</span>
@@ -4120,7 +4120,7 @@
         <b class="peq">Escolha o celular conectado:</b>
         <div class="lista">${listaHtml}</div>
 
-        <div class="linha peq suave" style="gap:6px; background:rgba(255,255,255,0.05); padding:10px 12px; border-radius:10px;">
+        <div class="linha peq suave" style="gap:6px; background:var(--surf-1); padding:10px 12px; border-radius:10px;">
           ${I('info', 'p')}<span><b>Importante:</b> Desbloqueie a tela do celular Android antes de confirmar.</span>
         </div>
       </div>
@@ -4627,16 +4627,16 @@
           return;
         }
         case 'tema-sincronizar-pc': {
-          Tema.sincronizarComPC().then(ok => {
-            aviso(ok ? 'ok' : 'info', ok ? 'Tema sincronizado com o PC!' : 'Tema salvo neste celular');
+          Tema.sincronizarComPC(cx, true).then(ok => {
+            aviso(ok ? 'ok' : 'info', ok ? 'Paleta sincronizada entre PC e celular!' : 'Paleta salva neste aparelho');
           });
           return;
         }
-      case 'tema-pronto': { const t = Tema.PRONTOS[+el.dataset.tema]; if (t) { Tema.salvar(Tema.aplicar(Object.assign(Tema.atual(), t))); aviso('pincel', 'Tema ' + t.nome); } return $('#fundo.on') ? folhaAparencia() : render(); }
-      case 'tema-surpresa': Tema.salvar(Tema.aplicar(Tema.surpresa())); return folhaAparencia();
-      case 'tema-restaurar': Tema.salvar(Tema.aplicar(Tema.PADRAO)); aviso('restaurar', 'Aparência original'); return folhaAparencia();
+      case 'tema-pronto': { const t = Tema.PRONTOS[+el.dataset.tema]; if (t) { Tema.salvar(Tema.aplicar(Object.assign(Tema.atual(), t))); agendarSyncTema(true); aviso('pincel', 'Tema ' + t.nome); } return $('#fundo.on') ? folhaAparencia() : render(); }
+      case 'tema-surpresa': Tema.salvar(Tema.aplicar(Tema.surpresa())); agendarSyncTema(true); return folhaAparencia();
+      case 'tema-restaurar': Tema.salvar(Tema.aplicar(Tema.PADRAO)); agendarSyncTema(true); aviso('restaurar', 'Aparência original'); return folhaAparencia();
       case 'tema-copiar': { const c = Tema.codigo(); try { await navigator.clipboard.writeText(c); aviso('copiar', 'Código do tema copiado'); } catch (err) { const i = $('#tema-codigo'); if (i) { i.value = c; i.select(); } } return; }
-      case 'tema-colar': { const i = $('#tema-codigo'); try { Tema.salvar(Tema.aplicar(Tema.lerCodigo(i && i.value))); aviso('ok', 'Tema aplicado'); folhaAparencia(); } catch (err) { erro(err); } return; }
+      case 'tema-colar': { const i = $('#tema-codigo'); try { Tema.salvar(Tema.aplicar(Tema.lerCodigo(i && i.value))); agendarSyncTema(true); aviso('ok', 'Tema aplicado'); folhaAparencia(); } catch (err) { erro(err); } return; }
       case 'ajuda-ir': { const v = $('#video-ajuda'); if (v) { v.currentTime = +el.dataset.t; v.play().catch(() => { }); } return; }
       case 'desparear':
         if (!await confirmar('cancelar', 'Desparear este aparelho?', 'Você vai precisar do código de novo para controlar o PC.')) return;
@@ -4769,11 +4769,51 @@
     if (e && e.detail && e.detail.txt) aviso(e.detail.ic || 'info', e.detail.txt, 2200);
   });
 
+  let timerSyncTema = null;
+  function agendarSyncTema(imediato) {
+    if (!cx || cx.demo || !cx.online) return;
+    clearTimeout(timerSyncTema);
+    timerSyncTema = setTimeout(() => {
+      Tema.sincronizarComPC(cx).catch(() => { });
+    }, imediato ? 80 : 450);
+  }
+
+  let syncTemaInicialFeito = false;
+  async function sincronizarTemaInicial() {
+    if (syncTemaInicialFeito || !cx || cx.demo || !cx.online) return;
+    syncTemaInicialFeito = true;
+    try {
+      if (cx.temaRemoto) {
+        if (Tema.aplicarRemoto(cx.temaRemoto) && pagina === 'ajustes' && !$('#fundo.on')) render();
+        return;
+      }
+      const st = await cx.pedirWebrtc('webrtc_status', {}, { tempo: 5000 });
+      if (st && st.tema_personalizado) {
+        if (Tema.aplicarRemoto(st.tema_personalizado) && pagina === 'ajustes' && !$('#fundo.on')) render();
+      } else if (st && !st.tema_personalizado && Tema.temSalvoLocal()) {
+        // Semeia automaticamente a paleta já escolhida nas configurações deste aparelho para o PC/celular
+        await Tema.sincronizarComPC(cx, true);
+      }
+    } catch (_) {
+      syncTemaInicialFeito = false;
+    }
+  }
+
   function ligarEventos() {
-    cx.on('conexao', (on, msg) => { if (!on && msg && !cx.demo) aviso('conexao', 'Reconectando…', 2500); if (!on) render(); else atualizarSe('inicio'); });
+    cx.on('conexao', (on, msg) => {
+      if (!on && msg && !cx.demo) aviso('conexao', 'Reconectando…', 2500);
+      if (!on) render();
+      else {
+        atualizarSe('inicio');
+        sincronizarTemaInicial();
+      }
+    });
     cx.on('estado', () => { atualizarSe('inicio', 'controle'); if (!pcLigado()) { cache.saude = null; } else buscarInfo(); });
     cx.on('esp', () => atualizarSe('inicio', 'controle'));
     cx.on('resumo', () => atualizarSe('inicio'));
+    cx.on('tema', t => {
+      if (Tema.aplicarRemoto(t) && pagina === 'ajustes' && !$('#fundo.on')) render();
+    });
   }
 
   let buscandoInfo = false;
@@ -4788,6 +4828,7 @@
 
   async function iniciarConexao() {
     if (cx) cx.sair();
+    syncTemaInicialFeito = false;
     if (!par) return render();
     cx = new GPC.Conexao(par);
     window.cx = cx;

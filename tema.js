@@ -4,6 +4,7 @@
   'use strict';
   const CHAVE = 'gpc_tema';
   let atual = null;
+  let salvoLocal = false;
 
   const PADRAO = {
     nome: 'Baixa Tudo', fundo: '#08080a', brilho: '#ff670a', brilho2: '#ff3d00', texto: '#ffffff', destaque: '#ff670a',
@@ -69,6 +70,7 @@
     n.escalaTxt = ['padrao', 'grande', 'extra'].includes(n.escalaTxt) ? n.escalaTxt : 'padrao';
     n.altoContraste = !!n.altoContraste;
     n.modoAutoClaro = !!n.modoAutoClaro;
+    n.ts = Number(t && t.ts) || 0;
     return n;
   }
 
@@ -109,6 +111,8 @@
     document.documentElement.dataset.contraste = t.altoContraste ? 'alto' : 'normal';
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', rgbHex(f1));
+    const metaScheme = document.querySelector('meta[name="color-scheme"]');
+    if (metaScheme) metaScheme.setAttribute('content', claro ? 'light' : 'dark');
     const marcar = () => document.body && document.body.classList.toggle('fundo-vivo', t.animado);
     if (document.body) marcar(); else document.addEventListener('DOMContentLoaded', marcar, { once: true });
     atual = t;
@@ -116,12 +120,34 @@
   }
 
   function carregar() {
-    try { return normalizar(JSON.parse(localStorage.getItem(CHAVE) || 'null')); } catch (e) { return normalizar(); }
+    try {
+      const bruto = localStorage.getItem(CHAVE);
+      if (bruto) salvoLocal = true;
+      return normalizar(JSON.parse(bruto || 'null'));
+    } catch (e) { return normalizar(); }
   }
-  function salvar(t) {
-    atual = normalizar(t);
+  function salvar(t, opcoes) {
+    opcoes = opcoes || {};
+    const norm = normalizar(t);
+    if (!opcoes.manterTs) norm.ts = Date.now();
+    atual = norm;
+    salvoLocal = true;
     try { localStorage.setItem(CHAVE, JSON.stringify(atual)); } catch (e) { }
     return atual;
+  }
+  function igualCompleto(a, b) {
+    if (!a || !b) return false;
+    return ['fundo', 'brilho', 'brilho2', 'texto', 'destaque'].every(k => String(a[k] || '').toLowerCase() === String(b[k] || '').toLowerCase()) &&
+      ['vidro', 'desfoque', 'borda', 'raio', 'tamanho', 'animado', 'escalaTxt', 'altoContraste', 'modoAutoClaro'].every(k => a[k] === b[k]);
+  }
+  function aplicarRemoto(remoto) {
+    if (!remoto || typeof remoto !== 'object') return false;
+    const r = normalizar(remoto);
+    if (atual && atual.ts && r.ts && r.ts < atual.ts) return false;
+    if (igualCompleto(r, atual) && r.ts === (atual && atual.ts)) return false;
+    aplicar(r);
+    salvar(r, { manterTs: true });
+    return true;
   }
 
   /* combinação harmoniosa ao acaso: fundo escuro, brilhos vizinhos no círculo de cores, destaque claro */
@@ -157,17 +183,31 @@
 
   window.Tema = {
     PADRAO, PRONTOS, atual: () => Object.assign({}, atual), aplicar, salvar, surpresa, codigo, lerCodigo, contraste,
+    temSalvoLocal: () => salvoLocal,
+    igualCompleto,
+    aplicarRemoto,
     previa: t => { t = normalizar(t); return `linear-gradient(135deg, ${t.brilho} 0%, ${t.fundo} 62%, ${t.brilho2} 100%)`; },
     igual: (a, b) => ['fundo', 'brilho', 'brilho2', 'texto', 'destaque'].every(k => String(a[k] || '').toLowerCase() === String(b[k] || '').toLowerCase()),
-    sincronizarComPC: async () => {
+    sincronizarComPC: async (cx, forcarTs) => {
       try {
-        const t = normalizar(atual);
-        await fetch('/api/config', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ tema_personalizado: t })
-        });
-        return true;
+        const t = forcarTs ? salvar(atual) : normalizar(atual);
+        if (!t.ts) t.ts = Date.now();
+        const conn = cx || (typeof window !== 'undefined' && window.cx) || null;
+        if (conn && !conn.demo && conn.online && typeof conn.pedirWebrtc === 'function') {
+          try {
+            const res = await conn.pedirWebrtc('webrtc_tema_salvar', { tema: t }, { tempo: 8000 });
+            if (res && res.ok) return true;
+          } catch (_) { }
+        }
+        if (typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname)) {
+          const r = await fetch('/api/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ tema_personalizado: t })
+          });
+          if (r && r.ok) return true;
+        }
+        return false;
       } catch (e) {
         return false;
       }

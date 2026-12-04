@@ -47,6 +47,7 @@
       this.esp = null;
       this.espNos = {};
       this.espTesteWol = {};
+      this.temaRemoto = null;
       this.demo = false;
     }
     t(s) { return 'gpc/' + this.dev + '/' + s; }
@@ -159,7 +160,7 @@
         this.mqttOnline = true;
         const jaOnline = this.online;
         this.online = true;
-        ['estado', 'resumo', 'esp/estado', 'esp/nos/+', 'esp/teste_wol/+', 'res/' + this.cid].forEach(s => this.cliente.subscribe(this.t(s), { qos: 1 }));
+        ['estado', 'resumo', 'tema', 'esp/estado', 'esp/nos/+', 'esp/teste_wol/+', 'res/' + this.cid].forEach(s => this.cliente.subscribe(this.t(s), { qos: 1 }));
         if (!jaOnline) this.emit('conexao', true);
       };
       const promMqtt = new Promise((ok, falha) => {
@@ -214,6 +215,15 @@
         return;
       }
       if (topico === this.t('resumo')) { const o = await this.abrir(texto); this.resumo = o.resumo; this.emit('resumo', this.resumo); return; }
+      if (topico === this.t('tema')) {
+        if (!texto || !texto.trim()) return;
+        const o = await this.abrir(texto);
+        if (o && o.tema) {
+          this.temaRemoto = o.tema;
+          this.emit('tema', this.temaRemoto);
+        }
+        return;
+      }
       if (topico === this.t('res/' + this.cid)) {
         let env = JSON.parse(texto);
         if (env.pedaco) {
