@@ -130,13 +130,25 @@
 
   let resolverFolha = null;
   let ultimoFocoFolha = null;
+  let ultimoFocoSel = null;
   function focaveisEm(raiz) {
     if (!raiz) return [];
     return Array.from(raiz.querySelectorAll('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'))
       .filter(el => el.offsetParent !== null && !el.hidden);
   }
+  function seletorFoco(el) {
+    if (!el || !(el instanceof HTMLElement)) return null;
+    if (el.id) return '#' + CSS.escape(el.id);
+    if (el.dataset && el.dataset.a) return `[data-a="${CSS.escape(el.dataset.a)}"]`;
+    if (el.dataset && el.dataset.ir) return `[data-ir="${CSS.escape(el.dataset.ir)}"]`;
+    return null;
+  }
   function folha(html, aoMontar, classe) {
     ultimoFocoFolha = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    ultimoFocoSel = seletorFoco(ultimoFocoFolha);
+    document.querySelectorAll('#avisos .aviso').forEach(a => {
+      if (a.textContent && a.textContent.includes('Novo por aqui')) a.remove();
+    });
     $('#folha').className = 'vidro' + (classe ? ' ' + classe : '');
     $('#folha').innerHTML = html;
     $('#fundo').classList.add('on');
@@ -147,15 +159,23 @@
     }
     return new Promise(ok => { resolverFolha = ok; });
   }
+  function restaurarFocoFolha(alvo, sel) {
+    const el = (alvo && document.contains(alvo)) ? alvo : (sel ? document.querySelector(sel) : null);
+    if (el && typeof el.focus === 'function') {
+      try { el.focus({ preventScroll: true }); } catch (_) {}
+    }
+  }
   function fecharFolha(valor) {
     const v = $('#folha video'); if (v) { v.pause(); Voz.parar(); }
     $('#fundo').classList.remove('on');
     const alvoFoco = ultimoFocoFolha; ultimoFocoFolha = null;
-    if (alvoFoco && document.contains(alvoFoco)) {
-      try { alvoFoco.focus({ preventScroll: true }); } catch (_) {}
-    }
+    const selFoco = ultimoFocoSel; ultimoFocoSel = null;
+    restaurarFocoFolha(alvoFoco, selFoco);
     const r = resolverFolha; resolverFolha = null;
     r && r(valor);
+    if (selFoco) setTimeout(() => {
+      if (!document.activeElement || document.activeElement === document.body) restaurarFocoFolha(null, selFoco);
+    }, 0);
   }
   $('#fundo').addEventListener('click', e => { if (e.target.id === 'fundo') fecharFolha(false); });
   document.addEventListener('keydown', e => {
@@ -166,20 +186,40 @@
       $('.visor.expandido') && $('.visor.expandido').classList.remove('expandido');
       return;
     }
-    // Focus Trap dentro de modais (#folha) conforme Apple HIG Focus and Selection
-    if (e.key === 'Tab' && $('#fundo.on')) {
-      const focs = focaveisEm($('#folha'));
-      if (!focs.length) return;
-      const prim = focs[0], ult = focs[focs.length - 1];
-      if (e.shiftKey && document.activeElement === prim) { e.preventDefault(); ult.focus(); }
-      else if (!e.shiftKey && document.activeElement === ult) { e.preventDefault(); prim.focus(); }
-      return;
+    // Ativação acessível por Enter/Espaço em controles [role="button"] (ex.: cartão da Ponte) sem repetição acidental
+    if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
+      const act = document.activeElement;
+      if (act && act.getAttribute('role') === 'button' && !['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA'].includes(act.tagName)) {
+        e.preventDefault();
+        act.click();
+        return;
+      }
+    }
+    // Evita acionamento repetido segurando Enter/Espaço em botões de energia ou confirmação
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ')) {
+      const act = document.activeElement;
+      if (act && (act.closest('[data-energia], [data-esp], [data-folha="sim"]') || act.matches('[data-energia], [data-esp], [data-folha="sim"]'))) {
+        e.preventDefault();
+        return;
+      }
+    }
+    // Focus Trap dentro de modais (#folha) e popovers abertos (.crd-pop.aberto) conforme Apple HIG Focus and Selection
+    if (e.key === 'Tab') {
+      const trapRaiz = $('#fundo.on') ? $('#folha') : $('.crd-pop.aberto');
+      if (trapRaiz) {
+        const focs = focaveisEm(trapRaiz);
+        if (!focs.length) return;
+        const prim = focs[0], ult = focs[focs.length - 1];
+        if (e.shiftKey && (document.activeElement === prim || !trapRaiz.contains(document.activeElement))) { e.preventDefault(); ult.focus(); }
+        else if (!e.shiftKey && (document.activeElement === ult || !trapRaiz.contains(document.activeElement))) { e.preventDefault(); prim.focus(); }
+        return;
+      }
     }
     // Navegação direcional por setas em Grupos de Foco (Apple iPadOS/macOS Focus Groups)
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
       const act = document.activeElement;
       if (!act || ['INPUT', 'TEXTAREA', 'SELECT'].includes(act.tagName)) return;
-      const grupo = act.closest('#barra, #trilho, .segmentos, .menu-grade, .crd-pop.aberto, .crd-bar, .escala-seg');
+      const grupo = act.closest('#barra, #trilho, .segmentos, .menu-grade, .crd-pop.aberto, .crd-bar, .escala-seg, .hw-abas, .diagrama-hw-abas-esq, .hw-modo-grupo');
       if (!grupo) return;
       const itens = focaveisEm(grupo);
       const idx = itens.indexOf(act);
@@ -558,7 +598,7 @@
           : (bp.fonte_energia === 'wireless' ? '⚡ Carregamento sem fio'
             : (bp.carregando ? '⚡ Carregando' : '🔋 Na bateria'))));
     const listaCluster = bp.pontes && bp.pontes.length
-      ? `<div class="ponte-detalhe-box" style="margin-top:10px"><b style="font-size:13px;opacity:.85">Cluster de Pontes (${bp.pontesOnline}/${bp.pontesTotal} online)</b>${bp.pontes.map(x => `<div class="linha sep"><span><i class="ponte-no-dot ${x.online ? 'on' : ''}"></i>${esc(x.modelo || 'Android')} <small class="suave">(${esc(rotuloPapel(x))})</small>${x.fonte_energia === 'usb' ? '<small class="ponte-usb-tag">🔌 USB</small>' : ''}${x.bot_failover_ativo ? ' <small class="chip on" style="padding:1px 6px;font-size:10px">🤖 Bot</small>' : ''}</span><b>${x.online ? (x.nivel != null ? x.nivel + '%' : 'ON') : 'Offline'}${x.online && x.carregando ? ' ⚡' : ''}${x.online && x.temp_c != null ? ` · ${x.temp_c}°C` : ''}</b></div>`).join('')}</div>`
+      ? `<div class="ponte-detalhe-box" style="margin-top:10px"><b style="font-size:13px;opacity:.85">Cluster de Pontes (${bp.pontesOnline}/${bp.pontesTotal} online)</b>${bp.pontes.map(x => `<div class="linha sep"><span><i class="ponte-no-dot ${x.online ? 'on' : ''}"></i>${esc(x.modelo || 'Android')} <small class="suave">(${esc(rotuloPapel(x))})</small>${x.fonte_energia === 'usb' ? '<small class="ponte-usb-tag">🔌 USB</small>' : ''}${x.bot_failover_ativo ? ' <small class="chip on" style="padding:1px 6px;font-size:11px">🤖 Bot</small>' : ''}</span><b>${x.online ? (x.nivel != null ? x.nivel + '%' : 'ON') : 'Offline'}${x.online && x.carregando ? ' ⚡' : ''}${x.online && x.temp_c != null ? ` · ${x.temp_c}°C` : ''}</b></div>`).join('')}</div>`
       : '';
     folha(`<div class="grande">
         <div class="ico">${I('bateria')}</div>
@@ -1482,7 +1522,7 @@
               <button class="bt ${camAuto ? 'ativo cheio' : ''}" data-a="cam-auto" data-dica="Transmissão contínua da webcam" aria-label="Ao vivo">
                 ${I(camAuto ? 'pausar' : 'ao_vivo')}<span>${camAuto ? 'Pausar' : 'Ao vivo'}</span>
               </button>
-              <button class="bt" data-a="cam-fechar" data-dica="Ocultar webcam">${I('cancelar')}</button>
+              <button type="button" class="bt" data-a="cam-fechar" data-dica="Ocultar webcam" aria-label="Ocultar webcam">${I('cancelar')}</button>
             </div>
           </div>
           <div class="painel-cam" id="box-cam" data-a="cam-tela-cheia" style="cursor:pointer" title="Toque para abrir em tela cheia">
@@ -2732,7 +2772,7 @@
       <div class="linha sep peq" style="margin-top:8px;gap:8px">
         <span class="suave" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.nome)}<small style="opacity:.65">${esc(tagModo)}</small></span>
         <div class="linha" style="gap:8px;flex:1;max-width:200px">
-          <input type="range" class="slider-brilho-mon" min="0" max="100" value="${val}" data-mon-idx="${m.index}">
+          <input type="range" class="slider-brilho-mon" min="0" max="100" value="${val}" data-mon-idx="${m.index}" aria-label="Brilho do monitor ${esc(m.nome)}">
           <b style="min-width:38px;text-align:right" id="txt-brilho-mon-${m.index}">${val}%</b>
         </div>
       </div>`;
@@ -2802,11 +2842,11 @@
         <div class="meio" style="min-width:0">
           <b>${esc(a.nome.replace(/\.exe$/i, ''))}</b>
           <div class="linha" style="gap:8px">
-            <input type="range" class="slider-vol-app" min="0" max="100" value="${a.volume}" data-app-nome="${esc(a.nome)}" data-app-pid="${a.pid}">
+            <input type="range" class="slider-vol-app" min="0" max="100" value="${a.volume}" data-app-nome="${esc(a.nome)}" data-app-pid="${a.pid}" aria-label="Volume de ${esc(a.nome.replace(/\.exe$/i, ''))}">
             <b style="min-width:38px;text-align:right" id="txt-vol-app-${a.pid}">${a.volume}%</b>
           </div>
         </div>
-        <button class="bt p r ${a.mudo ? 'perigo' : ''}" data-app-mudo="${esc(a.nome)}" data-app-pid="${a.pid}" data-dica="${a.mudo ? 'Desmutar' : 'Mutar'}">${I('mudo')}</button>
+        <button type="button" class="bt p r ${a.mudo ? 'perigo' : ''}" data-app-mudo="${esc(a.nome)}" data-app-pid="${a.pid}" data-dica="${a.mudo ? 'Desmutar' : 'Mutar'}" aria-label="${a.mudo ? 'Desmutar' : 'Mutar'} ${esc(a.nome.replace(/\.exe$/i, ''))}">${I('mudo')}</button>
       </div>
     `).join('') : '<div class="suave peq">Nenhum aplicativo reproduzindo áudio no momento.</div>';
 
@@ -2819,18 +2859,18 @@
               <span class="linha">${I('tela', 'p')}<b>Brilho dos Monitores</b></span>
               <b class="txt-brilho-master">${brilhoAtual}%</b>
             </div>
-            <input type="range" class="slider-brilho-master" min="0" max="100" value="${brilhoAtual}">
+            <input type="range" class="slider-brilho-master" min="0" max="100" value="${brilhoAtual}" aria-label="Brilho geral dos monitores">
             <div class="lista-monitores-brilho">${monsHtml}</div>
           </div>
           <div class="col c6">
             <div class="linha sep" style="margin-bottom:6px">
               <span class="linha">${I(masterMudo ? 'mudo' : 'vol_mais', 'p')}<b>Volume Master do PC</b></span>
               <div class="linha" style="gap:6px">
-                <button class="bt p r ${masterMudo ? 'perigo' : ''}" id="btn-master-mudo" type="button">${I('mudo')}</button>
+                <button class="bt p r ${masterMudo ? 'perigo' : ''}" id="btn-master-mudo" type="button" data-dica="${masterMudo ? 'Ativar som master' : 'Silenciar som master'}" aria-label="${masterMudo ? 'Ativar som master' : 'Silenciar som master'}">${I('mudo')}</button>
                 <b class="txt-volume-master">${volumeMasterAtual}%</b>
               </div>
             </div>
-            <input type="range" class="slider-volume-master" min="0" max="100" value="${volumeMasterAtual}">
+            <input type="range" class="slider-volume-master" min="0" max="100" value="${volumeMasterAtual}" aria-label="Volume master do PC">
           </div>
         </div>
         ${expandido ? `

@@ -312,6 +312,8 @@
     palco.style.transition = suave ? 'transform .22s cubic-bezier(.2,.8,.2,1)' : 'none';
     palco.style.transform = `translate3d(${vp.tx.toFixed(2)}px, ${vp.ty.toFixed(2)}px, 0) scale(${vp.scale.toFixed(4)})`;
     visor.classList.toggle('com-zoom', vp.scale > 1.05);
+    const shell = document.getElementById('crd-shell');
+    if (shell) shell.classList.toggle('com-zoom', vp.scale > 1.05);
     posicionarVideoRoi();
     atualizarCursorLocal();
     atualizarStatusUI();

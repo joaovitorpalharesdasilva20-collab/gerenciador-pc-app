@@ -104,6 +104,7 @@
     for (const k in vars) raiz.setProperty(k, vars[k]);
     raiz.colorScheme = luminancia(hexRgb(ef.texto)) > .5 ? 'dark' : 'light';
     raiz.zoom = t.tamanho === 100 ? '' : String(t.tamanho / 100);
+    document.documentElement.dataset.modo = claro ? 'claro' : 'escuro';
     document.documentElement.dataset.escala = t.escalaTxt;
     document.documentElement.dataset.contraste = t.altoContraste ? 'alto' : 'normal';
     const meta = document.querySelector('meta[name="theme-color"]');

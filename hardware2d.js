@@ -727,7 +727,7 @@
         </div>
 
         <!-- Box Principal com a Cena 3D, Desenho SVG ou Tabela -->
-        <div class="diagrama-hw-box ${em3d && abaEfetiva !== 'conectores' ? 'modo-3d' : ''}" id="${containerId}-conteudo">
+        <div class="diagrama-hw-box ${em3d && abaEfetiva !== 'conectores' ? 'modo-3d' : ''}" id="${containerId}-conteudo" tabindex="0" aria-label="Visualização interativa de hardware">
           ${abaEfetiva === 'painel_traseiro' ? gerarSvgPainelTraseiro(d) : abaEfetiva === 'conectores' ? gerarTabelaConectores(d) : gerarSvgPlacaMae(d)}
         </div>
 
@@ -735,17 +735,17 @@
         <div class="hw-cards-resumo">
           <div class="hw-card-stat">
             <b>🎛️ Slots da Placa-Mãe</b>
-            <span><b>6 Ocupados</b> · <span style="color:#38bdf8"><b>4 Livres para Upgrade</b></span></span>
+            <span><b>6 Ocupados</b> · <span class="hw-stat-destaque"><b>4 Livres para Upgrade</b></span></span>
             <span>PCIe x16 (GPU RX 550), M.2 (SSD 256GB), 2x DDR4 (16GB), SATA0 (HDD 500GB).</span>
           </div>
           <div class="hw-card-stat">
             <b>🔌 Saídas do Gabinete</b>
-            <span><b>10 Ocupadas</b> · <span style="color:#38bdf8"><b>5 Portas Livres</b></span></span>
+            <span><b>10 Ocupadas</b> · <span class="hw-stat-destaque"><b>5 Portas Livres</b></span></span>
             <span>HDMI Monitor, Rede GbE 1G, 4x USB 2.0, 2x USB 3.2, Áudio P2 Fone &amp; Mic.</span>
           </div>
           <div class="hw-card-stat">
             <b>✨ Pronto para Upgrade</b>
-            <span><b style="color:#38bdf8">PCIe x1</b> (Wi-Fi 6 / Captura), <b style="color:#38bdf8">SATA 1/2/3</b> (3x SSDs), <b style="color:#38bdf8">F_USB30</b> (USB frontal).</span>
+            <span><b class="hw-stat-destaque">PCIe x1</b> (Wi-Fi 6 / Captura), <b class="hw-stat-destaque">SATA 1/2/3</b> (3x SSDs), <b class="hw-stat-destaque">F_USB30</b> (USB frontal).</span>
           </div>
           <div class="hw-card-stat">
             <b>🛡️ Placa-Mãe &amp; BIOS</b>

@@ -3517,14 +3517,36 @@
       else if (pecaSel) fecharInspetor(false);
     }
 
-    // Mouse Controls
+    // Mouse Controls + Acessibilidade por teclado (Apple HIG Pointing Devices & Focus)
+    canvas.tabIndex = 0;
+    canvas.setAttribute('aria-label', 'Modelo 3D interativo do PC — arraste ou use as setas para girar, + e - para zoom');
+    canvas.style.cursor = 'grab';
     let dragging = false, dragDist = 0, lastX = 0, lastY = 0;
 
     canvas.addEventListener('pointerdown', e => {
       if (e.pointerType === 'touch') return;
       dragging = true; dragDist = 0;
       lastX = e.clientX; lastY = e.clientY;
+      canvas.style.cursor = 'grabbing';
       canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener('keydown', e => {
+      const step = 0.14;
+      let moveu = false;
+      if (e.key === 'ArrowLeft') { camState.goalTheta += step; moveu = true; }
+      else if (e.key === 'ArrowRight') { camState.goalTheta -= step; moveu = true; }
+      else if (e.key === 'ArrowUp') { camState.goalPhi = Math.max(0.24, camState.goalPhi - step); moveu = true; }
+      else if (e.key === 'ArrowDown') { camState.goalPhi = Math.min(Math.PI / 2 - 0.03, camState.goalPhi + step); moveu = true; }
+      else if (e.key === '+' || e.key === '=') { camState.goalRadius = Math.max(2.8, camState.goalRadius * 0.9); moveu = true; }
+      else if (e.key === '-' || e.key === '_') { camState.goalRadius = Math.min(34.0, camState.goalRadius * 1.1); moveu = true; }
+      if (moveu) {
+        e.preventDefault();
+        movidaManual = true;
+        btnReset.hidden = false;
+        dicaGesto.classList.add('oculto');
+        iniciarLoop();
+      }
     });
 
     canvas.addEventListener('pointermove', e => {
@@ -3540,18 +3562,25 @@
           btnReset.hidden = false;
           dicaGesto.classList.add('oculto');
         }
+        if (reduzirMov()) iniciarLoop();
       } else {
         const hit = raycastCliente(e.clientX, e.clientY);
+        const mudouHover = pecaHover !== ((hit && !hit.__atalhoGabinete) ? hit : null);
         pecaHover = (hit && !hit.__atalhoGabinete) ? hit : null;
         canvas.style.cursor = hit ? 'pointer' : 'grab';
+        if (mudouHover && reduzirMov()) iniciarLoop();
       }
     });
 
     canvas.addEventListener('pointerup', e => {
       if (e.pointerType === 'touch' || !dragging) return;
       dragging = false;
+      canvas.style.cursor = 'grab';
       try { canvas.releasePointerCapture(e.pointerId); } catch (err) {}
-      if (dragDist < 6) tratarClique(e.clientX, e.clientY);
+      if (dragDist < 6) {
+        tratarClique(e.clientX, e.clientY);
+        if (reduzirMov()) iniciarLoop();
+      }
     });
 
     canvas.addEventListener('wheel', e => {
@@ -3560,6 +3589,7 @@
       movidaManual = true;
       btnReset.hidden = false;
       dicaGesto.classList.add('oculto');
+      if (reduzirMov()) iniciarLoop();
     }, { passive: false });
 
     // Touch Controls (no celular: deslize vertical rola a página sem prender o dedo; horizontal gira 360°; 2 dedos pinça zoom)
@@ -3665,6 +3695,9 @@
     let ultimoMonDraw = 0;
     const tmpCor = new THREE.Color();
 
+    const mqReduzirMov = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    const reduzirMov = () => !!(mqReduzirMov && mqReduzirMov.matches);
+
     function animar(ts) {
       rafId = 0;
       if (!el.isConnected || document.hidden || !visivelTela) return;
@@ -3672,14 +3705,23 @@
       const dt = Math.min(0.05, (ts - ultimoTs) / 1000);
       ultimoTs = ts;
       const tSec = ts * 0.001;
+      const calmo = reduzirMov();
 
-      // Interpolação suave da câmera
-      const k = 1 - Math.exp(-8.0 * dt);
+      // Interpolação suave da câmera (instantânea em prefers-reduced-motion)
+      const k = calmo ? 1 : (1 - Math.exp(-8.0 * dt));
       camState.theta += (camState.goalTheta - camState.theta) * k;
       camState.phi += (camState.goalPhi - camState.phi) * k;
       camState.radius += (camState.goalRadius - camState.radius) * k;
       camState.target.lerp(camState.goalTarget, k);
       aplicarCam();
+
+      if (calmo) {
+        pecasPorId.forEach(reg => {
+          reg.outlineMat.opacity = (reg === pecaSel) ? 0.92 : (reg === pecaHover ? 0.58 : 0);
+        });
+        renderizarCena();
+        return; // pausa rotação contínua em prefers-reduced-motion (Apple Eyes/Accessibility)
+      }
 
       // Telemetria real
       const cpuUso = (saude && saude.cpu && saude.cpu.uso != null) ? Number(saude.cpu.uso) : 22;
