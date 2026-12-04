@@ -129,21 +129,66 @@
   const erro = e => aviso('erro', e && e.message ? e.message : String(e), 5200);
 
   let resolverFolha = null;
+  let ultimoFocoFolha = null;
+  function focaveisEm(raiz) {
+    if (!raiz) return [];
+    return Array.from(raiz.querySelectorAll('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'))
+      .filter(el => el.offsetParent !== null && !el.hidden);
+  }
   function folha(html, aoMontar, classe) {
+    ultimoFocoFolha = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     $('#folha').className = 'vidro' + (classe ? ' ' + classe : '');
     $('#folha').innerHTML = html;
     $('#fundo').classList.add('on');
     aoMontar && aoMontar($('#folha'));
+    const focs = focaveisEm($('#folha'));
+    if (focs.length && window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
+      try { focs[0].focus({ preventScroll: true }); } catch (_) {}
+    }
     return new Promise(ok => { resolverFolha = ok; });
   }
   function fecharFolha(valor) {
     const v = $('#folha video'); if (v) { v.pause(); Voz.parar(); }
     $('#fundo').classList.remove('on');
+    const alvoFoco = ultimoFocoFolha; ultimoFocoFolha = null;
+    if (alvoFoco && document.contains(alvoFoco)) {
+      try { alvoFoco.focus({ preventScroll: true }); } catch (_) {}
+    }
     const r = resolverFolha; resolverFolha = null;
     r && r(valor);
   }
   $('#fundo').addEventListener('click', e => { if (e.target.id === 'fundo') fecharFolha(false); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { fecharFolha(false); $('.visor.expandido') && $('.visor.expandido').classList.remove('expandido'); } });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      const popAberto = $('.crd-pop.aberto');
+      if (popAberto) { fecharPopoversCrd(); return; }
+      if ($('#fundo.on')) { fecharFolha(false); return; }
+      $('.visor.expandido') && $('.visor.expandido').classList.remove('expandido');
+      return;
+    }
+    // Focus Trap dentro de modais (#folha) conforme Apple HIG Focus and Selection
+    if (e.key === 'Tab' && $('#fundo.on')) {
+      const focs = focaveisEm($('#folha'));
+      if (!focs.length) return;
+      const prim = focs[0], ult = focs[focs.length - 1];
+      if (e.shiftKey && document.activeElement === prim) { e.preventDefault(); ult.focus(); }
+      else if (!e.shiftKey && document.activeElement === ult) { e.preventDefault(); prim.focus(); }
+      return;
+    }
+    // Navegação direcional por setas em Grupos de Foco (Apple iPadOS/macOS Focus Groups)
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+      const act = document.activeElement;
+      if (!act || ['INPUT', 'TEXTAREA', 'SELECT'].includes(act.tagName)) return;
+      const grupo = act.closest('#barra, #trilho, .segmentos, .menu-grade, .crd-pop.aberto, .crd-bar, .escala-seg');
+      if (!grupo) return;
+      const itens = focaveisEm(grupo);
+      const idx = itens.indexOf(act);
+      if (idx < 0 || itens.length < 2) return;
+      const passo = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
+      e.preventDefault();
+      itens[(idx + passo + itens.length) % itens.length].focus();
+    }
+  });
 
   /** Ação perigosa: pergunta e, com a trava ligada, confirma a identidade (biometria ou PIN). */
   async function confirmar(ic, titulo, texto) {
@@ -281,14 +326,16 @@
     let y = r.top - 40; if (y < 8) y = r.bottom + 8;
     dica.style.left = x + 'px'; dica.style.top = y + 'px';
   }
-  const esconderDica = () => dica.classList.remove('on');
-  document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const el = e.target.closest('[data-dica]'); if (el) mostrarDica(el); else esconderDica(); });
-  document.addEventListener('touchstart', e => {
-    const el = e.target.closest('[data-dica]'); clearTimeout(dicaTimer);
-    if (el) dicaTimer = setTimeout(() => { mostrarDica(el); if (navigator.vibrate) navigator.vibrate(8); setTimeout(esconderDica, 1600); }, 420);
-  }, { passive: true });
-  ['touchend', 'touchmove', 'scroll'].forEach(ev => document.addEventListener(ev, () => clearTimeout(dicaTimer), { passive: true }));
-  document.addEventListener('contextmenu', e => { if (e.target.closest('[data-dica]')) e.preventDefault(); });
+  const esconderDica = () => { clearTimeout(dicaTimer); dica.classList.remove('on'); };
+  document.addEventListener('pointerover', e => {
+    if (e.pointerType !== 'mouse') return;
+    clearTimeout(dicaTimer);
+    const el = e.target.closest('[data-dica]');
+    if (!el) { esconderDica(); return; }
+    // Apple HIG Eyes/Pointing: atraso inteligente (420ms) para tooltips suplementares sem poluir o olhar
+    dicaTimer = setTimeout(() => mostrarDica(el), 420);
+  });
+  ['pointerdown', 'scroll'].forEach(ev => document.addEventListener(ev, esconderDica, { passive: true }));
 
   /* ------------------------------------------------------------------ estado do PC */
   const ESTADOS = {
@@ -594,8 +641,8 @@
   const ROTULOS_BARRA = { inicio: 'Início', tela: 'Tela', mouse: 'Mouse', saude: 'Saúde', menu: 'Menu' };
 
   function renderNav() {
-    const btTrilho = p => `<button class="nav ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}">${I(iconePagina(p))}</button>`;
-    const btBarra = p => `<button class="nav nav-tab ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}">${I(iconePagina(p))}<span class="nav-rotulo">${esc(ROTULOS_BARRA[p] || nomePagina(p))}</span></button>`;
+    const btTrilho = p => `<button class="nav ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}"${p === pagina ? ' aria-current="page"' : ''}>${I(iconePagina(p))}</button>`;
+    const btBarra = p => `<button class="nav nav-tab ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}"${p === pagina ? ' aria-current="page"' : ''}>${I(iconePagina(p))}<span class="nav-rotulo">${esc(ROTULOS_BARRA[p] || nomePagina(p))}</span></button>`;
     const est = estadoPC();
     const pagsVisiveis = PAGINAS.filter(p => p !== 'ajustes' && ferramentaVisivel(p));
     const barraVisivel = BARRA.filter(p => p === 'menu' || p === 'inicio' || ferramentaVisivel(p));
@@ -1865,6 +1912,13 @@
             <button type="button" class="bt ${perf === 'equilibrado' ? 'ativo' : ''}" data-rtc-perfil="equilibrado">30 FPS</button>
             <button type="button" class="bt ${perf === 'eco' ? 'ativo' : ''}" data-rtc-perfil="eco">4G</button>
           </div>
+          <div class="crd-pop-tit" style="margin-top:8px">Acessibilidade (1 Toque)</div>
+          <div class="crd-pop-a11y">
+            <button type="button" class="bt" data-a="crd-zoom-out" aria-label="Diminuir zoom">Zoom −</button>
+            <button type="button" class="bt" data-a="crd-fit" aria-label="Ajustar tela">1x</button>
+            <button type="button" class="bt" data-a="crd-zoom-in" aria-label="Aumentar zoom">Zoom +</button>
+            <button type="button" class="bt" data-a="crd-rclick" aria-label="Clique direito">Dir.</button>
+          </div>
           <div class="crd-pop-tit" style="margin-top:8px">Atalhos do Windows</div>
           <div class="crd-pop-grid">
             <button type="button" class="bt" data-crd-combo="win+d">Win+D</button>
@@ -3067,13 +3121,25 @@
     const faixa = (k, ic, txt, min, max, passo, fmt) => `<label class="faixa-linha"><span class="linha">${I(ic, 'p')}${esc(txt)}<b data-tema-v="${k}">${fmt(t[k])}</b></span>
       <input type="range" data-tema-k="${k}" min="${min}" max="${max}" step="${passo}" value="${t[k]}" aria-label="${esc(txt)}"></label>`;
     const pct = v => Math.round(v) + '%', px = v => Math.round(v) + ' px', vezes = v => Math.round(v * 100) + '%';
-    const pouco = Tema.contraste(t.texto, t.fundo) < 3.2;
+    const pouco = Tema.contraste(t.texto, t.fundo) < 4.5;
     folha(`<div class="linha sep" style="margin-bottom:6px"><span class="linha"><span class="titulo-folha">${I('pincel', 'g')}</span><h3>Aparência</h3></span>${btn('confirmar', 'Pronto', 'r cheio', 'data-folha="ok"')}</div>
       <h4 class="sub">${I('paleta', 'p')}Temas prontos</h4>
       <div class="amostras todas">${Tema.PRONTOS.map((x, i) => amostraTema(x, i, t)).join('')}</div>
+      <h4 class="sub">${I('tamanho', 'p')}Leitura & Acessibilidade (Apple HIG)</h4>
+      <div class="col">
+        <div>
+          <span class="suave peq">Tamanho do Texto (Dynamic Type)</span>
+          <div class="escala-seg" role="radiogroup" aria-label="Tamanho do texto">
+            <button type="button" class="bt ${t.escalaTxt === 'padrao' ? 'ativo' : ''}" data-tema-escala="padrao" role="radio" aria-checked="${t.escalaTxt === 'padrao'}">Padrão</button>
+            <button type="button" class="bt ${t.escalaTxt === 'grande' ? 'ativo' : ''}" data-tema-escala="grande" role="radio" aria-checked="${t.escalaTxt === 'grande'}">Grande</button>
+            <button type="button" class="bt ${t.escalaTxt === 'extra' ? 'ativo' : ''}" data-tema-escala="extra" role="radio" aria-checked="${t.escalaTxt === 'extra'}">Extra</button>
+          </div>
+        </div>
+        <div class="linha sep" style="padding:4px 0"><span class="linha">${I('cor', 'p')}Alto Contraste (≥ 4.5:1)</span><button type="button" class="chave ${t.altoContraste ? 'on' : ''}" data-tema-chave="altoContraste" role="switch" aria-checked="${t.altoContraste}" aria-label="Alto Contraste"></button></div>
+      </div>
       <h4 class="sub">${I('cor', 'p')}Cores</h4>
       <div class="col">${cor('fundo', 'Fundo')}${cor('brilho', 'Brilho principal')}${cor('brilho2', 'Brilho secundário')}${cor('texto', 'Textos, números e ícones')}${cor('destaque', 'Destaque (botões ativos e barras)')}</div>
-      <div class="linha peq aviso-contraste" ${pouco ? '' : 'hidden'}>${I('alerta', 'p')}Pouco contraste entre o texto e o fundo: pode ficar difícil de ler.</div>
+      <div class="linha peq aviso-contraste" ${pouco ? '' : 'hidden'}>${I('alerta', 'p')}Contraste abaixo de 4.5:1 (WCAG AA): ative Alto Contraste ou clareie o texto.</div>
       <h4 class="sub">${I('vidro_ef', 'p')}Vidro</h4>
       <div class="col">${faixa('vidro', 'vidro_ef', 'Opacidade das caixas', 0, 35, .5, pct)}${faixa('desfoque', 'vidro_ef', 'Desfoque', 0, 40, 1, px)}${faixa('borda', 'cantos', 'Contorno', 0, 45, 1, pct)}</div>
       <h4 class="sub">${I('cantos', 'p')}Formato</h4>
@@ -3089,13 +3155,23 @@
           Tema.aplicar(novo);
           const rot = raiz.querySelector(`[data-tema-v="${k}"]`);
           if (rot) rot.textContent = ({ vidro: pct, desfoque: px, borda: pct, raio: vezes, tamanho: pct }[k] || String)(+v);
-          const aviso = raiz.querySelector('.aviso-contraste'); if (aviso) aviso.hidden = Tema.contraste(novo.texto, novo.fundo) >= 3.2;
+          const aviso = raiz.querySelector('.aviso-contraste'); if (aviso) aviso.hidden = Tema.contraste(novo.texto, novo.fundo) >= 4.5;
           raiz.querySelectorAll('.amostra').forEach(b => b.classList.toggle('ativa', Tema.igual(Tema.PRONTOS[+b.dataset.tema] || {}, novo)));
           clearTimeout(tempo); tempo = setTimeout(() => Tema.salvar(novo), 250);
         };
         raiz.querySelectorAll('input[data-tema-k]').forEach(i => i.addEventListener('input', () => mudar(i.dataset.temaK, i.type === 'range' ? +i.value : i.value)));
         raiz.querySelectorAll('[data-tema-chave]').forEach(b => b.addEventListener('click', e => {
           e.stopPropagation(); const on = !b.classList.contains('on'); b.classList.toggle('on', on); b.setAttribute('aria-checked', on); mudar(b.dataset.temaChave, on);
+        }));
+        raiz.querySelectorAll('[data-tema-escala]').forEach(b => b.addEventListener('click', e => {
+          e.stopPropagation();
+          const escVal = b.dataset.temaEscala;
+          raiz.querySelectorAll('[data-tema-escala]').forEach(x => {
+            const at = x.dataset.temaEscala === escVal;
+            x.classList.toggle('ativo', at);
+            x.setAttribute('aria-checked', at);
+          });
+          mudar('escalaTxt', escVal);
         }));
       }).then(() => { if (pagina === 'ajustes') render(); });
   }
@@ -4153,6 +4229,20 @@
       case 'crd-fit': {
         fecharPopoversCrd();
         if (window.TelaWebRTC) window.TelaWebRTC.alternarAjusteTela();
+        return;
+      }
+      case 'crd-zoom-in': {
+        if (window.TelaWebRTC && window.TelaWebRTC.zoomMais) window.TelaWebRTC.zoomMais();
+        return;
+      }
+      case 'crd-zoom-out': {
+        if (window.TelaWebRTC && window.TelaWebRTC.zoomMenos) window.TelaWebRTC.zoomMenos();
+        return;
+      }
+      case 'crd-rclick': {
+        fecharPopoversCrd();
+        if (window.TelaWebRTC && window.TelaWebRTC.cliqueDireitoCentro) window.TelaWebRTC.cliqueDireitoCentro();
+        aviso('mouse', 'Clique direito enviado', 1400);
         return;
       }
       case 'crd-modo': {

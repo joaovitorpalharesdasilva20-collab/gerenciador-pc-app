@@ -259,6 +259,7 @@
     }
     palco.style.transition = suave ? 'transform .22s cubic-bezier(.2,.8,.2,1)' : 'none';
     palco.style.transform = `translate3d(${vp.tx.toFixed(2)}px, ${vp.ty.toFixed(2)}px, 0) scale(${vp.scale.toFixed(4)})`;
+    visor.classList.toggle('com-zoom', vp.scale > 1.05);
     atualizarStatusUI();
   }
 
@@ -297,6 +298,38 @@
     vp.tx = px - (px - vp.tx) * ratio;
     vp.ty = py - (py - vp.ty) * ratio;
     aplicarTransformViewport(false);
+  }
+
+  function zoomMais() {
+    const visor = estado.visor;
+    if (!visor) return;
+    const r = visor.getBoundingClientRect();
+    zoomEmPonto(Math.min(vp.maxScale, vp.scale * 1.4), r.left + r.width / 2, r.top + r.height / 2);
+  }
+
+  function zoomMenos() {
+    const visor = estado.visor;
+    if (!visor) return;
+    const r = visor.getBoundingClientRect();
+    const alvo = vp.scale / 1.4;
+    if (alvo <= 1.08) return resetarZoom(true);
+    zoomEmPonto(alvo, r.left + r.width / 2, r.top + r.height / 2);
+  }
+
+  function cliqueDireitoCentro() {
+    const visor = estado.visor;
+    if (!visor) return false;
+    const r = visor.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    if (estado.modoControle === 'trackpad') {
+      enviarControle({ t: 'rclick' });
+    } else {
+      const c = coordsRelNoVisor(visor, cx, cy) || { x: 0.5, y: 0.5 };
+      enviarControle({ t: 'rclick', x: c.x, y: c.y });
+    }
+    mostrarRipple(visor, cx, cy, 'rclick');
+    if (navigator.vibrate) navigator.vibrate([18, 25, 18]);
+    return true;
   }
 
   function coordsRelNoVisor(visor, clientX, clientY) {
@@ -1063,6 +1096,9 @@
     resetarZoom,
     alternarAjusteTela,
     zoomEmPonto,
+    zoomMais,
+    zoomMenos,
+    cliqueDireitoCentro,
     obterViewport: () => Object.assign({}, vp),
     enviarAtalho,
     enviarTecla,

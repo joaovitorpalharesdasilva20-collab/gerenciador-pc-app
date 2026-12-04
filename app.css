@@ -40,7 +40,8 @@
   --raio: calc(22px * var(--raio-f));
   --raio-m: calc(16px * var(--raio-f));
   --raio-p: calc(12px * var(--raio-f));
-  --fonte: Calibri, "Carlito", "Segoe UI", system-ui, sans-serif;
+  --fonte: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", "Carlito", system-ui, sans-serif;
+  --fonte-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
   --seguro-baixo: env(safe-area-inset-bottom, 0px);
   --seguro-topo: env(safe-area-inset-top, 0px);
   color-scheme: dark;
@@ -2542,6 +2543,283 @@ body.modo-crd #pagina {
   .crd-bar {
     padding-left: 6px;
     padding-right: 6px;
+  }
+}
+
+/* ==========================================================================
+   Apple Human Interface Guidelines Layer
+   (Typography · Accessibility · Layout Liquid Glass · Pointing · Focus · Eyes)
+   ========================================================================== */
+
+/* 1. Typography: SF Pro optical scale, Dynamic Type (rem) & tabular-nums */
+html {
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+@media (max-width: 780px) {
+  html { font-size: 17px; } /* Apple iOS default 17 pt body legibility */
+}
+@media (min-width: 1024px) {
+  html { font-size: 15px; } /* Apple desktop comfortable scale */
+}
+html[data-escala="grande"] { font-size: 114%; }
+html[data-escala="extra"] { font-size: 128%; }
+
+body {
+  font-size: 1rem;
+  line-height: 1.47;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+h1, h2, h3, .heroi b, .metrica b, .ponte-bat-num {
+  letter-spacing: -0.022em;
+}
+.suave, .balao, .guia-iphone-passos li {
+  line-height: 1.5; /* Apple: evitar entrelinha apertada em blocos de 3+ linhas */
+}
+.peq {
+  font-size: max(11px, 0.78rem); /* piso mínimo Apple >= 11 pt */
+}
+.metrica b,
+.ponte-bat-num,
+.luz-ponte-bat,
+.ponte-contagem,
+.crd-zoom-tag,
+#crd-status-pill,
+[data-live="cpu"],
+[data-live="ram"],
+[data-live="temp"],
+[data-live="disco"],
+[data-live="rede"],
+[data-live="ponte-bat-pct"] {
+  font-variant-numeric: tabular-nums;
+}
+code, pre, #url-app-fixo, #tema-codigo {
+  font-family: var(--fonte-mono);
+}
+
+/* Empilhamento adaptativo quando Dynamic Type = Extra Grande (zero truncamento) */
+html[data-escala="extra"] .ponte-bat-topo,
+html[data-escala="extra"] .ponte-bat-linha {
+  flex-wrap: wrap;
+}
+html[data-escala="extra"] .menu-grade {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+html[data-escala="extra"] .crd-pop-grid {
+  grid-template-columns: 1fr;
+}
+
+/* 2. Accessibility: Alvos de toque >= 44x44px (hit-area expandida sem quebrar barra fina) */
+.crd-ic,
+.luz-ponte-bat,
+#topo .luz,
+.bt.p {
+  position: relative;
+}
+@media (pointer: coarse), (max-width: 780px) {
+  .crd-ic::after {
+    content: "";
+    position: absolute;
+    inset: -5px -4px;
+  }
+  .luz-ponte-bat::after,
+  #topo .luz::after {
+    content: "";
+    position: absolute;
+    inset: -4px -2px;
+  }
+  .bt.p {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .crd-pop-item {
+    min-height: 44px;
+  }
+  .crd-teclas-esp button {
+    min-height: 40px;
+    padding: 0 12px;
+  }
+  .nav-tab {
+    min-height: 48px;
+  }
+}
+
+/* 2b. Alto Contraste (>= 4.5:1) automático (prefers-contrast) ou manual (Aparência) */
+@media (prefers-contrast: more) {
+  :root {
+    --branco-80: rgba(var(--tx), .94);
+    --branco-60: rgba(var(--tx), .84);
+    --branco-40: rgba(var(--tx), .62);
+    --borda-a: .36;
+  }
+}
+html[data-contraste="alto"] {
+  --branco-80: rgba(var(--tx), .95);
+  --branco-60: rgba(var(--tx), .86);
+  --branco-40: rgba(var(--tx), .64);
+  --borda-a: .40;
+}
+html[data-contraste="alto"] .vidro,
+html[data-contraste="alto"] .cartao,
+html[data-contraste="alto"] .crd-bar,
+html[data-contraste="alto"] .crd-pop {
+  border-color: rgba(var(--tx), 0.42) !important;
+  background-color: rgba(var(--f0), 0.92) !important;
+}
+html[data-contraste="alto"] .suave {
+  color: rgba(var(--tx), 0.88) !important;
+}
+html[data-contraste="alto"] .bt,
+html[data-contraste="alto"] .chip,
+html[data-contraste="alto"] .crd-pop-item {
+  border-color: rgba(var(--tx), 0.36);
+}
+
+/* 3. Layout Liquid Glass + Scroll Edge Fade + Conforto Visual (Eyes) */
+.vidro {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), var(--sombra);
+}
+#barra.vidro,
+#trilho.vidro,
+.crd-pop {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 16px 38px rgba(0, 0, 0, 0.48);
+}
+/* Scroll Edge Fade suave sob a tab bar flutuante no iPhone */
+@media (max-width: 780px) {
+  body:not(.modo-crd)::after {
+    content: "";
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: calc(74px + var(--seguro-baixo));
+    background: linear-gradient(180deg, rgba(var(--f0), 0) 0%, rgba(var(--f0), 0.78) 65%, rgba(var(--f0), 0.96) 100%);
+    pointer-events: none;
+    z-index: 9;
+  }
+}
+/* Conforto visual (Eyes): sem animações periféricas distraindo a atenção */
+.luz.ajuda.chamando {
+  animation: none !important;
+  border-color: rgba(var(--ds), 0.55);
+}
+/* Tooltips só no ponteiro fino (nunca pulam sobre toques no iPhone) */
+@media (hover: none) {
+  #dica {
+    display: none !important;
+  }
+}
+
+/* 4. Pointing Devices (Desktop / iPad trackpad): Highlight, Lift e cursores semânticos */
+button:disabled,
+[aria-disabled="true"] {
+  cursor: not-allowed !important;
+  opacity: 0.48;
+}
+.crd-visor.com-zoom {
+  cursor: grab;
+}
+.crd-visor.com-zoom:active {
+  cursor: grabbing;
+}
+[data-a="crd-fit"] {
+  cursor: zoom-in;
+}
+@media (hover: hover) and (pointer: fine) {
+  /* Highlight (Liquid Glass tint) em controles agrupados */
+  .nav,
+  .crd-ic,
+  #topo .luz,
+  .luz-ponte-bat,
+  .segmentos .bt,
+  .crd-pop-item {
+    transition: background .16s ease, border-color .16s ease, color .16s ease, transform .14s ease, box-shadow .16s ease;
+  }
+  .nav:hover,
+  .crd-ic:hover,
+  #topo .luz:hover,
+  .crd-pop-item:hover {
+    background: rgba(var(--tx), 0.12);
+    border-color: rgba(var(--tx), 0.22);
+  }
+  .luz-ponte-bat:hover {
+    filter: brightness(1.12);
+  }
+  /* Lift (elevação + brilho especular) em cards/botões principais independentes */
+  .menu-card,
+  .card-ponte-bat,
+  .atalho-pol,
+  .bt.cheio {
+    transition: transform .18s cubic-bezier(.2, .8, .2, 1), box-shadow .18s ease, border-color .18s ease, background .18s ease;
+  }
+  .menu-card:hover,
+  .card-ponte-bat:hover,
+  .atalho-pol:hover {
+    transform: translateY(-2px);
+    border-color: rgba(var(--ds), 0.45);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 14px 30px rgba(0, 0, 0, 0.34);
+  }
+  .bt.cheio:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 10px 24px rgba(var(--ds), 0.32);
+  }
+  /* Tint-only (sem pular/escalar) em linhas compactas de lista */
+  .item:hover {
+    background: rgba(var(--tx), 0.09);
+  }
+}
+
+/* 5. Focus and Selection: Apple Focus Halo exclusivamente em :focus-visible (teclado) */
+:is(button, a, input, select, textarea, [tabindex], .card-ponte-bat, .menu-card, .nav, .crd-ic, .crd-pop-item, .chave):focus {
+  outline: none;
+}
+:is(button, a, input, select, textarea, [tabindex], .card-ponte-bat, .menu-card, .nav, .crd-ic, .crd-pop-item, .chave):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(var(--ds), 0.68), 0 0 0 5px rgba(255, 255, 255, 0.22) !important;
+  position: relative;
+  z-index: 3;
+}
+.campo:focus-within {
+  border-color: rgba(var(--ds), 0.72);
+  box-shadow: 0 0 0 3px rgba(var(--ds), 0.24);
+}
+.crd-pop-a11y {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+.crd-pop-a11y .bt {
+  min-height: 40px;
+  padding: 0 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  border-radius: 10px;
+  justify-content: center;
+}
+.escala-seg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 6px;
+}
+.escala-seg .bt {
+  min-height: 42px;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crd-ripple,
+  .menu-card:hover,
+  .card-ponte-bat:hover,
+  .atalho-pol:hover,
+  .bt.cheio:hover {
+    animation: none !important;
+    transform: none !important;
+    transition: none !important;
   }
 }
 

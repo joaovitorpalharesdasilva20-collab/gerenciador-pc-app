@@ -7,7 +7,7 @@
 
   const PADRAO = {
     nome: 'Baixa Tudo', fundo: '#08080a', brilho: '#ff670a', brilho2: '#ff3d00', texto: '#ffffff', destaque: '#ff670a',
-    vidro: 7.5, desfoque: 20, borda: 17, raio: 1, tamanho: 100, animado: false
+    vidro: 7.5, desfoque: 20, borda: 17, raio: 1, tamanho: 100, animado: false, escalaTxt: 'padrao', altoContraste: false
   };
 
   const PRONTOS = [
@@ -66,6 +66,8 @@
     for (const k of ['fundo', 'brilho', 'brilho2', 'texto', 'destaque']) if (!/^#[0-9a-f]{6}$/i.test(n[k])) n[k] = PADRAO[k];
     n.vidro = limitar(+n.vidro || 0, 0, 35); n.desfoque = limitar(+n.desfoque || 0, 0, 40); n.borda = limitar(+n.borda || 0, 0, 45);
     n.raio = limitar(+n.raio || 1, .2, 1.6); n.tamanho = limitar(+n.tamanho || 100, 85, 125); n.animado = !!n.animado;
+    n.escalaTxt = ['padrao', 'grande', 'extra'].includes(n.escalaTxt) ? n.escalaTxt : 'padrao';
+    n.altoContraste = !!n.altoContraste;
     return n;
   }
 
@@ -91,6 +93,8 @@
     for (const k in vars) raiz.setProperty(k, vars[k]);
     raiz.colorScheme = luminancia(hexRgb(t.texto)) > .5 ? 'dark' : 'light';
     raiz.zoom = t.tamanho === 100 ? '' : String(t.tamanho / 100);
+    document.documentElement.dataset.escala = t.escalaTxt;
+    document.documentElement.dataset.contraste = t.altoContraste ? 'alto' : 'normal';
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', rgbHex(f1));
     const marcar = () => document.body && document.body.classList.toggle('fundo-vivo', t.animado);
