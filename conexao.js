@@ -46,6 +46,7 @@
       this.resumo = null;
       this.esp = null;
       this.espNos = {};
+      this.espTesteWol = {};
       this.demo = false;
     }
     t(s) { return 'gpc/' + this.dev + '/' + s; }
@@ -158,7 +159,7 @@
         this.mqttOnline = true;
         const jaOnline = this.online;
         this.online = true;
-        ['estado', 'resumo', 'esp/estado', 'esp/nos/+', 'res/' + this.cid].forEach(s => this.cliente.subscribe(this.t(s), { qos: 1 }));
+        ['estado', 'resumo', 'esp/estado', 'esp/nos/+', 'esp/teste_wol/+', 'res/' + this.cid].forEach(s => this.cliente.subscribe(this.t(s), { qos: 1 }));
         if (!jaOnline) this.emit('conexao', true);
       };
       const promMqtt = new Promise((ok, falha) => {
@@ -199,6 +200,16 @@
         if (noId) {
           this.espNos[noId] = JSON.parse(texto);
           this.emit('esp', this.esp);
+        }
+        return;
+      }
+      const prefTw = this.t('esp/teste_wol/');
+      if (topico.startsWith(prefTw)) {
+        const noId = topico.slice(prefTw.length);
+        if (noId) {
+          const obj = JSON.parse(texto);
+          this.espTesteWol[noId] = obj;
+          this.emit('teste_wol', obj);
         }
         return;
       }
@@ -368,12 +379,13 @@
       this.demo = true; this.online = true; this.dev = 'demo';
       this.estado = { estado: 'ligado', ts: Date.now(), nome: 'PC da Sala', versao: '1.0.0' };
       const agoraS = Math.floor(Date.now() / 1000);
-      this.esp = { online: true, led: true, tipo: 'android', modelo: 'Moto G10', bateria_nivel: 23, bateria_carregando: false, bateria_temp: 32.4, bateria_ts: agoraS, ts: agoraS, versao: 'android-1.4', ip: '192.168.15.13', papel: 'primaria', prioridade: 0 };
+      this.esp = { online: true, led: true, tipo: 'android', modelo: 'Moto G10', bateria_nivel: 23, bateria_carregando: false, fonte_energia: 'bateria', bateria_temp: 32.4, bateria_ts: agoraS, ts: agoraS, versao: 'android-1.6', ip: '192.168.15.13', papel: 'primaria', prioridade: 0 };
       this.espNos = {
-        'moto-g-10': { online: true, tipo: 'android', no_id: 'moto-g-10', modelo: 'Moto G10', papel: 'primaria', prioridade: 0, bateria_nivel: 23, bateria_carregando: false, bateria_temp: 32.4, bateria_ts: agoraS, ts: agoraS, versao: 'android-1.4', ip: '192.168.15.13', bot_failover_ativo: false },
-        'realme-rmx3834': { online: true, tipo: 'android', no_id: 'realme-rmx3834', modelo: 'Realme RMX3834', papel: 'reserva', prioridade: 1, bateria_nivel: 48, bateria_carregando: true, bateria_temp: 34.6, bateria_ts: agoraS, ts: agoraS, versao: 'android-1.4', ip: '192.168.15.10', bot_failover_ativo: false },
-        'realme-rmx3938': { online: true, tipo: 'android', no_id: 'realme-rmx3938', modelo: 'Realme RMX3938', papel: 'reserva', prioridade: 2, bateria_nivel: 81, bateria_carregando: false, bateria_temp: 36.8, bateria_ts: agoraS, ts: agoraS, versao: 'android-1.4', ip: '192.168.15.2', bot_failover_ativo: false }
+        'moto-g-10': { online: true, tipo: 'android', no_id: 'moto-g-10', modelo: 'Moto G10', papel: 'primaria', prioridade: 0, bateria_nivel: 23, bateria_carregando: false, fonte_energia: 'bateria', bateria_temp: 32.4, bateria_ts: agoraS, ts: agoraS, versao: 'android-1.6', ip: '192.168.15.13', bot_failover_ativo: false },
+        'realme-rmx3834': { online: true, tipo: 'android', no_id: 'realme-rmx3834', modelo: 'Realme RMX3834', papel: 'reserva', prioridade: 1, bateria_nivel: 82, bateria_carregando: true, fonte_energia: 'usb', bateria_temp: 32.9, bateria_ts: agoraS, ts: agoraS, versao: 'android-1.6', ip: '192.168.15.10', bot_failover_ativo: false },
+        'realme-rmx3938': { online: true, tipo: 'android', no_id: 'realme-rmx3938', modelo: 'Realme RMX3938', papel: 'reserva', prioridade: 2, bateria_nivel: 56, bateria_carregando: false, fonte_energia: 'bateria', bateria_temp: 32.3, bateria_ts: agoraS, ts: agoraS, versao: 'android-1.6', ip: '192.168.15.3', bot_failover_ativo: false }
       };
+      this.espTesteWol = {};
       this.t0 = Date.now() / 1000 - 3600 * 5.3;
       this.resumo = this._resumo();
       this.apps = [
@@ -460,6 +472,8 @@
           if (/deslig/.test(t)) return { texto: 'Certo. Toque em confirmar para desligar o PC.', pendentes: [{ acao: 'desligar', descricao: 'Desligar o PC agora' }] };
           return { texto: 'Modo demonstração: o processador está em ' + r.cpu + '%, a memória em ' + r.ram_pct + '% e a temperatura em ' + r.temp_cpu + ' graus. Está tudo saudável.', pendentes: [] };
         }
+        case 'clipboard_ler': return { ok: true, texto: 'https://gerenciador-pc.demo/exemplo' };
+        case 'clipboard_colar': return { ok: true };
         default: return { ok: true };
       }
     }
@@ -475,7 +489,23 @@
       return { ok: true };
     }
     async tarefa(acao, args, aoAndar) { const r = await this.pedir(acao, args); if (r && r.tarefa) { await new Promise(s => setTimeout(s, 900)); return this._tarefa(r.tarefa); } return r; }
-    async comandoEsp(acao) {
+    async comandoEsp(acao, extra) {
+      if (acao === 'testar_wol') {
+        this.espTesteWol = {};
+        const t0 = (extra && extra.t0) || Date.now();
+        Object.values(this.espNos || {}).forEach((n, idx) => {
+          setTimeout(() => {
+            const resp = {
+              no_id: n.no_id, modelo: n.modelo, prioridade: n.prioridade, papel: n.papel,
+              pacotes: 12, duracao_ms: 110 + idx * 45, t0, ts: Math.floor(Date.now() / 1000),
+              bateria_nivel: n.bateria_nivel, fonte_energia: n.fonte_energia
+            };
+            this.espTesteWol[n.no_id] = resp;
+            this.emit('teste_wol', resp);
+          }, 120 + idx * 110);
+        });
+        return;
+      }
       if (acao === 'ligar' || acao === 'pulso' || acao === 'wol') {
         this.estado = { estado: 'ligando', ts: Date.now(), nome: 'PC da Sala' };
         setTimeout(() => { this.estado = { estado: 'ligado', ts: Date.now(), nome: 'PC da Sala' }; this.emit('estado', this.estado); }, 4000);

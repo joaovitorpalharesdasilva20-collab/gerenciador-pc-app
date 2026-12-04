@@ -8,7 +8,7 @@
   /* ------------------------------------------------------------------ armazenamento local */
   const ler = (k, padrao) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; } };
   const gravar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
-  const prefs = Object.assign({ voz: true, verTela: false, internet: true, vozNome: '', falarRespostas: true, falarSempre: true, vozPremium: false, aprender: true, travaTempo: 1, travaAcoes: true }, ler('gpc_prefs', {}));
+  const prefs = Object.assign({ voz: true, verTela: false, internet: true, vozNome: '', falarRespostas: true, falarSempre: true, vozPremium: false, aprender: true, travaTempo: 1, travaAcoes: true, confirmacaoDupla: false }, ler('gpc_prefs', {}));
   const salvarPrefs = () => gravar('gpc_prefs', prefs);
   if (!prefs.v13) { prefs.internet = true; prefs.v13 = true; salvarPrefs(); }  // 1.3: o assistente pesquisa na internet quando precisar
   let par = null;   // carregados em iniciar() (podem estar criptografados pela trava)
@@ -190,9 +190,12 @@
     }
   });
 
-  /** Ação perigosa: pergunta e, com a trava ligada, confirma a identidade (biometria ou PIN). */
+  /** Ação perigosa: pergunta e, com a trava ligada ou Modo Assistivo, confirma duas vezes / identidade. */
   async function confirmar(ic, titulo, texto) {
     if (!await perguntar(ic, titulo, texto)) return false;
+    if (prefs.confirmacaoDupla) {
+      if (!await perguntar(ic, 'Confirmação final', 'Modo Assistivo ativo: confirme novamente para ' + String(titulo || 'continuar').replace(/\?$/, '').toLowerCase() + '.')) return false;
+    }
     return verificarIdentidade();
   }
   /** Pergunta simples de sim/não. */
@@ -370,6 +373,7 @@
         candidatos.push({
           nivel: Math.max(0, Math.min(100, Math.round(Number(nv)))),
           carregando: Boolean(esp.bateria_carregando != null ? esp.bateria_carregando : (esp.bateria && esp.bateria.carregando)),
+          fonte_energia: esp.fonte_energia || (esp.bateria && esp.bateria.fonte_energia) || null,
           ts: Number(esp.bateria_ts || (esp.bateria && esp.bateria.ts) || esp.ts || 0),
           modelo: esp.modelo || 'Motorola',
           temp_c: esp.bateria_temp != null ? esp.bateria_temp : (esp.bateria && esp.bateria.temp_c != null ? esp.bateria.temp_c : null),
@@ -384,6 +388,7 @@
         candidatos.push({
           nivel: Math.max(0, Math.min(100, Math.round(Number(pb.nivel)))),
           carregando: Boolean(pb.carregando),
+          fonte_energia: pb.fonte_energia || null,
           ts: Number(pb.ts || pb.timestamp || 0),
           modelo: pb.modelo || 'Motorola',
           temp_c: pb.temp_c != null ? pb.temp_c : null,
@@ -416,6 +421,7 @@
           online: noOnline,
           nivel: nvRaw != null && !isNaN(Number(nvRaw)) ? Math.max(0, Math.min(100, Math.round(Number(nvRaw)))) : null,
           carregando: Boolean(n.bateria_carregando != null ? n.bateria_carregando : (n.bateria && n.bateria.carregando)),
+          fonte_energia: n.fonte_energia || (n.bateria && n.bateria.fonte_energia) || null,
           temp_c: tempRaw != null && !isNaN(Number(tempRaw)) ? Number(tempRaw) : null,
           ts: tsNo,
           ip: n.ip || null,
@@ -431,6 +437,7 @@
           candidatos.push({
             nivel: ativo.nivel,
             carregando: ativo.carregando,
+            fonte_energia: ativo.fonte_energia || null,
             ts: ativo.ts,
             modelo: ativo.modelo,
             temp_c: ativo.temp_c,
@@ -450,6 +457,7 @@
         online: x.online != null ? Boolean(x.online) : (x.ts ? (agoraS - Number(x.ts)) < 300 : true),
         nivel: x.nivel != null ? Math.round(Number(x.nivel)) : null,
         carregando: Boolean(x.carregando),
+        fonte_energia: x.fonte_energia || null,
         temp_c: x.temp_c != null ? Number(x.temp_c) : null,
         ts: Number(x.ts || 0),
         bot_failover_ativo: Boolean(x.bot_failover_ativo)
@@ -461,17 +469,20 @@
     const botFailoverNo = pontesLista.find(p => p.online && p.bot_failover_ativo) || null;
 
     if (!candidatos.length) {
-      return { disponivel: false, nivel: null, carregando: false, ts: 0, modelo: 'Motorola', temp_c: null, papel: 'primaria', pontes: pontesLista, pontesOnline, pontesTotal, botFailoverNo, online: espOnline(), alertaBaixa: false, alertaTemp: false, classeCor: 'off' };
+      return { disponivel: false, nivel: null, carregando: false, fonte_energia: null, ts: 0, modelo: 'Motorola', temp_c: null, papel: 'primaria', pontes: pontesLista, pontesOnline, pontesTotal, botFailoverNo, online: espOnline(), alertaBaixa: false, alertaTemp: false, alertaUsbPc: false, classeCor: 'off' };
     }
     candidatos.sort((a, b) => (b.ts || 0) - (a.ts || 0));
     const best = candidatos[0];
     const online = espOnline() || (best.ts > 0 && (agoraS - best.ts) < 300);
     const alertaTemp = best.temp_c != null && Number(best.temp_c) >= 42;
+    const fonteEnergia = best.fonte_energia || (pontesLista.find(p => p.online && p.modelo === best.modelo)?.fonte_energia) || null;
+    const alertaUsbPc = fonteEnergia === 'usb' || pontesLista.some(p => p.online && p.fonte_energia === 'usb');
     const classeCor = alertaTemp ? 'critico' : (best.carregando ? 'ok' : (best.nivel >= 50 ? 'ok' : (best.nivel >= 20 ? 'aviso' : 'critico')));
     return {
       disponivel: true,
       nivel: best.nivel,
       carregando: best.carregando,
+      fonte_energia: fonteEnergia,
       ts: best.ts,
       modelo: best.modelo,
       temp_c: best.temp_c,
@@ -483,6 +494,7 @@
       online,
       alertaBaixa: best.nivel < 20 && !best.carregando,
       alertaTemp,
+      alertaUsbPc,
       classeCor
     };
   }
@@ -504,7 +516,7 @@
       : '';
     const estadoTxt = !bp.disponivel
       ? (online ? 'Ponte online · aguardando leitura da bateria…' : 'Ponte offline ou sem leitura recente')
-      : (bp.carregando ? 'Carregando na tomada ⚡' : (bp.alertaBaixa ? 'Bateria baixa — conecte o carregador!' : 'Na bateria · pronto para Wake-on-LAN'));
+      : (bp.fonte_energia === 'usb' ? 'Carregando na USB do PC ⚡' : (bp.carregando ? 'Carregando na tomada ⚡' : (bp.alertaBaixa ? 'Bateria baixa — conecte o carregador!' : 'Na bateria · pronto para Wake-on-LAN')));
     const quandoTxt = bp.ts ? `Atualizado ${ha(bp.ts * 1000)}` : (online ? 'Conectada 24/7' : '');
     return `
       <section class="cartao vidro c12 card-ponte-bat ${(bp.alertaBaixa || bp.alertaTemp) ? 'alerta-critico' : ''}" data-a="ponte-detalhe" role="button" tabindex="0" aria-label="Detalhes da bateria da Ponte">
@@ -523,6 +535,7 @@
           </div>
         </div>
         ${bp.disponivel ? `<div class="barra fina ponte-bat-barra ${bp.classeCor}"><i data-live-bar="ponte-bat" style="width:${bp.nivel}%"></i></div>` : ''}
+        ${bp.alertaUsbPc ? `<div class="ponte-usb-aviso">🔌 Carregando na USB do PC (passa para bateria quando o PC desligar)</div>` : ''}
         ${bp.alertaTemp ? `<div class="ponte-bat-alerta">🌡️ Temperatura alta na ponte (${bp.temp_c}°C)! Verifique o carregador/ventilação.</div>` : ''}
         ${bp.alertaBaixa ? `<div class="ponte-bat-alerta">⚠️ Bateria da ponte abaixo de 20% fora do carregador.${bp.pontesTotal > 1 ? ` Cluster ${bp.pontesOnline}/${bp.pontesTotal} assume automaticamente se desligar.` : ` Conecte o ${esc(bp.modelo)} na tomada.`}</div>` : ''}
       </section>`;
@@ -539,8 +552,13 @@
       if (x.papel === 'primaria' || x.prioridade === 0) return 'Primária · T0';
       return `Reserva · T${x.prioridade}`;
     };
+    const energiaTxt = !bp.disponivel ? '—'
+      : (bp.fonte_energia === 'usb' ? '🔌 USB do PC (bateria se desligar)'
+        : (bp.fonte_energia === 'ac' ? '⚡ Tomada (AC)'
+          : (bp.fonte_energia === 'wireless' ? '⚡ Carregamento sem fio'
+            : (bp.carregando ? '⚡ Carregando' : '🔋 Na bateria'))));
     const listaCluster = bp.pontes && bp.pontes.length
-      ? `<div class="ponte-detalhe-box" style="margin-top:10px"><b style="font-size:13px;opacity:.85">Cluster de Pontes (${bp.pontesOnline}/${bp.pontesTotal} online)</b>${bp.pontes.map(x => `<div class="linha sep"><span><i class="ponte-no-dot ${x.online ? 'on' : ''}"></i>${esc(x.modelo || 'Android')} <small class="suave">(${esc(rotuloPapel(x))})</small>${x.bot_failover_ativo ? ' <small class="chip on" style="padding:1px 6px;font-size:10px">🤖 Bot</small>' : ''}</span><b>${x.online ? (x.nivel != null ? x.nivel + '%' : 'ON') : 'Offline'}${x.online && x.carregando ? ' ⚡' : ''}${x.online && x.temp_c != null ? ` · ${x.temp_c}°C` : ''}</b></div>`).join('')}</div>`
+      ? `<div class="ponte-detalhe-box" style="margin-top:10px"><b style="font-size:13px;opacity:.85">Cluster de Pontes (${bp.pontesOnline}/${bp.pontesTotal} online)</b>${bp.pontes.map(x => `<div class="linha sep"><span><i class="ponte-no-dot ${x.online ? 'on' : ''}"></i>${esc(x.modelo || 'Android')} <small class="suave">(${esc(rotuloPapel(x))})</small>${x.fonte_energia === 'usb' ? '<small class="ponte-usb-tag">🔌 USB</small>' : ''}${x.bot_failover_ativo ? ' <small class="chip on" style="padding:1px 6px;font-size:10px">🤖 Bot</small>' : ''}</span><b>${x.online ? (x.nivel != null ? x.nivel + '%' : 'ON') : 'Offline'}${x.online && x.carregando ? ' ⚡' : ''}${x.online && x.temp_c != null ? ` · ${x.temp_c}°C` : ''}</b></div>`).join('')}</div>`
       : '';
     folha(`<div class="grande">
         <div class="ico">${I('bateria')}</div>
@@ -549,15 +567,18 @@
       </div>
       <div class="ponte-detalhe-box">
         <div class="linha sep"><span>Nível de bateria</span><b class="ponte-txt-${bp.classeCor}">${bp.disponivel ? bp.nivel + '%' : 'Aguardando leitura'}</b></div>
-        <div class="linha sep"><span>Energia</span><b>${bp.disponivel ? (bp.carregando ? '⚡ Carregando' : '🔋 Na bateria') : '—'}</b></div>
+        <div class="linha sep"><span>Energia</span><b>${energiaTxt}</b></div>
         ${bp.temp_c != null ? `<div class="linha sep"><span>Temperatura</span><b class="${bp.alertaTemp ? 'ponte-txt-critico' : ''}">${bp.temp_c}°C</b></div>` : ''}
         ${bp.botFailoverNo ? `<div class="linha sep"><span>Bot Telegram</span><b class="ponte-txt-ok">🤖 Failover em ${esc(bp.botFailoverNo.modelo)}</b></div>` : ''}
         <div class="linha sep"><span>Última leitura</span><b>${bp.ts ? ha(bp.ts * 1000) : '—'}</b></div>
         <div class="linha sep"><span>Rede / Versão</span><b>${esc(ipTxt)} · ${esc(verTxt)}</b></div>
       </div>
       ${listaCluster}
+      ${bp.alertaUsbPc ? `<div class="ponte-usb-aviso" style="margin-top:10px">🔌 Um celular da ponte está carregando na USB do PC. Para 24/7 sem descarregar com o PC desligado, prefira um carregador de tomada.</div>` : ''}
       ${bp.alertaBaixa ? `<div class="ponte-bat-alerta" style="margin-top:12px">⚠️ Bateria crítica (${bp.nivel}%). ${bp.pontesTotal > 1 ? `Cluster ${bp.pontesOnline}/${bp.pontesTotal} pronto para assumir!` : `Conecte o ${esc(bp.modelo)} na tomada!`}</div>` : ''}
+      <div id="wol-teste-res" class="wol-teste-res" hidden></div>
       <div class="acoes" style="margin-top:16px">
+        ${online ? `<button type="button" class="bt" data-a="testar-wol-cluster">${I('wol', 'p')}<span>Testar WoL</span></button>` : ''}
         ${!pcLigado() ? `<button type="button" class="bt cheio" data-a="ligar">${I('ligar', 'p')}<span>Ligar PC</span></button>` : ''}
         <button type="button" class="bt" data-folha="nao">Fechar</button>
       </div>`);
@@ -1855,7 +1876,8 @@
     }
     const zoomTag = $('#crd-zoom-tag');
     if (zoomTag && info && info.zoom != null) {
-      zoomTag.textContent = info.zoom > 1.05 ? `${info.zoom.toFixed(1)}x` : '';
+      zoomTag.textContent = info.zoom > 1.05 ? `${info.zoom.toFixed(1)}x${info.roiHd ? ' HD' : ''}` : '';
+      zoomTag.classList.toggle('hd', !!info.roiHd);
       zoomTag.hidden = !(info.zoom > 1.05);
     }
   }
@@ -1932,10 +1954,12 @@
           <button type="button" class="crd-pop-item" data-a="tela-ia"><span>✨ Analisar tela com IA</span></button>
           <button type="button" class="crd-pop-item" data-a="tela-baixar"><span>💾 Baixar print da tela</span></button>
           <button type="button" class="crd-pop-item" data-a="rtc-turn"><span>⚙️ Configurar TURN 4G</span></button>
+          <button type="button" class="crd-pop-item" data-a="crd-toggle-bar"><span>👁️ Ocultar barra (3 dedos)</span></button>
           <button type="button" class="crd-pop-item" data-a="tela-expandir"><span>${telaImersiva ? '🪟 Sair da Tela Cheia' : '⛶ Modo Tela Cheia'}</span></button>
           <button type="button" class="crd-pop-item" data-ir="mouse"><span>🖱️ Abrir Trackpad Clássico</span></button>
         </div>
 
+        <button type="button" class="crd-bar-reabrir" data-a="crd-toggle-bar" aria-label="Mostrar barra de controles" data-dica="Mostrar barra (ou toque com 3 dedos)">⋯</button>
         <div class="visor crd-visor" id="visor" aria-label="Tela remota interativa">${midiaInicial}</div>
       </div>`;
     },
@@ -3136,6 +3160,7 @@
           </div>
         </div>
         <div class="linha sep" style="padding:4px 0"><span class="linha">${I('cor', 'p')}Alto Contraste (≥ 4.5:1)</span><button type="button" class="chave ${t.altoContraste ? 'on' : ''}" data-tema-chave="altoContraste" role="switch" aria-checked="${t.altoContraste}" aria-label="Alto Contraste"></button></div>
+        <div class="linha sep" style="padding:4px 0"><span class="linha">${I('paleta', 'p')}Modo Claro/Escuro automático</span><button type="button" class="chave ${t.modoAutoClaro ? 'on' : ''}" data-tema-chave="modoAutoClaro" role="switch" aria-checked="${!!t.modoAutoClaro}" aria-label="Modo Claro/Escuro automático"></button></div>
       </div>
       <h4 class="sub">${I('cor', 'p')}Cores</h4>
       <div class="col">${cor('fundo', 'Fundo')}${cor('brilho', 'Brilho principal')}${cor('brilho2', 'Brilho secundário')}${cor('texto', 'Textos, números e ícones')}${cor('destaque', 'Destaque (botões ativos e barras)')}</div>
@@ -3446,6 +3471,7 @@
         <div class="linha" style="justify-content:flex-end;margin-top:10px">${btn('pin', 'Trocar PIN', '', 'data-a="trava-pin"')}</div>
         ${bio ? `<div class="linha peq suave" style="margin-top:6px">${I('info', 'p')}${Trava.modoBiometria() === 'prf' ? 'A biometria protege a chave dos dados (proteção máxima).' : 'Neste aparelho a biometria funciona como porta de entrada; o PIN protege a chave dos dados.'}</div>` : ''}`
         : `<div class="linha peq suave" style="margin-top:6px">${I('info', 'p')}Com a trava, o código do PC e a conversa ficam criptografados neste aparelho.</div>`}
+      ${ch('data-pref="confirmacaoDupla"', prefs.confirmacaoDupla, 'seguranca', 'Confirmação dupla (Modo Assistivo)')}
     </section>`;
   }
 
@@ -4279,20 +4305,36 @@
         fecharPopoversCrd();
         if (window.TelaWebRTC) window.TelaWebRTC.abrirTeclado();
         return;
+      case 'crd-toggle-bar': {
+        fecharPopoversCrd();
+        if (window.TelaWebRTC && window.TelaWebRTC.alternarBarraOculta) {
+          const oculta = window.TelaWebRTC.alternarBarraOculta();
+          if (oculta) aviso('info', 'Barra oculta — toque com 3 dedos ou em ⋯ para mostrar', 2200);
+        }
+        return;
+      }
       case 'rtc-turn': {
         fecharPopoversCrd();
         const atual = (window.TelaWebRTC && window.TelaWebRTC.obterTurnConfig()) || {};
-        const url = prompt('Servidor TURN opcional p/ 4G bloqueado (ex.: turn:global.relay.metered.ca:80). Deixe vazio para usar apenas STUN Google:', atual.urls || '');
+        const url = prompt('Servidor TURN opcional p/ 4G bloqueado (ex.: turn:global.relay.metered.ca:80 ou turn.cloudflare.com:3478). Deixe vazio para usar apenas STUN:', atual.urls || '');
         if (url === null) return;
         if (!url.trim()) {
           window.TelaWebRTC && window.TelaWebRTC.salvarTurnConfig(null);
-          aviso('ok', 'TURN removido (usando STUN padrão + fallback automático)');
+          if (window.TelaWebRTC && window.TelaWebRTC.sincronizarTurnComPC) {
+            await window.TelaWebRTC.sincronizarTurnComPC(cx, null);
+          }
+          aviso('ok', 'TURN removido do aparelho e do PC (usando STUN + fallback automático)');
           return;
         }
         const username = prompt('Usuário TURN:', atual.username || '') || '';
         const credential = prompt('Senha/Credencial TURN:', atual.credential || '') || '';
-        window.TelaWebRTC && window.TelaWebRTC.salvarTurnConfig({ urls: url.trim(), username, credential });
-        aviso('ok', 'Servidor TURN salvo! Toque em Reconectar WebRTC.');
+        const cfgTurn = { urls: url.trim(), username, credential };
+        window.TelaWebRTC && window.TelaWebRTC.salvarTurnConfig(cfgTurn);
+        let sinc = false;
+        if (window.TelaWebRTC && window.TelaWebRTC.sincronizarTurnComPC) {
+          sinc = await window.TelaWebRTC.sincronizarTurnComPC(cx, cfgTurn);
+        }
+        aviso('ok', sinc ? 'TURN salvo no iPhone e sincronizado no PC! Toque em Reconectar.' : 'TURN salvo neste aparelho! Toque em Reconectar WebRTC.');
         return;
       }
       case 'tela-expandir': {
@@ -4417,6 +4459,43 @@
         par = null; salvarPar(); chat = []; salvarChat(); infoPC = null; gravar('gpc_info', null); cx && cx.sair(); cx = null; return render();
       case 'qr-celular': return folhaConectarCelular();
       case 'ponte-detalhe': return folhaPonteDetalhe();
+      case 'testar-wol-cluster': {
+        if (!cx) return;
+        const box = $('#wol-teste-res');
+        if (box) {
+          box.hidden = false;
+          box.innerHTML = `<div class="suave peq">📡 Enviando pacote de teste Wake-on-LAN para todas as pontes…</div>`;
+        }
+        const t0 = Date.now();
+        if (cx.espTesteWol) cx.espTesteWol = {};
+        const respostas = {};
+        const renderWol = final => {
+          if (!box) return;
+          const itens = Object.values(respostas).sort((a, b) => (a.prioridade ?? 9) - (b.prioridade ?? 9));
+          if (!itens.length) {
+            box.innerHTML = final
+              ? `<div class="ponte-bat-alerta">⚠️ Nenhuma ponte respondeu em 3,5s. Verifique se o cluster está online (ou se está em versão antiga).</div>`
+              : `<div class="suave peq">📡 Aguardando resposta das pontes…</div>`;
+            return;
+          }
+          box.innerHTML = `<div class="wol-teste-tit">✅ ${itens.length} ${itens.length === 1 ? 'ponte disparou' : 'pontes dispararam'} Magic Packet${final ? '' : '…'}</div>`
+            + itens.map(r => `<div class="linha sep peq"><span><b>${esc(r.modelo || r.no_id || 'Ponte')}</b> <small class="suave">(${esc(r.versao || 'v1.6')})</small></span><b>${r.pacotes || 12} pcts · ${r.rtt_ms != null ? r.rtt_ms + ' ms' : 'OK'}</b></div>`).join('');
+        };
+        const off = cx.on('teste_wol', (d, nid) => {
+          const rtt = Math.max(1, Date.now() - t0);
+          respostas[nid || d.no_id || 'ponte'] = Object.assign({}, d, { rtt_ms: rtt });
+          renderWol(false);
+        });
+        try {
+          await cx.comandoEsp('testar_wol', { t0 });
+        } catch (err) {
+          off();
+          if (box) box.innerHTML = `<div class="ponte-bat-alerta">❌ Falha ao enviar teste WoL: ${esc(err && err.message || err)}</div>`;
+          return;
+        }
+        setTimeout(() => { off(); renderWol(true); }, 3500);
+        return;
+      }
       case 'guia-iphone': return folhaGuiaIphone();
       case 'copiar-url-app': {
         const u = location.origin + location.pathname;
@@ -4491,6 +4570,10 @@
     await cx.conectar();
     irPara('inicio');
   }
+
+  window.addEventListener('gpc:aviso', e => {
+    if (e && e.detail && e.detail.txt) aviso(e.detail.ic || 'info', e.detail.txt, 2200);
+  });
 
   function ligarEventos() {
     cx.on('conexao', (on, msg) => { if (!on && msg && !cx.demo) aviso('conexao', 'Reconectando…', 2500); if (!on) render(); else atualizarSe('inicio'); });

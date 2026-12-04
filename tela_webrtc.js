@@ -32,6 +32,14 @@
     pingTimer: null,
     ultimoRtt: null,
     ultimoFps: null,
+    roiAtivo: null, // {x0, y0, x1, y1} quando Zoom Inteligente HD 1:1 estiver ativo
+    roiTimer: null,
+    baseNatW: 0,
+    baseNatH: 0,
+    barraOculta: false,
+    cursorEl: null,
+    cursorPos: { x: 0.5, y: 0.5 },
+    clipResolver: null,
     onFallback: null,
     onEstado: null,
     limparListeners: [],
@@ -78,8 +86,41 @@
     if (!['toque', 'trackpad'].includes(modo)) return estado.modoControle;
     estado.modoControle = modo;
     try { localStorage.setItem(KEY_MODO, modo); } catch (e) {}
+    atualizarCursorLocal();
     atualizarStatusUI();
     return estado.modoControle;
+  }
+
+  function atualizarCursorLocal() {
+    const el = estado.cursorEl || (estado.visor && estado.visor.querySelector('#crd-cursor-local'));
+    if (!el || !estado.visor) return;
+    const vis = estado.modoControle === 'trackpad';
+    el.hidden = !vis;
+    if (vis) {
+      const r = estado.visor.getBoundingClientRect();
+      const px = Math.max(4, Math.min((r.width || 360) - 4, estado.cursorPos.x * (r.width || 360)));
+      const py = Math.max(4, Math.min((r.height || 640) - 4, estado.cursorPos.y * (r.height || 640)));
+      el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0)`;
+    }
+  }
+
+  function moverCursorLocal(dx, dy) {
+    if (!estado.visor) return;
+    const r = estado.visor.getBoundingClientRect();
+    const w = r.width || 360, h = r.height || 640;
+    estado.cursorPos.x = Math.max(0.01, Math.min(0.99, estado.cursorPos.x + dx / w));
+    estado.cursorPos.y = Math.max(0.01, Math.min(0.99, estado.cursorPos.y + dy / h));
+    atualizarCursorLocal();
+  }
+
+  function alternarBarraOculta(forcar) {
+    const shell = document.getElementById('crd-shell');
+    if (!shell) return false;
+    estado.barraOculta = typeof forcar === 'boolean' ? forcar : !estado.barraOculta;
+    shell.classList.toggle('crd-bar-oculta', estado.barraOculta);
+    setTimeout(() => aplicarTransformViewport(false), 60);
+    atualizarStatusUI();
+    return estado.barraOculta;
   }
 
   function alternarModoControle() {
@@ -101,6 +142,8 @@
           modo: estado.modoControle,
           audio: audioAtivo(),
           zoom: Math.round(vp.scale * 10) / 10,
+          roiHd: !!estado.roiAtivo,
+          barraOculta: !!estado.barraOculta,
           fps: estado.ultimoFps,
           rtt: estado.ultimoRtt
         });
@@ -208,10 +251,19 @@
     const vw = rect.width || 1, vh = rect.height || 1;
     const m = obterMediaAtiva(visor);
     let natW = vw, natH = vh;
-    if (m) {
-      if (m.tagName === 'VIDEO' && m.videoWidth && m.videoHeight) { natW = m.videoWidth; natH = m.videoHeight; }
-      else if (m.tagName === 'IMG' && m.naturalWidth && m.naturalHeight) { natW = m.naturalWidth; natH = m.naturalHeight; }
-      else if (m.tagName === 'svg' || m.tagName === 'SVG') {
+    if (estado.roiAtivo && estado.baseNatW && estado.baseNatH) {
+      natW = estado.baseNatW;
+      natH = estado.baseNatH;
+    } else if (m) {
+      if (m.tagName === 'VIDEO' && m.videoWidth && m.videoHeight) {
+        natW = m.videoWidth;
+        natH = m.videoHeight;
+        estado.baseNatW = natW;
+        estado.baseNatH = natH;
+      } else if (m.tagName === 'IMG' && m.naturalWidth && m.naturalHeight) {
+        natW = m.naturalWidth;
+        natH = m.naturalHeight;
+      } else if (m.tagName === 'svg' || m.tagName === 'SVG') {
         const vb = m.viewBox && m.viewBox.baseVal;
         if (vb && vb.width && vb.height) { natW = vb.width; natH = vb.height; }
       }
@@ -260,13 +312,136 @@
     palco.style.transition = suave ? 'transform .22s cubic-bezier(.2,.8,.2,1)' : 'none';
     palco.style.transform = `translate3d(${vp.tx.toFixed(2)}px, ${vp.ty.toFixed(2)}px, 0) scale(${vp.scale.toFixed(4)})`;
     visor.classList.toggle('com-zoom', vp.scale > 1.05);
+    posicionarVideoRoi();
+    atualizarCursorLocal();
     atualizarStatusUI();
+  }
+
+  function posicionarVideoRoi() {
+    const v = estado.videoEl;
+    const visor = estado.visor;
+    if (!v || !visor) return;
+    if (!estado.roiAtivo || estado.monitor !== 0) {
+      v.style.position = '';
+      v.style.left = '';
+      v.style.top = '';
+      v.style.width = '';
+      v.style.height = '';
+      v.style.objectFit = '';
+      return;
+    }
+    const { baseW, baseH, baseOffX, baseOffY } = obterDimensoesBase(visor);
+    const r = estado.roiAtivo;
+    v.style.position = 'absolute';
+    v.style.left = (baseOffX + r.x0 * baseW).toFixed(2) + 'px';
+    v.style.top = (baseOffY + r.y0 * baseH).toFixed(2) + 'px';
+    v.style.width = ((r.x1 - r.x0) * baseW).toFixed(2) + 'px';
+    v.style.height = ((r.y1 - r.y0) * baseH).toFixed(2) + 'px';
+    v.style.objectFit = 'fill';
+  }
+
+  function agendarAtualizacaoRoi() {
+    clearTimeout(estado.roiTimer);
+    if (!estado.conectado || estado.monitor !== 0 || !estado.visor) return;
+    estado.roiTimer = setTimeout(() => {
+      if (!estado.conectado || estado.monitor !== 0 || !estado.visor) return;
+      if (vp.scale < 2.2) {
+        if (estado.roiAtivo) enviarControle({ t: 'roi', reset: true });
+        return;
+      }
+      if (vp.scale < 2.6) return;
+      const { vw, vh, baseW, baseH, baseOffX, baseOffY } = obterDimensoesBase(estado.visor);
+      const visX0 = ((-vp.tx) / vp.scale - baseOffX) / baseW;
+      const visY0 = ((-vp.ty) / vp.scale - baseOffY) / baseH;
+      const visX1 = ((vw - vp.tx) / vp.scale - baseOffX) / baseW;
+      const visY1 = ((vh - vp.ty) / vp.scale - baseOffY) / baseH;
+      const padX = Math.max(0.05, (visX1 - visX0) * 0.25);
+      const padY = Math.max(0.08, (visY1 - visY0) * 0.25);
+      const x0 = Math.max(0, Math.min(0.9, visX0 - padX));
+      const y0 = Math.max(0, Math.min(0.9, visY0 - padY));
+      const x1 = Math.max(x0 + 0.08, Math.min(1, visX1 + padX));
+      const y1 = Math.max(y0 + 0.08, Math.min(1, visY1 + padY));
+      if (estado.roiAtivo &&
+          visX0 >= estado.roiAtivo.x0 + 0.01 && visX1 <= estado.roiAtivo.x1 - 0.01 &&
+          visY0 >= estado.roiAtivo.y0 + 0.01 && visY1 <= estado.roiAtivo.y1 - 0.01) {
+        return; // janela atual ainda está totalmente coberta pelo recorte HD ativo
+      }
+      enviarControle({ t: 'roi', x0: +x0.toFixed(4), y0: +y0.toFixed(4), x1: +x1.toFixed(4), y1: +y1.toFixed(4) });
+    }, 280);
+  }
+
+  async function colarDoCelularNoPC(textoOpcional) {
+    let txt = typeof textoOpcional === 'string' ? textoOpcional : '';
+    if (!txt && navigator.clipboard && navigator.clipboard.readText) {
+      try { txt = await navigator.clipboard.readText(); } catch (_) {}
+    }
+    if (!txt) {
+      txt = prompt('Cole aqui o texto para enviar ao PC (Ctrl+V):', '') || '';
+    }
+    if (!txt) return false;
+    if (estado.dc && estado.dc.readyState === 'open') {
+      enviarControle({ t: 'clip_set', s: txt, colar: true });
+      return true;
+    }
+    if (estado.cx && estado.cx.pedirWebrtc && !estado.cx.demo) {
+      try {
+        const rw = await estado.cx.pedirWebrtc('webrtc_clipboard_colar', { texto: txt, colar: true }, { tempo: 5000 });
+        if (rw && rw.ok) return true;
+      } catch (_) {}
+    }
+    if (estado.cx) {
+      await estado.cx.pedir('clipboard_colar', { texto: txt, colar: true }).catch(() => {});
+      return true;
+    }
+    return false;
+  }
+
+  async function copiarDoPCParaCelular() {
+    let txt = '';
+    if (estado.dc && estado.dc.readyState === 'open') {
+      txt = await new Promise(resolve => {
+        const tm = setTimeout(() => { estado.clipResolver = null; resolve(''); }, 2500);
+        estado.clipResolver = val => { clearTimeout(tm); estado.clipResolver = null; resolve(String(val || '')); };
+        enviarControle({ t: 'clip_get' });
+      });
+    } else if (estado.cx && estado.cx.pedirWebrtc && !estado.cx.demo) {
+      try {
+        const rw = await estado.cx.pedirWebrtc('webrtc_clipboard_ler', {}, { tempo: 5000 });
+        txt = (rw && rw.texto) || '';
+      } catch (_) {}
+    }
+    if (!txt && estado.cx && !(estado.dc && estado.dc.readyState === 'open')) {
+      try {
+        const r = await estado.cx.pedir('clipboard_ler', {}, { tempo: 5000 });
+        txt = (r && r.texto) || '';
+      } catch (_) {}
+    }
+    if (!txt) return { ok: false, texto: '' };
+    let copiado = false;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try { await navigator.clipboard.writeText(txt); copiado = true; } catch (_) {}
+    }
+    return { ok: true, copiado, texto: txt };
+  }
+
+  async function sincronizarTurnComPC(cx, turnObj) {
+    if (!cx || !cx.pedirWebrtc || cx.demo) return false;
+    try {
+      const r = await cx.pedirWebrtc('webrtc_turn_salvar', { turn: turnObj || null }, { tempo: 6000 });
+      return !!(r && r.ok);
+    } catch (_) {
+      return false;
+    }
   }
 
   function resetarZoom(suave) {
     vp.scale = 1;
     vp.tx = 0;
     vp.ty = 0;
+    if (estado.roiAtivo) {
+      estado.roiAtivo = null;
+      enviarControle({ t: 'roi', reset: true });
+    }
     aplicarTransformViewport(suave !== false);
   }
 
@@ -283,6 +458,7 @@
     vp.tx = midX - (midX - vp.tx) * (vp.scale / oldScale);
     vp.ty = midY - (midY - vp.ty) * (vp.scale / oldScale);
     aplicarTransformViewport(true);
+    agendarAtualizacaoRoi();
   }
 
   function zoomEmPonto(novoScale, clientX, clientY) {
@@ -305,6 +481,7 @@
     if (!visor) return;
     const r = visor.getBoundingClientRect();
     zoomEmPonto(Math.min(vp.maxScale, vp.scale * 1.4), r.left + r.width / 2, r.top + r.height / 2);
+    agendarAtualizacaoRoi();
   }
 
   function zoomMenos() {
@@ -314,6 +491,7 @@
     const alvo = vp.scale / 1.4;
     if (alvo <= 1.08) return resetarZoom(true);
     zoomEmPonto(alvo, r.left + r.width / 2, r.top + r.height / 2);
+    agendarAtualizacaoRoi();
   }
 
   function cliqueDireitoCentro() {
@@ -333,29 +511,10 @@
   }
 
   function coordsRelNoVisor(visor, clientX, clientY) {
-    const m = obterMediaAtiva(visor);
-    if (!m) return null;
-    const rect = m.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-    let vw = rect.width, vh = rect.height;
-    if (m.tagName === 'VIDEO' && m.videoWidth && m.videoHeight) { vw = m.videoWidth; vh = m.videoHeight; }
-    else if (m.tagName === 'IMG' && m.naturalWidth && m.naturalHeight) { vw = m.naturalWidth; vh = m.naturalHeight; }
-    else if (m.tagName === 'svg' || m.tagName === 'SVG') {
-      const vb = m.viewBox && m.viewBox.baseVal;
-      if (vb && vb.width && vb.height) { vw = vb.width; vh = vb.height; }
-    }
-    const vr = vw / vh;
-    const rr = rect.width / rect.height;
-    let drawW = rect.width, drawH = rect.height, offX = 0, offY = 0;
-    if (vr > rr) {
-      drawH = rect.width / vr;
-      offY = (rect.height - drawH) / 2;
-    } else {
-      drawW = rect.height * vr;
-      offX = (rect.width - drawW) / 2;
-    }
-    const x = (clientX - rect.left - offX) / drawW;
-    const y = (clientY - rect.top - offY) / drawH;
+    const { baseW, baseH, baseOffX, baseOffY } = obterDimensoesBase(visor);
+    const vRect = visor.getBoundingClientRect();
+    const x = ((clientX - vRect.left - vp.tx) / vp.scale - baseOffX) / baseW;
+    const y = ((clientY - vRect.top - vp.ty) / vp.scale - baseOffY) / baseH;
     if (x < -0.02 || x > 1.02 || y < -0.02 || y > 1.02) return null;
     return {
       x: Math.round(Math.max(0, Math.min(1, x)) * 10000) / 10000,
@@ -390,12 +549,27 @@
     }
     estado.palcoEl = palco;
 
+    if (!visor.querySelector('#crd-cursor-local')) {
+      const cur = document.createElement('div');
+      cur.id = 'crd-cursor-local';
+      cur.className = 'crd-cursor-local';
+      cur.hidden = estado.modoControle !== 'trackpad';
+      cur.setAttribute('aria-hidden', 'true');
+      cur.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 2l14 10-6.2 1.2L9.2 20 4 2z" fill="#fff" stroke="#0f172a" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+      visor.appendChild(cur);
+      estado.cursorEl = cur;
+    } else {
+      estado.cursorEl = visor.querySelector('#crd-cursor-local');
+    }
+
     if (!visor.querySelector('.crd-kbd-wrap')) {
       const kWrap = document.createElement('div');
       kWrap.className = 'crd-kbd-wrap';
       kWrap.id = 'crd-kbd-wrap';
       kWrap.innerHTML = `
         <div class="crd-teclas-esp">
+          <button type="button" data-crd-clip="colar" aria-label="Colar do celular no PC">📋 Colar</button>
+          <button type="button" data-crd-clip="copiar" aria-label="Copiar do PC para o celular">📥 Copiar</button>
           <button type="button" data-crd-key="Escape">Esc</button>
           <button type="button" data-crd-key="Tab">Tab</button>
           <button type="button" data-crd-combo="win">Win</button>
@@ -419,6 +593,27 @@
 
       kWrap.addEventListener('click', e => {
         e.stopPropagation();
+        const btClip = e.target.closest('[data-crd-clip]');
+        if (btClip) {
+          const ac = btClip.dataset.crdClip;
+          if (ac === 'colar') {
+            colarDoCelularNoPC().then(ok => {
+              if (ok && window.dispatchEvent) window.dispatchEvent(new CustomEvent('gpc:aviso', { detail: { ic: 'copiar', txt: 'Colado no PC (Ctrl+V)!' } }));
+            });
+          } else if (ac === 'copiar') {
+            copiarDoPCParaCelular().then(res => {
+              if (res && res.ok) {
+                const msg = res.copiado ? 'Copiado do PC para o iPhone!' : ('Área de transferência do PC: ' + res.texto.slice(0, 80));
+                if (!res.copiado) prompt('Texto copiado do PC (selecione para copiar):', res.texto);
+                window.dispatchEvent(new CustomEvent('gpc:aviso', { detail: { ic: 'copiar', txt: msg } }));
+              } else {
+                window.dispatchEvent(new CustomEvent('gpc:aviso', { detail: { ic: 'info', txt: 'Área de transferência do PC vazia' } }));
+              }
+            });
+          }
+          if (navigator.vibrate) navigator.vibrate(12);
+          return;
+        }
         const btK = e.target.closest('[data-crd-key]');
         if (btK) {
           enviarTecla(btK.dataset.crdKey);
@@ -513,6 +708,7 @@
       if (e.ctrlKey || e.metaKey) {
         const fator = e.deltaY < 0 ? 1.16 : 0.86;
         zoomEmPonto(vp.scale * fator, e.clientX, e.clientY);
+        agendarAtualizacaoRoi();
         return;
       }
       const c = coordsRelNoVisor(visor, e.clientX, e.clientY);
@@ -531,7 +727,7 @@
 
     // --- Máquina de Gestos Touch Estilo Google Chrome Remote Desktop ---
     let g = {
-      modo: null, // 'one' | 'pan' | 'drag' | 'trackpad_move' | 'two_decide' | 'pinch' | 'scroll' | 'long_done'
+      modo: null, // 'one' | 'pan' | 'drag' | 'trackpad_move' | 'two_decide' | 'pinch' | 'scroll' | 'three' | 'long_done'
       sx: 0, sy: 0, lx: 0, ly: 0,
       armado: false,
       downEnviado: false,
@@ -540,7 +736,8 @@
       ultTapTs: 0, ultTapX: 0, ultTapY: 0,
       d0: 0, s0: 1, tx0: 0, ty0: 0,
       mx0: 0, my0: 0, lmx: 0, lmy: 0,
-      twoStartTs: 0, twoMoved: false
+      twoStartTs: 0, twoMoved: false,
+      threeStartTs: 0, threeMoved: false
     };
 
     const limparTimers = () => {
@@ -601,6 +798,14 @@
         g.my0 = g.lmy = (a.clientY + b.clientY) / 2;
         g.twoStartTs = performance.now();
         g.twoMoved = false;
+      } else if (e.touches.length === 3) {
+        if (g.downEnviado) {
+          enviarControle({ t: 'up', b: 0 });
+          g.downEnviado = false;
+        }
+        g.modo = 'three';
+        g.threeStartTs = performance.now();
+        g.threeMoved = false;
       }
     };
 
@@ -647,12 +852,14 @@
           vp.ty += (y - g.ly);
           aplicarTransformViewport(false);
         } else if (g.modo === 'drag') {
+          const dxD = x - g.lx, dyD = y - g.ly;
+          if (estado.modoControle === 'trackpad') moverCursorLocal(dxD * 1.65, dyD * 1.65);
           const agora = performance.now();
           if (agora - ultimoMove >= 16) {
             ultimoMove = agora;
             if (estado.modoControle === 'trackpad') {
               const sens = 1.65;
-              enviarControle({ t: 'rmove', dx: (x - g.lx) * sens, dy: (y - g.ly) * sens });
+              enviarControle({ t: 'rmove', dx: dxD * sens, dy: dyD * sens });
             } else {
               const c = coordsRelNoVisor(visor, x, y);
               if (c) enviarControle({ t: 'move', x: c.x, y: c.y });
@@ -662,6 +869,7 @@
           const dxRaw = x - g.lx, dyRaw = y - g.ly;
           const vel = Math.hypot(dxRaw, dyRaw);
           const ganho = Math.min(3.4, 1.35 + vel * 0.06);
+          moverCursorLocal(dxRaw * ganho, dyRaw * ganho);
           const agora = performance.now();
           if (agora - ultimoMove >= 14) {
             ultimoMove = agora;
@@ -773,6 +981,12 @@
         }
         mostrarRipple(visor, g.mx0, g.my0, 'rclick');
         if (navigator.vibrate) navigator.vibrate([18, 25, 18]);
+      } else if (g.modo === 'three' && e.touches.length === 0 && !g.threeMoved && (performance.now() - g.threeStartTs) < 380) {
+        // Toque rápido com 3 dedos = Ocultar/Mostrar barra superior (tela 100% imersiva)
+        alternarBarraOculta();
+        if (navigator.vibrate) navigator.vibrate([12, 20, 12]);
+      } else if ((g.modo === 'pinch' || g.modo === 'pan') && e.touches.length === 0) {
+        agendarAtualizacaoRoi();
       }
 
       if (e.touches.length === 0) g.modo = null;
@@ -827,6 +1041,28 @@
     estado.badgeEl = document.getElementById('crd-status-pill') || document.getElementById('rtc-stats-pill');
   }
 
+  async function montarIceServers(cx) {
+    const iceServers = [
+      { urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }
+    ];
+    const turnLocal = obterTurnConfig();
+    if (turnLocal) iceServers.push(turnLocal);
+    if (cx && cx.pedirWebrtc && !cx.demo) {
+      try {
+        const st = await cx.pedirWebrtc('webrtc_status', {}, { tempo: 1400 });
+        if (st && Array.isArray(st.iceServers)) {
+          for (const srv of st.iceServers) {
+            if (!srv || !srv.urls) continue;
+            const u = Array.isArray(srv.urls) ? srv.urls.join(',') : String(srv.urls);
+            const jaTem = iceServers.some(x => (Array.isArray(x.urls) ? x.urls.join(',') : String(x.urls)) === u);
+            if (!jaTem) iceServers.push(srv);
+          }
+        }
+      } catch (_) {}
+    }
+    return { iceServers, turnLocal };
+  }
+
   async function conectar(cx, visor, opts) {
     opts = opts || {};
     if (!visor) return false;
@@ -858,9 +1094,8 @@
     const imgAntiga = visor.querySelector('#img-tela');
     if (imgAntiga) imgAntiga.style.display = 'none';
 
-    const iceServers = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
-    const turn = obterTurnConfig();
-    if (turn) iceServers.push(turn);
+    const { iceServers, turnLocal: turn } = await montarIceServers(cx);
+    if (!estado.conectando) return false;
 
     const pc = new RTCPeerConnection({ iceServers });
     estado.pc = pc;
@@ -907,6 +1142,16 @@
         const d = JSON.parse(ev.data);
         if (d.t === 'pong' && d.ts) {
           estado.ultimoRtt = Math.max(1, Math.round(performance.now() - d.ts));
+        } else if (d.t === 'roi_ack') {
+          if (d.ativo && d.x1 > d.x0 && d.y1 > d.y0) {
+            estado.roiAtivo = { x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1 };
+          } else {
+            estado.roiAtivo = null;
+          }
+          posicionarVideoRoi();
+          atualizarStatusUI();
+        } else if (d.t === 'clip_val') {
+          if (typeof estado.clipResolver === 'function') estado.clipResolver(d.s || '');
         }
       } catch (e) {}
     };
@@ -986,11 +1231,17 @@
 
   function desconectar(restaurarImg) {
     clearTimeout(estado.timeoutTimer);
+    clearTimeout(estado.roiTimer);
     clearInterval(estado.statsTimer);
     clearInterval(estado.pingTimer);
     estado.timeoutTimer = null;
+    estado.roiTimer = null;
     estado.statsTimer = null;
     estado.pingTimer = null;
+    estado.roiAtivo = null;
+    estado.baseNatW = 0;
+    estado.baseNatH = 0;
+    posicionarVideoRoi();
 
     estado.limparListeners.forEach(fn => { try { fn(); } catch (e) {} });
     estado.limparListeners = [];
@@ -1022,6 +1273,10 @@
 
   function definirMonitor(m) {
     estado.monitor = Number(m != null ? m : 0);
+    estado.roiAtivo = null;
+    estado.baseNatW = 0;
+    estado.baseNatH = 0;
+    clearTimeout(estado.roiTimer);
     resetarZoom(true);
     return enviarControle({ t: 'monitor', m: estado.monitor });
   }
@@ -1108,6 +1363,10 @@
     capturarFrameJpeg,
     obterTurnConfig,
     salvarTurnConfig,
+    sincronizarTurnComPC,
+    alternarBarraOculta,
+    colarDoCelularNoPC,
+    copiarDoPCParaCelular,
     ativo: () => !!(estado.conectado || estado.conectando),
     conectado: () => !!estado.conectado,
     audioAtivo
@@ -1161,9 +1420,8 @@
     camRtc.onFallback = opts.onFallback || null;
     camRtc.onEstado = opts.onEstado || null;
 
-    const iceServers = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
-    const turn = obterTurnConfig();
-    if (turn) iceServers.push(turn);
+    const { iceServers, turnLocal: turn } = await montarIceServers(cx);
+    if (!camRtc.conectando) return false;
 
     const pc = new RTCPeerConnection({ iceServers });
     camRtc.pc = pc;

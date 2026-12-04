@@ -7,7 +7,7 @@
 
   const PADRAO = {
     nome: 'Baixa Tudo', fundo: '#08080a', brilho: '#ff670a', brilho2: '#ff3d00', texto: '#ffffff', destaque: '#ff670a',
-    vidro: 7.5, desfoque: 20, borda: 17, raio: 1, tamanho: 100, animado: false, escalaTxt: 'padrao', altoContraste: false
+    vidro: 7.5, desfoque: 20, borda: 17, raio: 1, tamanho: 100, animado: false, escalaTxt: 'padrao', altoContraste: false, modoAutoClaro: false
   };
 
   const PRONTOS = [
@@ -68,12 +68,23 @@
     n.raio = limitar(+n.raio || 1, .2, 1.6); n.tamanho = limitar(+n.tamanho || 100, 85, 125); n.animado = !!n.animado;
     n.escalaTxt = ['padrao', 'grande', 'extra'].includes(n.escalaTxt) ? n.escalaTxt : 'padrao';
     n.altoContraste = !!n.altoContraste;
+    n.modoAutoClaro = !!n.modoAutoClaro;
     return n;
+  }
+
+  const mqClaro = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
+  function temaEfetivo(t) {
+    if (t.modoAutoClaro && mqClaro && mqClaro.matches && luminancia(hexRgb(t.fundo)) <= .45) {
+      const nuvem = PRONTOS.find(p => p.nome && p.nome.includes('Claro')) || { fundo: '#e9edf3', brilho: '#b8c6e0', brilho2: '#d7deea', texto: '#0b1f4b', destaque: '#0b1f4b' };
+      return Object.assign({}, t, { fundo: nuvem.fundo, brilho: nuvem.brilho, brilho2: nuvem.brilho2, texto: nuvem.texto, destaque: nuvem.destaque });
+    }
+    return t;
   }
 
   function aplicar(t) {
     t = normalizar(t);
-    const raiz = document.documentElement.style, f = hexRgb(t.fundo), claro = luminancia(f) > .45;
+    const ef = temaEfetivo(t);
+    const raiz = document.documentElement.style, f = hexRgb(ef.fundo), claro = luminancia(f) > .45;
     const preto = [0, 0, 0], branco = [255, 255, 255];
     const [h, s, l] = rgbHsl(f);
     const f0 = claro ? misturar(f, preto, .1) : misturar(f, preto, .62);
@@ -81,17 +92,17 @@
     const f3 = claro ? misturar(f, branco, .35) : hslRgb(h, s, limitar(l + .08, 0, 1));
     const f4 = claro ? misturar(f, branco, .6) : hslRgb(h, s, limitar(l + .17, 0, 1));
     // texto em cima do destaque: o que tiver mais contraste entre o fundo, branco e quase preto
-    const opcoes = [t.fundo, '#ffffff', '#0b1020'];
-    const sobre = opcoes.reduce((m, c) => contraste(c, t.destaque) > contraste(m, t.destaque) ? c : m, opcoes[0]);
+    const opcoes = [ef.fundo, '#ffffff', '#0b1020'];
+    const sobre = opcoes.reduce((m, c) => contraste(c, ef.destaque) > contraste(m, ef.destaque) ? c : m, opcoes[0]);
     const vars = {
       '--f0': trio(f0), '--f1': trio(f1), '--f2': trio(f), '--f3': trio(f3), '--f4': trio(f4),
-      '--br': trio(hexRgb(t.brilho)), '--br2': trio(hexRgb(t.brilho2)), '--tx': trio(hexRgb(t.texto)),
-      '--ds': trio(hexRgb(t.destaque)), '--sobre-ds': trio(hexRgb(sobre)),
+      '--br': trio(hexRgb(ef.brilho)), '--br2': trio(hexRgb(ef.brilho2)), '--tx': trio(hexRgb(ef.texto)),
+      '--ds': trio(hexRgb(ef.destaque)), '--sobre-ds': trio(hexRgb(sobre)),
       '--vidro-a': (t.vidro / 100).toFixed(3), '--borda-a': (t.borda / 100).toFixed(3),
       '--desfoque': t.desfoque + 'px', '--raio-f': String(t.raio)
     };
     for (const k in vars) raiz.setProperty(k, vars[k]);
-    raiz.colorScheme = luminancia(hexRgb(t.texto)) > .5 ? 'dark' : 'light';
+    raiz.colorScheme = luminancia(hexRgb(ef.texto)) > .5 ? 'dark' : 'light';
     raiz.zoom = t.tamanho === 100 ? '' : String(t.tamanho / 100);
     document.documentElement.dataset.escala = t.escalaTxt;
     document.documentElement.dataset.contraste = t.altoContraste ? 'alto' : 'normal';
@@ -139,6 +150,9 @@
   }
 
   atual = aplicar(carregar());
+  if (mqClaro && mqClaro.addEventListener) {
+    mqClaro.addEventListener('change', () => { if (atual && atual.modoAutoClaro) aplicar(atual); });
+  }
 
   window.Tema = {
     PADRAO, PRONTOS, atual: () => Object.assign({}, atual), aplicar, salvar, surpresa, codigo, lerCodigo, contraste,

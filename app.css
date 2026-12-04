@@ -1,6 +1,4 @@
-/* Gerenciador PC - design system: azul-marinho + branco, vidro, Calibri, cantos arredondados */
-@font-face { font-family: "Carlito"; src: local("Calibri"), url("fonts/carlito-Regular.woff") format("woff"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Carlito"; src: local("Calibri Bold"), local("Calibri-Bold"), url("fonts/carlito-Bold.woff") format("woff"); font-weight: 700; font-display: swap; }
+/* Gerenciador PC - design system: Liquid Glass, SF Pro / fonte nativa do sistema, cantos arredondados */
 
 :root {
   /* Tema: tudo deriva destas cores (trios R, G, B). O pincel nos Ajustes troca estes valores. */
@@ -2822,6 +2820,92 @@ button:disabled,
     transition: none !important;
   }
 }
+
+/* --- Melhorias v1.9: Barra ocultável (3 dedos), Cursor Local Trackpad, Zoom HD, Aviso USB e Teste WoL --- */
+.crd-shell.crd-bar-oculta .crd-bar {
+  display: none;
+}
+.crd-bar-reabrir {
+  display: none;
+  position: absolute;
+  top: calc(8px + env(safe-area-inset-top, 0px));
+  right: 10px;
+  z-index: 38;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(10, 18, 36, 0.72);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
+}
+.crd-shell.crd-bar-oculta .crd-bar-reabrir {
+  display: inline-flex;
+}
+.crd-cursor-local {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 22;
+  pointer-events: none;
+  will-change: transform;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.65));
+}
+.crd-zoom-tag.hd {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: rgba(52, 211, 153, 0.55);
+  color: #6ee7b7;
+}
+.ponte-usb-tag {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 1.45;
+  vertical-align: middle;
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(251, 191, 36, 0.38);
+  color: #fde68a;
+}
+.ponte-usb-aviso {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 1.35;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.34);
+  color: var(--branco-90, #fff);
+}
+.wol-teste-res {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(var(--tx), 0.06);
+  border: 1px solid rgba(var(--tx), 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wol-teste-res[hidden] {
+  display: none;
+}
+.wol-teste-tit {
+  font-size: 13px;
+  font-weight: 700;
+  color: #34d399;
+}
+
 
 
 
