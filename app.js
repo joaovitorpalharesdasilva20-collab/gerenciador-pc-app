@@ -96,8 +96,11 @@
   };
   const ha = ts => { const s = (Date.now() - ts) / 1000; return s < 60 ? 'agora' : 'há ' + duracao(s); };
   const btn = (ic, dica, cls, attrs) => `<button class="bt ${cls || ''}" data-dica="${esc(dica)}" aria-label="${esc(dica)}" ${attrs || ''}>${I(ic)}</button>`;
+  const btnLbl = (ic, rotulo, dica, cls, attrs) => `<button type="button" class="bt bt-mob-lbl ${cls || ''}" data-dica="${esc(dica || rotulo)}" aria-label="${esc(dica || rotulo)}" ${attrs || ''}>${I(ic)}<span>${esc(rotulo)}</span></button>`;
+  const btnRow = (ic, rotulo, dica, cls, attrs) => `<button type="button" class="bt bt-lbl-row ${cls || ''}" data-dica="${esc(dica || rotulo)}" aria-label="${esc(dica || rotulo)}" ${attrs || ''}>${I(ic)}<span>${esc(rotulo)}</span></button>`;
+  const faixaNivel = (pct, warn, crit) => pct == null ? '' : (pct >= (crit || 85) ? 'nivel-critico' : (pct >= (warn || 65) ? 'nivel-aviso' : 'nivel-ok'));
   const barra = (pct, cls) => `<div class="barra ${cls || ''}"><i style="width:${Math.max(0, Math.min(100, pct || 0))}%"></i></div>`;
-  const cab = (ic, dica, direita) => `<div class="cab"><div class="titulo" data-dica="${esc(dica)}" aria-label="${esc(dica)}" role="img">${I(ic)}</div><div class="esp"></div>${direita || ''}</div>`;
+  const cab = (ic, dica, direita) => `<div class="cab"><div class="titulo" data-dica="${esc(dica)}" aria-hidden="true">${I(ic)}</div><span class="cab-titulo">${esc(dica)}</span><div class="esp"></div>${direita || ''}</div>`;
   const carregando = () => `<div class="vazio"><span class="digitando"><i></i><i></i><i></i></span></div>`;
   const vazio = (ic, texto) => `<div class="vazio">${I(ic, 'g')}<span>${esc(texto)}</span></div>`;
 
@@ -116,17 +119,34 @@
     return `<svg width="${tamanho}" height="${tamanho}" viewBox="0 0 ${tamanho} ${tamanho}" aria-hidden="true" style="display:block">
       <circle cx="${tamanho / 2}" cy="${tamanho / 2}" r="${r}" fill="none" stroke="currentColor" stroke-opacity=".14" stroke-width="${espessura}"/>
       <circle cx="${tamanho / 2}" cy="${tamanho / 2}" r="${r}" fill="none" style="stroke:var(--destaque)" stroke-width="${espessura}" stroke-linecap="round" stroke-dasharray="${c * p / 100} ${c}" transform="rotate(-90 ${tamanho / 2} ${tamanho / 2})"/>
-      ${centro ? `<text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" fill="currentColor" font-family="Calibri, Carlito, sans-serif" font-weight="700" font-size="${tamanho / 3.4}">${centro}</text>` : ''}</svg>`;
+      ${centro ? `<text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" fill="currentColor" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif" font-weight="700" font-size="${tamanho / 3.4}">${centro}</text>` : ''}</svg>`;
   }
 
   /* ------------------------------------------------------------------ avisos, dicas e folhas */
   function aviso(ic, texto, ms) {
+    const box = $('#avisos');
+    if (!box) return;
+    const ehErro = ic === 'erro';
+    // Evita empilhamento de toasts informativos cobrindo a tela no celular
+    if (!ehErro) {
+      box.querySelectorAll('.aviso:not(.erro-persist)').forEach(n => n.remove());
+    }
     const el = document.createElement('div');
-    el.className = 'aviso'; el.innerHTML = I(ic) + '<span>' + esc(texto) + '</span>';
-    $('#avisos').appendChild(el);
-    setTimeout(() => el.remove(), ms || 3800);
+    const icCls = (ic === 'ok' || ic === 'confirmar') ? 'ic-bounce' : '';
+    el.className = 'aviso' + (ehErro ? ' erro-persist' : '');
+    el.setAttribute('role', ehErro ? 'alert' : 'status');
+    el.innerHTML = `<span class="${icCls}" style="display:inline-flex">${I(ic)}</span><span style="flex:1">${esc(texto)}</span>`
+      + (ehErro ? `<button type="button" class="aviso-fechar" aria-label="Fechar alerta">✕</button>` : '');
+    if (ehErro) {
+      const bf = el.querySelector('.aviso-fechar');
+      if (bf) bf.addEventListener('click', () => el.remove());
+      box.appendChild(el);
+      return; // Apple Accessibility: alertas de erro permanecem visíveis até o usuário fechar
+    }
+    box.appendChild(el);
+    setTimeout(() => el.remove(), ms || 3200);
   }
-  const erro = e => aviso('erro', e && e.message ? e.message : String(e), 5200);
+  const erro = e => aviso('erro', e && e.message ? e.message : String(e));
 
   let resolverFolha = null;
   let ultimoFocoFolha = null;
@@ -219,7 +239,7 @@
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
       const act = document.activeElement;
       if (!act || ['INPUT', 'TEXTAREA', 'SELECT'].includes(act.tagName)) return;
-      const grupo = act.closest('#barra, #trilho, .segmentos, .menu-grade, .crd-pop.aberto, .crd-bar, .escala-seg, .hw-abas, .diagrama-hw-abas-esq, .hw-modo-grupo');
+      const grupo = act.closest('#barra, #trilho, .segmentos, .menu-grade, .crd-pop.aberto, .crd-bar, #crd-dock-mob, .escala-seg, .hw-abas, .diagrama-hw-abas-esq, .hw-modo-grupo');
       if (!grupo) return;
       const itens = focaveisEm(grupo);
       const idx = itens.indexOf(act);
@@ -375,8 +395,8 @@
     clearTimeout(dicaTimer);
     const el = e.target.closest('[data-dica]');
     if (!el) { esconderDica(); return; }
-    // Apple HIG Eyes/Pointing: atraso inteligente (420ms) para tooltips suplementares sem poluir o olhar
-    dicaTimer = setTimeout(() => mostrarDica(el), 420);
+    // Apple HIG Eyes/Pointing: atraso longo (550ms) para tooltips não piscarem ao mover o mouse
+    dicaTimer = setTimeout(() => mostrarDica(el), 550);
   });
   ['pointerdown', 'scroll'].forEach(ev => document.addEventListener(ev, esconderDica, { passive: true }));
 
@@ -737,10 +757,10 @@
       <div class="luzes">
         ${pillPonteBat}
         ${prefs.voz ? `<button type="button" class="luz voz-topo" data-a="voz-rapida" data-dica="Falar comando de voz" aria-label="Falar comando de voz">${I('microfone')}</button>` : ''}
-        <button type="button" class="luz ${pagina === 'assistente' ? 'on' : ''}" data-ir="assistente" data-dica="Assistente IA" aria-label="Assistente IA">${I('assistente')}</button>
+        <button type="button" class="luz luz-assist-topo ${pagina === 'assistente' ? 'on' : ''}" data-ir="assistente" data-dica="Assistente IA" aria-label="Assistente IA">${I('assistente')}</button>
         <button type="button" class="luz ocultar-mobile" data-a="qr-celular" data-dica="Conectar celular por QR Code" aria-label="Conectar celular por QR Code">${I('qrcode')}</button>
         <button type="button" class="luz ajuda ocultar-mobile ${viuAjuda() ? '' : 'chamando'}" data-a="ajuda" data-dica="Ajuda em vídeo" aria-label="Ajuda em vídeo">${I('ajuda')}</button>
-        <div class="luz ${cx && cx.online ? 'on' : ''}" data-dica="${cx && cx.online ? 'Conexão segura ativa' : 'Sem conexão com o servidor'}" role="img" aria-label="Conexão">${I('conexao')}</div>
+        <div class="luz luz-nuvem-topo ${cx && cx.online ? 'on' : ''}" data-dica="${cx && cx.online ? 'Conexão segura ativa' : 'Sem conexão com o servidor'}" role="img" aria-label="Conexão">${I('conexao')}</div>
         <div class="luz ocultar-mobile ${espOnline() ? 'on' : ''}" data-dica="${espOnline() ? 'Ponte de ligação online' : 'Ponte de ligação offline'}" role="img" aria-label="Ponte">${I('ponte')}</div>
       </div>`;
   }
@@ -1489,15 +1509,16 @@
       const cls = on ? 'ligado' : est === 'ligando' ? 'ligando' : 'apagado';
       const traco = est === 'repouso' ? 'stroke-dasharray="4 14"' : est === 'ligando' ? 'stroke-dasharray="150 600"' : '';
       const subt = on && r ? `ligado há ${duracao(r.uptime_s)}` : cx && cx.estado ? 'última notícia ' + ha(cx.estado.ts) : '';
+      const ROT_ENERGIA = { desligar: 'Desligar', reiniciar: 'Reiniciar', hibernar: 'Hibernar', suspender: 'Suspender', bloquear: 'Bloquear', desbloquear: 'Destravar' };
       const acoes = on
-        ? '<div class="acoes-energia">' + ['desligar', 'reiniciar', 'hibernar', 'suspender', 'bloquear', 'desbloquear'].map(m => btn(m === 'desbloquear' ? 'trava' : m, m === 'desbloquear' ? 'Desbloquear PC' : nomeIcone(m), '', `data-energia="${m}"`)).join('') + '</div>'
+        ? '<div class="acoes-energia">' + ['desligar', 'reiniciar', 'hibernar', 'suspender', 'bloquear', 'desbloquear'].map(m => btnLbl(m === 'desbloquear' ? 'trava' : m, ROT_ENERGIA[m], m === 'desbloquear' ? 'Desbloquear PC' : nomeIcone(m), m === 'desligar' ? 'perigo' : '', `data-energia="${m}"`)).join('') + '</div>'
         : est === 'ligando' ? '' : btn('ligar', 'Ligar à distância', 'g cheio texto', 'data-a="ligar" style="padding:0 26px"').replace('</button>', '<span>Ligar</span></button>');
       const h = historico && historico.amostras ? historico.amostras.slice(-48) : [];
       const tile = (icn, dicaT, valor, unid, pct, serie, extra, acao, liveKey, extraKey) => `
         <div class="metrica ${on ? '' : 'suave'} ${acao ? 'clicavel' : ''}" data-dica="${esc(dicaT)}" ${acao ? `data-a="${acao}"` : ''}>
           <div class="topo">${I(icn)}<span class="peq suave"${extraKey ? ` data-live="${extraKey}"` : ''}>${extra || ''}</span></div>
           <div class="num"><span${liveKey ? ` data-live="${liveKey}"` : ''}>${valor}</span><small>${unid || ''}</small></div>
-          ${pct != null ? `<div class="barra fina"><i${liveKey ? ` data-live-bar="${liveKey}"` : ''} style="width:${Math.max(0, Math.min(100, pct || 0))}%"></i></div>` : ''}
+          ${pct != null ? `<div class="barra fina ${faixaNivel(pct, icn === 'temp' ? 72 : 68, icn === 'temp' ? 85 : 88)}"><i${liveKey ? ` data-live-bar="${liveKey}"` : ''} style="width:${Math.max(0, Math.min(100, pct || 0))}%"></i></div>` : ''}
           ${serie ? grafico(serie, { cls: 'faisca', altura: 34, max: 100 }) : ''}
         </div>`;
       const rr = on && r ? r : null;
@@ -1568,7 +1589,7 @@
             <button type="button" class="atalho-pol" data-ir="tela">${I('tela')}<span>Tela 60 FPS</span></button>
             <button type="button" class="atalho-pol" data-ir="mouse">${I('mouse')}<span>Mouse/Tecl.</span></button>
             <button type="button" class="atalho-pol" data-ir="webcam">${I('camera')}<span>Webcam</span></button>
-            <button type="button" class="atalho-pol" data-ir="saude">${I('saude')}<span>Setup 3D</span></button>
+            <button type="button" class="atalho-pol" data-a="ir-setup-3d">${I('saude')}<span>Setup 3D</span></button>
           </div>
         </section>
         ${htmlCardPonteMotorola()}
@@ -1847,7 +1868,7 @@
     html() {
       if (!pcLigado()) return offline();
       const seg = ['instalados', 'atualizacoes', 'atalhos'].map(a => btn(a, nomeIcone(a), abaApps === a ? 'ativo' : '', `data-aba="${a}"`)).join('');
-      const busca = `<div class="campo" style="flex:1;min-width:180px">${I('buscar')}<input id="busca-apps" type="search" placeholder="Buscar" value="${esc(buscaApps)}" aria-label="Buscar"></div>`;
+      const busca = `<div class="campo campo-busca" style="flex:1;min-width:180px">${I('buscar')}<input id="busca-apps" type="search" placeholder="Buscar aplicativo…" value="${esc(buscaApps)}" aria-label="Buscar aplicativo">${buscaApps ? '<button type="button" class="bt-limpar-busca" data-limpar-busca="apps" aria-label="Limpar busca">✕</button>' : ''}</div>`;
       let corpo = carregando();
       const filtro = l => buscaApps ? l.filter(a => a.nome.toLowerCase().includes(buscaApps.toLowerCase())) : l;
       if (abaApps === 'instalados' && cache.apps) {
@@ -1881,7 +1902,7 @@
     if (abaApps === 'atalhos' && (forcar || !cache.atalhos)) { if (forcar) { cache.atalhos = null; fim(); } cx.pedir('atalhos', {}, { tempo: 40000 }).then(r => { cache.atalhos = r; fim(); }).catch(erro); }
   }
 
-  let telaAuto = false, telaMonitor = 0, telaUltima = null, telaBuscando = false, telaImersiva = true;
+  let telaAuto = false, telaMonitor = 0, telaMonitorEscolhido = false, telaUltima = null, telaBuscando = false, telaImersiva = true;
 
   const CRD_SVG = {
     voltar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
@@ -1909,6 +1930,12 @@
       btModo.setAttribute('aria-label', modo === 'trackpad' ? 'Modo Trackpad (toque para Toque Direto)' : 'Modo Toque Direto (toque para Trackpad)');
       btModo.dataset.dica = modo === 'trackpad' ? 'Modo Trackpad ativo' : 'Modo Toque Direto ativo';
     }
+    const btModoMob = $('#crd-mob-modo');
+    if (btModoMob) {
+      btModoMob.classList.toggle('ativo', modo === 'trackpad');
+      btModoMob.textContent = modo === 'trackpad' ? '🖱️' : '👆';
+      btModoMob.setAttribute('aria-label', modo === 'trackpad' ? 'Modo Trackpad ativo' : 'Modo Toque Direto ativo');
+    }
     const btAudio = $('#crd-btn-audio');
     if (btAudio) {
       btAudio.innerHTML = audioOn ? CRD_SVG.audioOn : CRD_SVG.audioOff;
@@ -1925,6 +1952,9 @@
   PAG.tela = {
     html() {
       if (!pcLigado()) return offline();
+      if (!telaMonitorEscolhido && window.innerWidth <= 780 && window.innerHeight > window.innerWidth) {
+        telaMonitor = 1; // Celular na vertical: foca no Monitor Principal legível em vez de esmagar 3 monitores em 88px
+      }
       const t = telaUltima;
       const ehDemo = !!(cx && cx.demo);
       const midiaInicial = ehDemo
@@ -2001,6 +2031,17 @@
 
         <button type="button" class="crd-bar-reabrir" data-a="crd-toggle-bar" aria-label="Mostrar barra de controles" data-dica="Mostrar barra (ou toque com 3 dedos)">⋯</button>
         <div class="visor crd-visor" id="visor" aria-label="Tela remota interativa">${midiaInicial}</div>
+        <nav class="crd-dock-mob" id="crd-dock-mob" aria-label="Controles rápidos com uma mão">
+          ${Array.from({ length: Math.min(numMons, 3) }, (_, i) => {
+            const n = i + 1;
+            return `<button type="button" class="crd-mob-btn ${telaMonitor === n ? 'ativo' : ''}" data-monitor="${n}" aria-label="Monitor ${n}">M${n}</button>`;
+          }).join('')}
+          <button type="button" class="crd-mob-btn ${telaMonitor === 0 ? 'ativo' : ''}" data-monitor="0" aria-label="Todos os monitores">Todos</button>
+          <span class="crd-mob-sep" aria-hidden="true"></span>
+          <button type="button" class="crd-mob-btn" data-a="crd-fit" aria-label="Ajustar zoom à tela">1:1</button>
+          <button type="button" class="crd-mob-btn" data-a="rtc-teclado" aria-label="Abrir teclado">⌨️</button>
+          <button type="button" class="crd-mob-btn ${modo === 'trackpad' ? 'ativo' : ''}" id="crd-mob-modo" data-a="crd-modo" aria-label="${modo === 'trackpad' ? 'Modo Trackpad ativo' : 'Modo Toque Direto ativo'}">${modo === 'trackpad' ? '🖱️' : '👆'}</button>
+        </nav>
       </div>`;
     },
     montar() {
@@ -2140,12 +2181,12 @@
         return `<div class="balao ia">${m.erro ? I('erro', 'p') : ''}${esc(m.texto)}${pend}${feitos || aprendeu ? `<div class="chips-acao">${feitos}${aprendeu}</div>` : ''}${m.viuTela ? `<div class="mini">${I('ver_tela', 'p')}</div>` : ''}</div>`;
       }).join('');
       const toggle = (ic, k, dicaT) => btn(ic, dicaT, prefs[k] ? 'ativo' : '', `data-pref="${k}"`);
-      return `<section class="cartao vidro">
+      return `<section class="cartao vidro chat-card-mob">
         <div class="linha" style="flex-wrap:wrap;margin-bottom:10px">
           ${btn(prefs.voz ? 'microfone' : 'microfone_off', prefs.voz ? 'Assistente de voz ativo' : 'Assistente de voz desativado', prefs.voz ? 'ativo' : '', 'data-pref="voz"')}
           ${toggle('ver_tela', 'verTela', prefs.verTela ? 'Visão da tela ativada' : 'Visão da tela desativada')}
           ${toggle('internet', 'internet', prefs.internet ? 'Internet ativada' : 'Internet desativada')}
-          <div style="flex:1"></div>${btn('lixeira', 'Apagar conversa', '', 'data-a="limpar-chat"')}
+          <div style="flex:1"></div>${btn('lixeira', 'Apagar conversa', 'perigo', 'data-a="limpar-chat"')}
         </div>
         <div class="chat" id="chat">${msgs || vazio('assistente', pcLigado() ? 'Pergunte qualquer coisa sobre o PC ou peça uma ação.' : 'O assistente funciona com o PC ligado.')}${pensando ? '<div class="balao ia"><span class="digitando"><i></i><i></i><i></i></span></div>' : ''}</div>
         <form class="entrada" id="form-chat" autocomplete="off">
@@ -2632,22 +2673,23 @@
     html() {
       const on = pcLigado();
       const esp = cx && cx.esp;
+      const ROT_CTRL = { desligar: 'Desligar', reiniciar: 'Reiniciar', hibernar: 'Hibernar', suspender: 'Suspender', bloquear: 'Bloquear' };
       return `<div class="grade">
         <section class="cartao vidro c6">${cab('energia', 'Energia')}
-          <div class="grupo-bt">${['desligar', 'reiniciar', 'hibernar', 'suspender', 'bloquear'].map(m => btn(m, nomeIcone(m), '', `data-energia="${m}"` + (on ? '' : ' disabled'))).join('')}</div></section>
+          <div class="grupo-bt">${['desligar', 'reiniciar', 'hibernar', 'suspender', 'bloquear'].map(m => btnLbl(m, ROT_CTRL[m], nomeIcone(m), m === 'desligar' ? 'perigo' : '', `data-energia="${m}"` + (on ? '' : ' disabled'))).join('')}</div></section>
         <section class="cartao vidro c6">${cab('ponte', 'Ligar à distância', `<span class="chip">${espOnline() ? 'online' : 'offline'}${esp && esp.led != null ? ' · LED ' + (esp.led ? 'aceso' : 'apagado') : ''}</span>`)}
-          <div class="grupo-bt">${btn('ligar', 'Ligar à distância', 'cheio', 'data-a="ligar"' + (on ? ' disabled' : ''))}${btn('pulso', 'Apertar botão', '', 'data-esp="pulso"')}${btn('wol', 'Wake-on-LAN', '', 'data-esp="wol"')}${btn('forcar', 'Forçar desligamento', 'perigo', 'data-esp="forcar"')}</div></section>
+          <div class="grupo-bt" style="grid-template-columns:repeat(2,minmax(0,1fr))">${btnLbl('ligar', 'Ligar PC', 'Ligar à distância', 'cheio', 'data-a="ligar"' + (on ? ' disabled' : ''))}${btnLbl('pulso', 'Botão', 'Apertar botão', '', 'data-esp="pulso"')}${btnLbl('wol', 'Wake-on-LAN', 'Enviar Wake-on-LAN', '', 'data-esp="wol"')}${btnLbl('forcar', 'Forçar', 'Forçar desligamento', 'perigo', 'data-esp="forcar"')}</div></section>
         <section class="cartao vidro c6">${cab('agendar', 'Desligar com timer')}
           <div class="linha"><input type="range" id="timer" min="5" max="240" step="5" value="${minutosTimer}" aria-label="Minutos"><b id="timer-txt" style="min-width:76px;text-align:right">${duracao(minutosTimer * 60)}</b></div>
-          <div class="linha" style="margin-top:14px;justify-content:flex-end">${btn('cancelar', 'Cancelar desligamento', '', 'data-energia="cancelar"' + (on ? '' : ' disabled'))}${btn('agendar', 'Agendar', 'cheio', 'data-a="agendar"' + (on ? '' : ' disabled'))}</div></section>
+          <div class="linha" style="margin-top:14px;justify-content:flex-end;gap:8px">${btnRow('cancelar', 'Cancelar', 'Cancelar desligamento', '', 'data-energia="cancelar"' + (on ? '' : ' disabled'))}${btnRow('agendar', 'Agendar', 'Agendar desligamento', 'cheio', 'data-a="agendar"' + (on ? '' : ' disabled'))}</div></section>
         <section class="cartao vidro c6">${cab('play', 'Mídia')}
           <div class="grupo-bt" style="grid-template-columns:repeat(3,1fr)">
-            ${btn('anterior', 'Anterior', '', 'data-midia="anterior"' + (on ? '' : ' disabled'))}
-            ${btn(midiaTocando ? 'pause' : 'play', midiaTocando ? 'Pausar' : 'Tocar / Pausar', 'destaque', 'data-midia="play" data-dica="Tocar ou Pausar"' + (on ? '' : ' disabled'))}
-            ${btn('proxima', 'Próxima', '', 'data-midia="proxima"' + (on ? '' : ' disabled'))}
-            ${btn('vol_menos', 'Vol -', '', 'data-midia="vol_menos"' + (on ? '' : ' disabled'))}
-            ${btn('mudo', 'Mudo', '', 'data-midia="mudo"' + (on ? '' : ' disabled'))}
-            ${btn('vol_mais', 'Vol +', '', 'data-midia="vol_mais"' + (on ? '' : ' disabled'))}
+            ${btnLbl('anterior', 'Anterior', 'Anterior', '', 'data-midia="anterior"' + (on ? '' : ' disabled'))}
+            ${btnLbl(midiaTocando ? 'pause' : 'play', midiaTocando ? 'Pausar' : 'Tocar', 'Tocar ou Pausar', 'destaque', 'data-midia="play"' + (on ? '' : ' disabled'))}
+            ${btnLbl('proxima', 'Próxima', 'Próxima', '', 'data-midia="proxima"' + (on ? '' : ' disabled'))}
+            ${btnLbl('vol_menos', 'Vol −', 'Diminuir volume', '', 'data-midia="vol_menos"' + (on ? '' : ' disabled'))}
+            ${btnLbl('mudo', 'Mudo', 'Silenciar', '', 'data-midia="mudo"' + (on ? '' : ' disabled'))}
+            ${btnLbl('vol_mais', 'Vol +', 'Aumentar volume', '', 'data-midia="vol_mais"' + (on ? '' : ' disabled'))}
           </div></section>
         <section class="cartao vidro c12">${cab('site', 'Abrir site no PC')}
           <form class="linha" id="form-site"><div class="campo" style="flex:1">${I('site', 'p')}<input id="site" type="url" inputmode="url" placeholder="youtube.com" aria-label="Endereço"></div>${btn('abrir', 'Abrir no PC', 'cheio', 'type="submit"' + (on ? '' : ' disabled'))}</form></section>
@@ -2666,7 +2708,7 @@
         <section class="cartao vidro c6">${cab('teclado', 'Escrever no PC')}
           <div class="col"><span class="suave peq">Escreve na janela que está na frente do PC (ou traga uma janela para frente na lista ao lado).</span>
           <textarea class="campo" id="digitar-txt" rows="3" placeholder="Texto para escrever no PC" aria-label="Texto para escrever no PC"></textarea>
-          <div class="linha" style="justify-content:flex-end">${btn('teclado', 'Escrever', '', 'data-a="digitar"' + (on ? '' : ' disabled'))}${btn('enviar', 'Escrever e enviar (Enter)', 'cheio', 'data-a="digitar-enviar"' + (on ? '' : ' disabled'))}</div></div></section>
+          <div class="linha" style="justify-content:flex-end;gap:8px">${btnRow('teclado', 'Escrever', 'Escrever no PC', '', 'data-a="digitar"' + (on ? '' : ' disabled'))}${btnRow('enviar', 'Enviar', 'Escrever e enviar (Enter)', 'cheio', 'data-a="digitar-enviar"' + (on ? '' : ' disabled'))}</div></div></section>
         ${htmlCardBrilhoVolume(true)}
       </div>`;
     },
@@ -3051,7 +3093,7 @@
 
       return `<section class="cartao vidro"><div class="linha" style="flex-wrap:wrap;gap:14px;justify-content:space-between"><div class="linha"><div class="titulo" style="width:54px;height:54px;border-radius:18px;display:grid;place-items:center;background:var(--branco-08)">${I('manual', 'g')}</div>
         <div><b style="font-size:20px">Manual do painel</b><div class="suave">Passe o mouse ou segure o dedo sobre qualquer ícone para ver o nome dele.</div></div></div>
-        <div class="campo" style="max-width:320px;flex:1;min-width:200px">${I('buscar')}<input id="manual-busca" type="search" placeholder="Pesquisar no manual…" value="${esc(manualBusca)}" aria-label="Pesquisar no manual"></div>
+        <div class="campo campo-busca" style="max-width:340px;flex:1;min-width:200px">${I('buscar')}<input id="manual-busca" type="search" placeholder="Pesquisar no manual…" value="${esc(manualBusca)}" aria-label="Pesquisar no manual">${manualBusca ? '<button type="button" class="bt-limpar-busca" data-limpar-busca="manual" aria-label="Limpar busca do manual">✕</button>' : ''}</div>
         </div></section>
         ${conteudo}`;
     },
@@ -3076,12 +3118,12 @@
       return `<div class="grade">
         <section class="cartao vidro c6">${cab('parear', 'Pareamento')}
           <div class="col"><div class="linha sep"><span class="suave">PC</span><b>${esc(cx && cx.demo ? 'Demonstração' : par ? par.n : '—')}</b></div>
-          <div class="linha sep"><span class="suave">ID</span><span>${esc(par ? par.d : 'demo')}</span></div>
-          <div class="linha sep"><span class="suave">Servidor</span><span style="word-break:break-all;text-align:right">${esc(par ? par.h : '—')}</span></div>
+          <div class="linha sep"><span class="suave">ID</span><span class="mono-val">${esc(par ? par.d : 'demo')}</span></div>
+          <div class="linha sep"><span class="suave">Servidor</span><span class="mono-val" style="word-break:break-all;text-align:right">${esc(par ? par.h : '—')}</span></div>
           <div class="linha" style="justify-content:flex-end;margin-top:8px;gap:8px;flex-wrap:wrap">
-            ${btn('qrcode', 'Conectar celular (QR Code)', 'cheio', 'data-a="qr-celular"')}
-            ${btn('parear', 'Parear outro PC', '', 'data-a="parear"')}
-            ${btn('cancelar', 'Desparear', 'perigo', 'data-a="desparear"')}
+            ${btnRow('qrcode', 'QR Code', 'Conectar celular (QR Code)', 'cheio', 'data-a="qr-celular"')}
+            ${btnRow('parear', 'Parear', 'Parear outro PC', '', 'data-a="parear"')}
+            ${btnRow('cancelar', 'Desparear', 'Desparear este aparelho', 'perigo', 'data-a="desparear"')}
           </div></div></section>
         <section class="cartao vidro c6">${cab('microfone', 'Voz')}
           ${ch('voz', 'microfone', 'Assistente de voz')}${ch('falarRespostas', 'conversa', 'Responder falando')}${ch('falarSempre', 'conversa', 'Falar também as respostas digitadas')}${ch('aprender', 'memoria', 'Aprender sobre mim (memória)')}${ch('verTela', 'ver_tela', 'IA pode ver a tela')}${ch('internet', 'internet', 'IA pode pesquisar na internet')}
@@ -3089,14 +3131,20 @@
           ${vozes.length ? `<div class="campo" style="margin-top:8px">${I('conversa', 'p')}<select id="voz-nome" aria-label="Voz">${['<option value="">Automática</option>'].concat(vozes.map(v => `<option ${v.name === prefs.vozNome ? 'selected' : ''}>${esc(v.name)}</option>`)).join('')}</select>${btn('play', 'Testar voz', 'p r', 'type="button" data-a="testar-voz"')}</div>` : ''}
           ${!Voz.suportaOuvir ? `<div class="linha peq suave" style="margin-top:10px">${I('info', 'p')}Este navegador não reconhece voz. Use o microfone do teclado para ditar.</div>` : ''}</section>
         ${cartaoIA()}${cartaoFerramentas()}${cartaoAparencia()}${cartaoTrava()}${cartaoAvisos()}${cartaoPonte()}${cartaoAtualizacao()}
-        <section class="cartao vidro c6">${cab('celular', 'Instalar app')}
-          <div class="col peq"><div class="linha">${I('celular', 'p')}<b>iPhone</b></div><span class="suave">No Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início".</span>
-          <div class="linha">${I('celular', 'p')}<b>Android</b></div><span class="suave">No Chrome, toque no menu ⋮ e depois em "Instalar app".</span>
-          <div class="linha">${I('ajustes', 'p')}<b>PC</b></div><span class="suave">No Chrome ou Edge, clique no ícone de instalar na barra de endereço.</span></div></section>
-        <section class="cartao vidro c6">${cab('ligar', 'Atalho de voz do celular')}
-          <div class="col peq"><span class="suave">Para dizer "E aí Siri, ligar máquina" ou criar uma rotina no Google Assistente, use este endereço na ação "Abrir URL":</span>
-          <div class="campo"><input readonly value="${esc(base)}?cmd=ligar" id="url-ligar" aria-label="Endereço do atalho">${btn('copiar', 'Copiar', 'p r', 'data-a="copiar-atalho"')}</div>
-          <span class="suave">No Android, segure o ícone do app instalado: o atalho "Ligar o PC" aparece no menu.</span></div></section>
+        <section class="cartao vidro c12">${cab('celular', 'Guias e Atalhos de Voz')}
+          <details class="gpc-disclosure">
+            <summary>📲 Como instalar como App (iPhone, Android e PC)</summary>
+            <div class="col peq" style="padding:8px 0"><div class="linha">${I('celular', 'p')}<b>iPhone</b></div><span class="suave">No Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início".</span>
+            <div class="linha">${I('celular', 'p')}<b>Android</b></div><span class="suave">No Chrome, toque no menu ⋮ e depois em "Instalar app".</span>
+            <div class="linha">${I('ajustes', 'p')}<b>PC</b></div><span class="suave">No Chrome ou Edge, clique no ícone de instalar na barra de endereço.</span></div>
+          </details>
+          <details class="gpc-disclosure">
+            <summary>🎙️ Atalho Siri / Google Assistente (Ligar por voz)</summary>
+            <div class="col peq" style="padding:8px 0"><span class="suave">Para dizer "E aí Siri, ligar máquina" ou criar uma rotina no Google Assistente, use este endereço na ação "Abrir URL":</span>
+            <div class="campo"><input readonly value="${esc(base)}?cmd=ligar" id="url-ligar" class="mono-val" aria-label="Endereço do atalho">${btn('copiar', 'Copiar', 'p r', 'data-a="copiar-atalho"')}</div>
+            <span class="suave">No Android, segure o ícone do app instalado: o atalho "Ligar o PC" aparece no menu.</span></div>
+          </details>
+        </section>
         <section class="cartao vidro c12"><div class="linha sep"><span class="linha suave">${I('seguranca')}Gerenciador PC ${VERSAO} · criptografia ponta a ponta AES-256-GCM</span>${btn('demo', cx && cx.demo ? 'Sair da demonstração' : 'Demonstração', cx && cx.demo ? 'ativo' : '', 'data-a="demo"')}</div></section>
       </div>`;
     },
@@ -4164,8 +4212,14 @@
       return;
     }
     if (d.aba) { abaApps = d.aba; render(); return carregarApps(false); }
+    if (d.limparBusca) {
+      if (d.limparBusca === 'apps') { buscaApps = ''; render(); const n = $('#busca-apps'); if (n) n.focus(); }
+      else if (d.limparBusca === 'manual') { manualBusca = ''; render(); const n = $('#manual-busca'); if (n) n.focus(); }
+      return;
+    }
     if (d.monitor !== undefined) {
       telaMonitor = +d.monitor;
+      telaMonitorEscolhido = true;
       fecharPopoversCrd();
       document.querySelectorAll('[data-monitor]').forEach(b => b.classList.toggle('ativo', +b.dataset.monitor === telaMonitor));
       const rot = telaMonitor === 0 ? 'Todos os Monitores' : 'Monitor ' + telaMonitor;
@@ -4499,6 +4553,16 @@
         par = null; salvarPar(); chat = []; salvarChat(); infoPC = null; gravar('gpc_info', null); cx && cx.sair(); cx = null; return render();
       case 'qr-celular': return folhaConectarCelular();
       case 'ponte-detalhe': return folhaPonteDetalhe();
+      case 'ir-setup-3d': {
+        irPara('saude');
+        const rolar3d = (tent = 0) => {
+          const alvo = $('.diagrama-hw-box') || $('#hw-card-saude');
+          if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          else if (tent < 12) setTimeout(() => rolar3d(tent + 1), 180);
+        };
+        setTimeout(() => rolar3d(0), 220);
+        return;
+      }
       case 'testar-wol-cluster': {
         if (!cx) return;
         const box = $('#wol-teste-res');

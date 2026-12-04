@@ -3200,6 +3200,403 @@ html[data-escala="extra"] .segmentos {
   flex-wrap: wrap;
 }
 
+/* ==========================================================================
+   Apple HIG 12-Pillar Mobile Vertical System (v1.11.0)
+   Icons · SF Symbols · Dark Mode · Eyes · Layout & Organization · Menus & Actions
+   Selection & Input · Status · Accessibility · Typography · Pointing Devices
+   ========================================================================== */
+
+:root {
+  /* Dark Mode Elevation Ladder (mais escuro no fundo -> mais claro em camadas elevadas) */
+  --surf-0: rgb(var(--f0));
+  --surf-1: rgba(var(--tx), 0.055);
+  --surf-2: rgba(var(--tx), 0.095);
+  --surf-3: rgba(var(--tx), 0.145);
+  --surf-inset: rgba(0, 0, 0, 0.28);
+  /* 4 Níveis Apple de Hierarquia de Texto (Label 1 -> 4) */
+  --label-1: rgba(var(--tx), 0.96);
+  --label-2: rgba(var(--tx), 0.78);
+  --label-3: rgba(var(--tx), 0.60);
+  --label-4: rgba(var(--tx), 0.36);
+  --sep: rgba(var(--tx), 0.11);
+}
+html[data-modo="claro"] {
+  --surf-1: rgba(255, 255, 255, 0.72);
+  --surf-2: rgba(255, 255, 255, 0.88);
+  --surf-3: rgba(11, 31, 75, 0.10);
+  --surf-inset: rgba(11, 31, 75, 0.06);
+  --label-1: rgba(var(--tx), 0.96);
+  --label-2: rgba(var(--tx), 0.80);
+  --label-3: rgba(var(--tx), 0.66);
+  --label-4: rgba(var(--tx), 0.42);
+  --sep: rgba(var(--tx), 0.14);
+}
+
+/* 1. Icons & SF Symbols: centralização óptica, traço uniforme, estado ativo preenchido e bounce/pulse pontuais */
+.ic {
+  stroke-width: 1.75;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+#barra .nav.ativo svg {
+  fill: rgba(var(--ds), 0.22);
+  stroke-width: 2.05;
+}
+@keyframes icBounce {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.22); }
+  75% { transform: scale(0.94); }
+  100% { transform: scale(1); }
+}
+.ic-bounce {
+  animation: icBounce .34s cubic-bezier(.22, 1.3, .36, 1) 1;
+}
+
+/* 2. Dark Mode & Eyes: elevação por camadas e suavização de QR Codes brancos no escuro */
+#folha.vidro {
+  background: rgba(var(--f2), 0.94);
+  border-color: rgba(var(--tx), 0.18);
+}
+html[data-modo="escuro"] #qr-box-container {
+  background: #eceff4 !important;
+  filter: brightness(0.92) contrast(1.04);
+}
+
+/* 3. Layout & Organization: cabeçalhos de cartão legíveis, listas zebra e menos caixas aninhadas */
+.cab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.cab-titulo {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--label-1);
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+.lista .item {
+  border-bottom: 1px solid var(--sep);
+  border-radius: 12px;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.lista .item:last-child {
+  border-bottom: 0;
+}
+.lista .item:nth-child(even) {
+  background: rgba(var(--tx), 0.028);
+}
+.ponte-detalhe-box {
+  box-shadow: none;
+  border-color: var(--sep);
+}
+/* Disclosure Controls (Apple HIG Layout and Organization) */
+details.gpc-disclosure {
+  border-top: 1px solid var(--sep);
+  margin-top: 10px;
+  padding-top: 4px;
+}
+details.gpc-disclosure > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--label-2);
+  user-select: none;
+}
+details.gpc-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+details.gpc-disclosure > summary::after {
+  content: "▸";
+  font-size: 0.9rem;
+  color: var(--label-3);
+  transition: transform .18s ease;
+}
+details.gpc-disclosure[open] > summary::after {
+  transform: rotate(90deg);
+}
+
+/* 4. Menus & Actions: botões com legenda curta clara no celular, irmãos alinhados, :active tátil e destrutivos em vermelho */
+.bt:active:not(:disabled),
+.atalho-pol:active,
+.crd-ic:active,
+.crd-mob-btn:active {
+  transform: scale(0.96);
+}
+.bt.bt-mob-lbl {
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  height: auto;
+  min-height: 58px;
+  padding: 8px 6px;
+  font-size: max(11px, 0.72rem);
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+}
+.bt.bt-mob-lbl span {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bt.bt-lbl-row {
+  gap: 6px;
+  padding: 0 14px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.bt.perigo {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(248, 113, 113, 0.44);
+  color: #fca5a5;
+}
+.bt.perigo:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.26);
+}
+html[data-modo="claro"] .bt.perigo {
+  background: rgba(220, 38, 38, 0.11);
+  border-color: rgba(185, 28, 28, 0.42);
+  color: #991b1b;
+}
+.acoes-energia {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+.grupo-bt {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* 5. Selection & Input: Toggles sem depender só de cor (I / O), Busca em cápsula com botão limpar e campos recuados */
+.chave {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 52 30'%3E%3Ccircle cx='38' cy='15' r='4.2' fill='none' stroke='rgba(255,255,255,0.48)' stroke-width='1.8'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+.chave.on {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 52 30'%3E%3Cline x1='14' y1='10' x2='14' y2='20' stroke='rgba(255,255,255,0.85)' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+html[data-modo="claro"] .chave {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 52 30'%3E%3Ccircle cx='38' cy='15' r='4.2' fill='none' stroke='rgba(11,31,75,0.48)' stroke-width='1.8'/%3E%3C/svg%3E");
+}
+html[data-modo="claro"] .chave.on {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 52 30'%3E%3Cline x1='14' y1='10' x2='14' y2='20' stroke='rgba(11,31,75,0.85)' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.campo {
+  background: var(--surf-inset);
+}
+.campo-busca {
+  border-radius: 999px;
+  padding-right: 4px;
+}
+.campo-busca input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+.campo :is(input, textarea, select):focus-visible {
+  box-shadow: none !important;
+}
+.bt-limpar-busca {
+  min-width: 38px;
+  min-height: 38px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(var(--tx), 0.12);
+  color: var(--label-1);
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+@media (pointer: coarse), (max-width: 780px) {
+  .bt-limpar-busca {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* 6. Status: Gauges / Level Indicators por faixa semântica (Normal / Alerta / Crítico) + Progresso Determinado */
+.barra.nivel-ok i {
+  background: linear-gradient(90deg, #16a34a, #22c55e) !important;
+}
+.barra.nivel-aviso i {
+  background: linear-gradient(90deg, #d97706, #f59e0b) !important;
+}
+.barra.nivel-critico i {
+  background: linear-gradient(90deg, #dc2626, #ef4444) !important;
+}
+.gpc-prog {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(var(--tx), 0.12);
+  overflow: hidden;
+}
+.gpc-prog-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--destaque);
+  transition: width .25s ease;
+}
+
+/* 7. Accessibility: Alertas de erro persistentes (não somem sozinhos) + Toasts fora do cabeçalho no celular */
+#avisos .aviso.erro-persist {
+  border-color: rgba(239, 68, 68, 0.58);
+  background: rgba(48, 12, 16, 0.96);
+  color: #fee2e2;
+  justify-content: space-between;
+}
+html[data-modo="claro"] #avisos .aviso.erro-persist {
+  background: #fef2f2;
+  border-color: rgba(185, 28, 28, 0.52);
+  color: #7f1d1d;
+}
+.aviso-fechar {
+  min-width: 44px;
+  min-height: 44px;
+  margin: -8px -8px -8px 4px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* 8. Typography: texto selecionável em conteúdo informativo e monoespaçado em IDs/servidores */
+.balao,
+.manual .peca span,
+.relatorio-texto,
+.mono-val {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.mono-val {
+  font-family: var(--fonte-mono);
+}
+
+/* 9. Otimizações específicas para Celular na Vertical (1 mão, sem cortes, foco real na Tela e Assistente na base) */
+@media (max-width: 520px) {
+  #topo .luz-assist-topo,
+  #topo .luz-nuvem-topo {
+    display: none !important;
+  }
+  #topo {
+    gap: 8px;
+    padding: 7px 9px;
+  }
+}
+@media (max-width: 780px) {
+  /* Toasts no celular ficam na base acima do dock (nunca cobrem o cabeçalho ou controles superiores) */
+  #avisos {
+    top: auto;
+    bottom: calc(74px + var(--seguro-baixo));
+  }
+  body.modo-crd #avisos {
+    bottom: calc(76px + var(--seguro-baixo));
+  }
+  /* Assistente IA ancorado embaixo na zona do polegar (estilo WhatsApp/iMessage) */
+  .chat-card-mob {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - 170px - var(--seguro-topo) - var(--seguro-baixo));
+  }
+  .chat-card-mob .chat {
+    flex: 1;
+    max-height: none;
+  }
+  /* Espaçamento confortável dos botões na barra superior da Tela */
+  .crd-bar-dir {
+    gap: 6px;
+  }
+}
+
+/* Pílula inferior de 1 mão na aba Tela (zona do polegar no celular vertical) */
+.crd-dock-mob {
+  display: none;
+}
+@media (max-width: 780px) {
+  .crd-dock-mob {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(10px + var(--seguro-baixo));
+    z-index: 26;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 6px;
+    max-width: calc(100vw - 16px);
+    border-radius: 999px;
+    background: rgba(12, 18, 34, 0.84);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
+  }
+  .crd-shell.crd-bar-oculta .crd-dock-mob,
+  .crd-shell:has(.crd-kbd-wrap.visivel) .crd-dock-mob {
+    display: none;
+  }
+  .crd-mob-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.86);
+    font-size: max(11px, 0.78rem);
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .crd-mob-btn.ativo {
+    background: var(--destaque);
+    color: var(--sobre-destaque);
+  }
+  .crd-mob-sep {
+    width: 1px;
+    height: 22px;
+    background: rgba(255, 255, 255, 0.18);
+    flex-shrink: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ic-bounce {
+    animation: none !important;
+  }
+}
+
+
 
 
 
