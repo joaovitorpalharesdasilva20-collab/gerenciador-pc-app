@@ -96,11 +96,11 @@
   };
   const ha = ts => { const s = (Date.now() - ts) / 1000; return s < 60 ? 'agora' : 'há ' + duracao(s); };
   const btn = (ic, dica, cls, attrs) => `<button class="bt ${cls || ''}" data-dica="${esc(dica)}" aria-label="${esc(dica)}" ${attrs || ''}>${I(ic)}</button>`;
-  const btnLbl = (ic, rotulo, dica, cls, attrs) => `<button type="button" class="bt bt-mob-lbl ${cls || ''}" data-dica="${esc(dica || rotulo)}" aria-label="${esc(dica || rotulo)}" ${attrs || ''}>${I(ic)}<span>${esc(rotulo)}</span></button>`;
-  const btnRow = (ic, rotulo, dica, cls, attrs) => `<button type="button" class="bt bt-lbl-row ${cls || ''}" data-dica="${esc(dica || rotulo)}" aria-label="${esc(dica || rotulo)}" ${attrs || ''}>${I(ic)}<span>${esc(rotulo)}</span></button>`;
+  const btnLbl = (ic, rotulo, dica, cls, attrs) => `<button type="button" class="bt bt-icone-so ${cls || ''}" data-dica="${esc(dica || rotulo)}" aria-label="${esc(dica || rotulo)}" ${attrs || ''}>${I(ic)}</button>`;
+  const btnRow = (ic, rotulo, dica, cls, attrs) => `<button type="button" class="bt bt-icone-so ${cls || ''}" data-dica="${esc(dica || rotulo)}" aria-label="${esc(dica || rotulo)}" ${attrs || ''}>${I(ic)}</button>`;
   const faixaNivel = (pct, warn, crit) => pct == null ? '' : (pct >= (crit || 85) ? 'nivel-critico' : (pct >= (warn || 65) ? 'nivel-aviso' : 'nivel-ok'));
   const barra = (pct, cls) => `<div class="barra ${cls || ''}"><i style="width:${Math.max(0, Math.min(100, pct || 0))}%"></i></div>`;
-  const cab = (ic, dica, direita) => `<div class="cab"><div class="titulo" data-dica="${esc(dica)}" aria-hidden="true">${I(ic)}</div><span class="cab-titulo">${esc(dica)}</span><div class="esp"></div>${direita || ''}</div>`;
+  const cab = (ic, dica, direita) => `<div class="cab"><div class="titulo" data-dica="${esc(dica)}" aria-label="${esc(dica)}" role="img">${I(ic)}</div><div class="esp"></div>${direita || ''}</div>`;
   const carregando = () => `<div class="vazio"><span class="digitando"><i></i><i></i><i></i></span></div>`;
   const vazio = (ic, texto) => `<div class="vazio">${I(ic, 'g')}<span>${esc(texto)}</span></div>`;
 
@@ -376,29 +376,116 @@
     } catch (e) { }
   });
 
-  // dicas: passe o mouse ou segure o dedo sobre um ícone para ver o nome
+  // dicas: passe o mouse (desktop) ou segure o dedo 380ms (celular) sobre qualquer ícone para ver o nome da função
   const dica = $('#dica');
   let dicaTimer = null;
-  function mostrarDica(el) {
-    const t = el.getAttribute('data-dica'); if (!t) return;
+  let dicaAutoHide = null;
+  let toqueDicaTimer = null;
+  let toqueStartX = 0, toqueStartY = 0;
+  let toqueMostrouDica = false;
+  let suprimirClickAte = 0;
+
+  function mostrarDica(el, porToque, tx, ty) {
+    if (!el || !dica) return;
+    const t = el.getAttribute('data-dica') || el.getAttribute('aria-label');
+    if (!t) return;
+    clearTimeout(dicaAutoHide);
     dica.textContent = t;
-    const r = el.getBoundingClientRect();
+    dica.classList.toggle('toque-on', !!porToque);
     dica.classList.add('on');
-    const w = dica.offsetWidth;
-    let x = r.left + r.width / 2 - w / 2; x = Math.max(8, Math.min(window.innerWidth - w - 8, x));
-    let y = r.top - 40; if (y < 8) y = r.bottom + 8;
-    dica.style.left = x + 'px'; dica.style.top = y + 'px';
+    let r = el.isConnected ? el.getBoundingClientRect() : null;
+    if (!r || (r.width === 0 && r.height === 0)) {
+      if (tx != null && ty != null) r = { left: tx - 24, top: ty - 24, right: tx + 24, bottom: ty + 24, width: 48, height: 48 };
+      else return esconderDica();
+    }
+    const w = dica.offsetWidth || 120;
+    const h = dica.offsetHeight || 34;
+    let x = r.left + r.width / 2 - w / 2;
+    x = Math.max(10, Math.min(window.innerWidth - w - 10, x));
+    const margem = porToque ? 14 : 10;
+    let y = r.top - h - margem;
+    if (y < 10) y = r.bottom + margem;
+    if (y + h > window.innerHeight - 10) y = Math.max(10, window.innerHeight - h - 10);
+    dica.style.left = Math.round(x) + 'px';
+    dica.style.top = Math.round(y) + 'px';
   }
-  const esconderDica = () => { clearTimeout(dicaTimer); dica.classList.remove('on'); };
+  const esconderDica = () => {
+    clearTimeout(dicaTimer);
+    clearTimeout(dicaAutoHide);
+    clearTimeout(toqueDicaTimer);
+    dica.classList.remove('on', 'toque-on');
+  };
+
+  // Desktop: passar o mouse mostra o nome da função
   document.addEventListener('pointerover', e => {
     if (e.pointerType !== 'mouse') return;
     clearTimeout(dicaTimer);
     const el = e.target.closest('[data-dica]');
     if (!el) { esconderDica(); return; }
-    // Apple HIG Eyes/Pointing: atraso longo (550ms) para tooltips não piscarem ao mover o mouse
-    dicaTimer = setTimeout(() => mostrarDica(el), 550);
+    dicaTimer = setTimeout(() => mostrarDica(el, false), 260);
   });
-  ['pointerdown', 'scroll'].forEach(ev => document.addEventListener(ev, esconderDica, { passive: true }));
+  document.addEventListener('pointerout', e => {
+    if (e.pointerType !== 'mouse') return;
+    const de = e.target.closest('[data-dica]');
+    const para = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('[data-dica]') : null;
+    if (de && de !== para) esconderDica();
+  });
+  document.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse') esconderDica();
+  }, { passive: true });
+  document.addEventListener('scroll', esconderDica, { passive: true, capture: true });
+
+  // Celular (touch): pressionar um pouco (~380ms) mostra o nome da função SEM disparar o clique ao soltar
+  document.addEventListener('touchstart', e => {
+    clearTimeout(toqueDicaTimer);
+    toqueMostrouDica = false;
+    if (e.touches.length !== 1) { esconderDica(); return; }
+    const el = e.target.closest('[data-dica]');
+    if (!el) { esconderDica(); return; }
+    const t0 = e.touches[0];
+    toqueStartX = t0.clientX;
+    toqueStartY = t0.clientY;
+    toqueDicaTimer = setTimeout(() => {
+      toqueMostrouDica = true;
+      suprimirClickAte = Date.now() + 900;
+      mostrarDica(el, true, toqueStartX, toqueStartY);
+      if (navigator.vibrate) try { navigator.vibrate(14); } catch (_) {}
+    }, 380);
+  }, { passive: true });
+
+  document.addEventListener('touchmove', e => {
+    if (!toqueDicaTimer || e.touches.length !== 1) return;
+    const t0 = e.touches[0];
+    if (Math.hypot(t0.clientX - toqueStartX, t0.clientY - toqueStartY) > 12) {
+      clearTimeout(toqueDicaTimer);
+      toqueDicaTimer = null;
+    }
+  }, { passive: true });
+
+  const fimToqueDica = () => {
+    clearTimeout(toqueDicaTimer);
+    toqueDicaTimer = null;
+    if (toqueMostrouDica) {
+      toqueMostrouDica = false;
+      suprimirClickAte = Date.now() + 450;
+      clearTimeout(dicaAutoHide);
+      dicaAutoHide = setTimeout(() => dica.classList.remove('on', 'toque-on'), 1200);
+    }
+  };
+  document.addEventListener('touchend', fimToqueDica, { passive: true });
+  document.addEventListener('touchcancel', fimToqueDica, { passive: true });
+  document.addEventListener('contextmenu', e => {
+    if (e.target.closest && e.target.closest('[data-dica]') && (toqueMostrouDica || Date.now() < suprimirClickAte)) {
+      e.preventDefault();
+    }
+  });
+  document.addEventListener('click', e => {
+    if (Date.now() < suprimirClickAte) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      suprimirClickAte = 0;
+    }
+  }, true);
 
   /* ------------------------------------------------------------------ estado do PC */
   const ESTADOS = {
@@ -638,8 +725,8 @@
       ${bp.alertaBaixa ? `<div class="ponte-bat-alerta" style="margin-top:12px">⚠️ Bateria crítica (${bp.nivel}%). ${bp.pontesTotal > 1 ? `Cluster ${bp.pontesOnline}/${bp.pontesTotal} pronto para assumir!` : `Conecte o ${esc(bp.modelo)} na tomada!`}</div>` : ''}
       <div id="wol-teste-res" class="wol-teste-res" hidden></div>
       <div class="acoes" style="margin-top:16px">
-        ${online ? `<button type="button" class="bt" data-a="testar-wol-cluster">${I('wol', 'p')}<span>Testar WoL</span></button>` : ''}
-        ${!pcLigado() ? `<button type="button" class="bt cheio" data-a="ligar">${I('ligar', 'p')}<span>Ligar PC</span></button>` : ''}
+        ${online ? `<button type="button" class="bt bt-icone-so" data-a="testar-wol-cluster" data-dica="Testar Wake-on-LAN" aria-label="Testar Wake-on-LAN">${I('wol')}</button>` : ''}
+        ${!pcLigado() ? `<button type="button" class="bt bt-icone-so cheio" data-a="ligar" data-dica="Ligar PC à distância" aria-label="Ligar PC à distância">${I('ligar')}</button>` : ''}
         <button type="button" class="bt" data-folha="nao">Fechar</button>
       </div>`);
   }
@@ -661,7 +748,7 @@
       </ol>
       <div class="campo" style="margin-top:10px"><input type="text" id="url-app-fixo" value="${esc(urlAtual)}" readonly aria-label="Endereço do aplicativo"></div>
       <div class="acoes" style="margin-top:14px">
-        <button type="button" class="bt cheio" data-a="copiar-url-app">${I('copiar', 'p')}<span>Copiar Link</span></button>
+        <button type="button" class="bt bt-icone-so cheio" data-a="copiar-url-app" data-dica="Copiar Link do App" aria-label="Copiar Link do App">${I('copiar')}</button>
         <button type="button" class="bt" data-folha="nao">Fechar</button>
       </div>`);
   }
@@ -697,18 +784,16 @@
     descPorId.inicio = 'Energia, status e visão geral';
     descPorId.ajustes = 'Pareamento, IA, trava e tema';
     const cards = pagsVisiveis.map(p => `
-      <button type="button" class="menu-card ${p === pagina ? 'ativo' : ''}" data-ir="${p}" aria-label="${esc(nomePagina(p))}">
+      <button type="button" class="menu-card icone-so ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}">
         <span class="menu-ico">${I(iconePagina(p))}</span>
-        <b>${esc(nomePagina(p))}</b>
-        <span>${esc(descPorId[p] || '')}</span>
       </button>`).join('');
     const bannerIphone = !ehAppInstalado() ? `
-      <button type="button" class="banner-instalar-iphone" data-a="guia-iphone">
+      <button type="button" class="banner-instalar-iphone" data-a="guia-iphone" data-dica="Instalar como App no iPhone" aria-label="Instalar como App no iPhone">
         <span>📲</span>
         <div><b>Colocar como App no iPhone</b><small>Toque para ver o passo a passo no Safari / Chrome</small></div>
       </button>` : '';
     folha(`<div class="linha sep" style="margin-bottom:14px">
-        <span class="linha">${I('menu', 'g')}<h3 style="margin:0">Todas as Funções</h3></span>
+        <span class="linha" data-dica="Todas as Funções" aria-label="Todas as Funções">${I('menu', 'g')}</span>
         <div class="linha" style="gap:6px">
           ${btn('pincel', 'Aparência e Tema', 'p r', 'data-a="aparencia"')}
           ${btn('qrcode', 'Conectar / PWA', 'p r', 'data-a="qr-celular"')}
@@ -716,14 +801,14 @@
         </div>
       </div>
       ${bannerIphone}
-      <div class="menu-grade">${cards}</div>`);
+      <div class="menu-grade icone-so">${cards}</div>`);
   }
 
   const ROTULOS_BARRA = { inicio: 'Início', tela: 'Tela', mouse: 'Mouse', saude: 'Saúde', menu: 'Menu' };
 
   function renderNav() {
     const btTrilho = p => `<button class="nav ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}"${p === pagina ? ' aria-current="page"' : ''}>${I(iconePagina(p))}</button>`;
-    const btBarra = p => `<button class="nav nav-tab ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}"${p === pagina ? ' aria-current="page"' : ''}>${I(iconePagina(p))}<span class="nav-rotulo">${esc(ROTULOS_BARRA[p] || nomePagina(p))}</span></button>`;
+    const btBarra = p => `<button class="nav nav-tab ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}"${p === pagina ? ' aria-current="page"' : ''}>${I(iconePagina(p))}</button>`;
     const est = estadoPC();
     const pagsVisiveis = PAGINAS.filter(p => p !== 'ajustes' && ferramentaVisivel(p));
     const barraVisivel = BARRA.filter(p => p === 'menu' || p === 'inicio' || ferramentaVisivel(p));
@@ -731,7 +816,7 @@
     $('#trilho').innerHTML = `<div style="margin-bottom:10px" data-dica="${esc(ESTADOS[est][0])}">${anel(est === 'ligado' ? 100 : est === 'ligando' ? 40 : 0, 46, 4)}</div>` +
       pagsVisiveis.map(btTrilho).join('') + '<div class="esp"></div>' + btTrilho('ajustes');
     $('#barra').innerHTML = barraVisivel.map(p => p === 'menu'
-      ? `<button class="nav nav-tab ${foraDaBarra ? 'ativo' : ''}" data-ir="menu" data-dica="Mais funções" aria-label="Mais funções">${I('menu')}<span class="nav-rotulo">Menu</span></button>`
+      ? `<button class="nav nav-tab ${foraDaBarra ? 'ativo' : ''}" data-ir="menu" data-dica="Mais funções" aria-label="Mais funções">${I('menu')}</button>`
       : btBarra(p)).join('');
   }
 
@@ -1183,7 +1268,10 @@
     if (bt) {
       bt.classList.toggle('ativo', !!sentinelaEst.ativo);
       bt.classList.toggle('cheio', !!sentinelaEst.ativo);
-      bt.innerHTML = `${I('seguranca', 'p')}<span>${sentinelaEst.ativo ? 'Sentinela: ATIVO' : 'Ativar Sentinela'}</span>`;
+      const lblSent = sentinelaEst.ativo ? 'Sentinela: ATIVO (toque para desativar)' : 'Ativar Modo Sentinela';
+      bt.innerHTML = I('seguranca');
+      bt.dataset.dica = lblSent;
+      bt.setAttribute('aria-label', lblSent);
     }
     card.querySelectorAll('[data-sentinela-sens]').forEach(b => {
       b.classList.toggle('ativo', b.dataset.sentinelaSens === sentinelaEst.sensibilidade);
@@ -1314,16 +1402,16 @@
             <span class="suave peq" id="cam-fs-ts">${resTxt}${horaTxt}</span>
           </div>
           <div class="linha" style="gap:6px; flex-wrap:wrap;">
-            <button class="bt ${camFlip ? 'ativo cheio' : ''}" id="bt-fs-flip" title="Espelhar imagem">↔️ <span>Espelhar</span></button>
-            <button class="bt ${camZoom > 1 ? 'ativo cheio' : ''}" id="bt-fs-zoom" title="Zoom 1x / 2x">🔍 <span>${camZoom}x</span></button>
-            <button class="bt ${camPerfil === 'fhd' ? 'ativo cheio' : ''}" id="bt-fs-fhd" title="Alternar qualidade">
-              ${I('expandir')}<span>${esc(p.rotulo)}</span>
+            <button type="button" class="bt bt-icone-so ${camFlip ? 'ativo cheio' : ''}" id="bt-fs-flip" data-dica="Espelhar imagem" aria-label="Espelhar imagem">↔️</button>
+            <button type="button" class="bt bt-icone-so ${camZoom > 1 ? 'ativo cheio' : ''}" id="bt-fs-zoom" data-dica="Zoom ${camZoom}x (alternar 1x/2x)" aria-label="Zoom ${camZoom}x">🔍</button>
+            <button type="button" class="bt bt-icone-so ${camPerfil === 'fhd' ? 'ativo cheio' : ''}" id="bt-fs-fhd" data-dica="Qualidade: ${esc(p.rotulo)} (toque p/ alternar)" aria-label="Alternar qualidade">
+              ${I('expandir')}
             </button>
-            <button class="bt ${camAuto ? 'ativo cheio' : ''}" id="bt-fs-auto" title="${camAuto ? 'Pausar' : 'Ao vivo'}">
-              ${I(camAuto ? 'pausar' : 'ao_vivo')}<span>${camAuto ? 'Pausar' : 'Ao vivo'}</span>
+            <button type="button" class="bt bt-icone-so ${camAuto ? 'ativo cheio' : ''}" id="bt-fs-auto" data-dica="${camAuto ? 'Pausar transmissão' : 'Retomar ao vivo'}" aria-label="${camAuto ? 'Pausar' : 'Ao vivo'}">
+              ${I(camAuto ? 'pausar' : 'ao_vivo')}
             </button>
-            <button class="bt" id="bt-fs-download" title="Salvar Foto">${I('baixar')}<span>Salvar</span></button>
-            <button class="bt" id="bt-fs-fechar" title="Sair da tela cheia">${I('cancelar')}<span>Sair</span></button>
+            <button type="button" class="bt bt-icone-so" id="bt-fs-download" data-dica="Salvar Foto" aria-label="Salvar Foto">${I('baixar')}</button>
+            <button type="button" class="bt bt-icone-so" id="bt-fs-fechar" data-dica="Sair da tela cheia" aria-label="Sair da tela cheia">${I('cancelar')}</button>
           </div>
         </div>
         <div class="cam-fs-body" id="cam-fs-body">
@@ -1432,16 +1520,16 @@
           </div>
         </div>
         <div class="cam-acoes-mobile">
-          <button type="button" class="bt ${camAuto ? 'ativo cheio' : ''}" data-a="cam-auto">${I(camAuto ? 'pausar' : 'ao_vivo', 'p')}<span>${camAuto ? 'Pausar' : 'Ao vivo'}</span></button>
-          <button type="button" class="bt ${camFlip ? 'ativo cheio' : ''}" data-a="cam-flip" aria-label="Espelhar horizontal">↔️ <span>Espelhar</span></button>
-          <button type="button" class="bt ${camZoom > 1 ? 'ativo cheio' : ''}" data-a="cam-zoom" aria-label="Zoom 1x ou 2x">🔍 <span>Zoom ${camZoom}x</span></button>
-          <button type="button" class="bt" data-a="cam-tela-cheia">${I('expandir', 'p')}<span>Tela Cheia</span></button>
-          <button type="button" class="bt" data-a="cam-snap">${I('recarregar', 'p')}<span>Foto</span></button>
-          <button type="button" class="bt" data-a="cam-baixar">${I('baixar', 'p')}<span>Salvar</span></button>
+          <button type="button" class="bt bt-icone-so ${camAuto ? 'ativo cheio' : ''}" data-a="cam-auto" data-dica="${camAuto ? 'Pausar transmissão' : 'Retomar ao vivo'}" aria-label="${camAuto ? 'Pausar transmissão' : 'Retomar ao vivo'}">${I(camAuto ? 'pausar' : 'ao_vivo')}</button>
+          <button type="button" class="bt bt-icone-so ${camFlip ? 'ativo cheio' : ''}" data-a="cam-flip" data-dica="Espelhar horizontal" aria-label="Espelhar horizontal">↔️</button>
+          <button type="button" class="bt bt-icone-so ${camZoom > 1 ? 'ativo cheio' : ''}" data-a="cam-zoom" data-dica="Zoom ${camZoom}x (toque para alternar)" aria-label="Zoom ${camZoom}x">🔍</button>
+          <button type="button" class="bt bt-icone-so" data-a="cam-tela-cheia" data-dica="Abrir em Tela Cheia" aria-label="Abrir em Tela Cheia">${I('expandir')}</button>
+          <button type="button" class="bt bt-icone-so" data-a="cam-snap" data-dica="Atualizar Foto" aria-label="Atualizar Foto">${I('recarregar')}</button>
+          <button type="button" class="bt bt-icone-so" data-a="cam-baixar" data-dica="Salvar Foto" aria-label="Salvar Foto">${I('baixar')}</button>
         </div>
         <div class="cam-sentinela-card ${sentinelaEst.ativo ? 'ativo' : ''}" id="cam-sentinela-card">
           <div class="sentinela-linha">
-            <button type="button" class="bt ${sentinelaEst.ativo ? 'ativo cheio' : ''}" data-a="sentinela-toggle">${I('seguranca', 'p')}<span>${sentinelaEst.ativo ? 'Sentinela: ATIVO' : 'Ativar Sentinela'}</span></button>
+            <button type="button" class="bt bt-icone-so ${sentinelaEst.ativo ? 'ativo cheio' : ''}" data-a="sentinela-toggle" data-dica="${sentinelaEst.ativo ? 'Sentinela: ATIVO (toque para desativar)' : 'Ativar Modo Sentinela'}" aria-label="${sentinelaEst.ativo ? 'Sentinela: ATIVO' : 'Ativar Modo Sentinela'}">${I('seguranca')}</button>
             <div class="segmentos" role="group" aria-label="Sensibilidade do Modo Sentinela">
               <button type="button" class="bt ${sentinelaEst.sensibilidade === 'baixa' ? 'ativo' : ''}" data-sentinela-sens="baixa"><b>Baixa</b></button>
               <button type="button" class="bt ${sentinelaEst.sensibilidade === 'media' ? 'ativo' : ''}" data-sentinela-sens="media"><b>Média</b></button>
@@ -1512,7 +1600,7 @@
       const ROT_ENERGIA = { desligar: 'Desligar', reiniciar: 'Reiniciar', hibernar: 'Hibernar', suspender: 'Suspender', bloquear: 'Bloquear', desbloquear: 'Destravar' };
       const acoes = on
         ? '<div class="acoes-energia">' + ['desligar', 'reiniciar', 'hibernar', 'suspender', 'bloquear', 'desbloquear'].map(m => btnLbl(m === 'desbloquear' ? 'trava' : m, ROT_ENERGIA[m], m === 'desbloquear' ? 'Desbloquear PC' : nomeIcone(m), m === 'desligar' ? 'perigo' : '', `data-energia="${m}"`)).join('') + '</div>'
-        : est === 'ligando' ? '' : btn('ligar', 'Ligar à distância', 'g cheio texto', 'data-a="ligar" style="padding:0 26px"').replace('</button>', '<span>Ligar</span></button>');
+        : est === 'ligando' ? '' : btn('ligar', 'Ligar à distância', 'g cheio r', 'data-a="ligar"');
       const h = historico && historico.amostras ? historico.amostras.slice(-48) : [];
       const tile = (icn, dicaT, valor, unid, pct, serie, extra, acao, liveKey, extraKey) => `
         <div class="metrica ${on ? '' : 'suave'} ${acao ? 'clicavel' : ''}" data-dica="${esc(dicaT)}" ${acao ? `data-a="${acao}"` : ''}>
@@ -1533,17 +1621,17 @@
               <span class="suave peq">Verificação visual do computador e ambiente</span>
             </div>
             <div class="linha" style="gap: 8px; flex-wrap:wrap;">
-              <button class="bt ${camFullHD ? 'ativo cheio' : ''}" data-a="cam-fullhd" data-dica="Alternar modo Full HD (1080p)" aria-label="Full HD">
-                ${I('expandir')}<span>${camFullHD ? 'Full HD 1080p' : 'Full HD'}</span>
+              <button type="button" class="bt bt-icone-so ${camFullHD ? 'ativo cheio' : ''}" data-a="cam-fullhd" data-dica="${camFullHD ? 'Full HD 1080p (toque p/ HD)' : 'Ativar Full HD 1080p'}" aria-label="Alternar Full HD">
+                ${I('expandir')}
               </button>
-              <button class="bt" data-a="cam-tela-cheia" data-dica="Abrir câmera em tela cheia Full HD" aria-label="Tela Cheia">
-                ${I('ver_tela')}<span>Tela cheia</span>
+              <button type="button" class="bt bt-icone-so" data-a="cam-tela-cheia" data-dica="Abrir câmera em tela cheia Full HD" aria-label="Tela Cheia">
+                ${I('ver_tela')}
               </button>
               ${btn('recarregar', 'Atualizar Foto', '', 'data-a="cam-snap"')}
-              <button class="bt ${camAuto ? 'ativo cheio' : ''}" data-a="cam-auto" data-dica="Transmissão contínua da webcam" aria-label="Ao vivo">
-                ${I(camAuto ? 'pausar' : 'ao_vivo')}<span>${camAuto ? 'Pausar' : 'Ao vivo'}</span>
+              <button type="button" class="bt bt-icone-so ${camAuto ? 'ativo cheio' : ''}" data-a="cam-auto" data-dica="${camAuto ? 'Pausar transmissão da webcam' : 'Retomar ao vivo'}" aria-label="${camAuto ? 'Pausar webcam' : 'Ao vivo'}">
+                ${I(camAuto ? 'pausar' : 'ao_vivo')}
               </button>
-              <button type="button" class="bt" data-a="cam-fechar" data-dica="Ocultar webcam" aria-label="Ocultar webcam">${I('cancelar')}</button>
+              <button type="button" class="bt bt-icone-so" data-a="cam-fechar" data-dica="Ocultar webcam" aria-label="Ocultar webcam">${I('cancelar')}</button>
             </div>
           </div>
           <div class="painel-cam" id="box-cam" data-a="cam-tela-cheia" style="cursor:pointer" title="Toque para abrir em tela cheia">
@@ -1578,7 +1666,7 @@
               <span class="chip" data-dica="Conexão segura">${I('seguranca', 'p')}${cx && cx.demo ? 'demo' : 'AES-256'}</span>
               <span class="chip" data-dica="Ponte de ligação">${I('ponte', 'p')}${espOnline() ? 'online' : 'offline'}</span>
               ${rr && rr.bateria ? `<span class="chip" data-dica="Bateria">${I('bateria', 'p')}${rr.bateria.pct}%</span>` : ''}
-              ${on ? `<button class="chip ${camAtiva ? 'on' : ''}" data-a="cam-toggle" style="cursor:pointer">${I('camera', 'p')}Webcam</button>` : ''}
+              ${on ? `<button type="button" class="chip chip-icone-so ${camAtiva ? 'on' : ''}" data-a="cam-toggle" data-dica="Abrir ou ocultar Webcam" aria-label="Abrir ou ocultar Webcam" style="cursor:pointer">${I('camera', 'p')}</button>` : ''}
             </div>
             <div class="linha botoes-heroi">${acoes}</div>
           </div>
@@ -1586,10 +1674,10 @@
         ${camAtiva ? camSecao : ''}
         <section class="cartao vidro c12 atalhos-polegar-box">
           <div class="atalhos-polegar">
-            <button type="button" class="atalho-pol" data-ir="tela">${I('tela')}<span>Tela 60 FPS</span></button>
-            <button type="button" class="atalho-pol" data-ir="mouse">${I('mouse')}<span>Mouse/Tecl.</span></button>
-            <button type="button" class="atalho-pol" data-ir="webcam">${I('camera')}<span>Webcam</span></button>
-            <button type="button" class="atalho-pol" data-a="ir-setup-3d">${I('saude')}<span>Setup 3D</span></button>
+            <button type="button" class="atalho-pol icone-so" data-ir="tela" data-dica="Tela 60 FPS" aria-label="Tela 60 FPS">${I('tela')}</button>
+            <button type="button" class="atalho-pol icone-so" data-ir="mouse" data-dica="Mouse e Teclado" aria-label="Mouse e Teclado">${I('mouse')}</button>
+            <button type="button" class="atalho-pol icone-so" data-ir="webcam" data-dica="Webcam ao Vivo" aria-label="Webcam ao Vivo">${I('camera')}</button>
+            <button type="button" class="atalho-pol icone-so" data-a="ir-setup-3d" data-dica="Setup 3D do PC" aria-label="Setup 3D do PC">${I('saude')}</button>
           </div>
         </section>
         ${htmlCardPonteMotorola()}
@@ -1725,8 +1813,8 @@
           <div class="suave peq" style="margin-top:4px">${esc(ev.resumo)}</div>
         </div>
         <div class="linha" style="gap:8px;flex-wrap:wrap">
-          <button class="bt cheio" data-a="otimizar-rapido" style="gap:6px">${I('energia', 'p')}<span>Otimizar Agora</span></button>
-          <button class="bt" data-a="diagnostico-recursos" style="gap:6px">${I('ram', 'p')}<span>Ver Processos</span></button>
+          <button type="button" class="bt bt-icone-so cheio" data-a="otimizar-rapido" data-dica="Otimizar Agora (liberar RAM e temporários)" aria-label="Otimizar Agora">${I('energia')}</button>
+          <button type="button" class="bt bt-icone-so" data-a="diagnostico-recursos" data-dica="Ver Processos e Consumo" aria-label="Ver Processos">${I('ram')}</button>
         </div>
       </div>
       <ul class="saude-rec-lista">${ev.recs.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
@@ -1934,7 +2022,9 @@
     if (btModoMob) {
       btModoMob.classList.toggle('ativo', modo === 'trackpad');
       btModoMob.textContent = modo === 'trackpad' ? '🖱️' : '👆';
-      btModoMob.setAttribute('aria-label', modo === 'trackpad' ? 'Modo Trackpad ativo' : 'Modo Toque Direto ativo');
+      const dicaM = modo === 'trackpad' ? 'Modo Trackpad ativo' : 'Modo Toque Direto ativo';
+      btModoMob.dataset.dica = dicaM;
+      btModoMob.setAttribute('aria-label', dicaM);
     }
     const btAudio = $('#crd-btn-audio');
     if (btAudio) {
@@ -2034,13 +2124,13 @@
         <nav class="crd-dock-mob" id="crd-dock-mob" aria-label="Controles rápidos com uma mão">
           ${Array.from({ length: Math.min(numMons, 3) }, (_, i) => {
             const n = i + 1;
-            return `<button type="button" class="crd-mob-btn ${telaMonitor === n ? 'ativo' : ''}" data-monitor="${n}" aria-label="Monitor ${n}">M${n}</button>`;
+            return `<button type="button" class="crd-mob-btn ${telaMonitor === n ? 'ativo' : ''}" data-monitor="${n}" data-dica="Monitor ${n}" aria-label="Monitor ${n}">M${n}</button>`;
           }).join('')}
-          <button type="button" class="crd-mob-btn ${telaMonitor === 0 ? 'ativo' : ''}" data-monitor="0" aria-label="Todos os monitores">Todos</button>
+          <button type="button" class="crd-mob-btn ${telaMonitor === 0 ? 'ativo' : ''}" data-monitor="0" data-dica="Todos os ${numMons} Monitores" aria-label="Todos os monitores">Todos</button>
           <span class="crd-mob-sep" aria-hidden="true"></span>
-          <button type="button" class="crd-mob-btn" data-a="crd-fit" aria-label="Ajustar zoom à tela">1:1</button>
-          <button type="button" class="crd-mob-btn" data-a="rtc-teclado" aria-label="Abrir teclado">⌨️</button>
-          <button type="button" class="crd-mob-btn ${modo === 'trackpad' ? 'ativo' : ''}" id="crd-mob-modo" data-a="crd-modo" aria-label="${modo === 'trackpad' ? 'Modo Trackpad ativo' : 'Modo Toque Direto ativo'}">${modo === 'trackpad' ? '🖱️' : '👆'}</button>
+          <button type="button" class="crd-mob-btn" data-a="crd-fit" data-dica="Ajustar zoom à tela" aria-label="Ajustar zoom à tela">1:1</button>
+          <button type="button" class="crd-mob-btn" data-a="rtc-teclado" data-dica="Abrir teclado do PC" aria-label="Abrir teclado">⌨️</button>
+          <button type="button" class="crd-mob-btn ${modo === 'trackpad' ? 'ativo' : ''}" id="crd-mob-modo" data-a="crd-modo" data-dica="${modo === 'trackpad' ? 'Modo Trackpad ativo' : 'Modo Toque Direto ativo'}" aria-label="${modo === 'trackpad' ? 'Modo Trackpad ativo' : 'Modo Toque Direto ativo'}">${modo === 'trackpad' ? '🖱️' : '👆'}</button>
         </nav>
       </div>`;
     },
@@ -2217,9 +2307,9 @@
             <span class="suave peq">${esc((cx && cx.estado && cx.estado.ip) || 'Remoto')}</span>
           </div>
           <div class="mouse-cab-acoes">
-            <button class="bt cheio" data-ir="tela" type="button">${I('tela', 'p')}<span>Tela</span></button>
-            <button class="bt" id="btn-visao" type="button" data-dica="Controle por Webcam (Olhos e Mãos)">${I('camera', 'p')}<span>Câmera</span></button>
-            <label class="mouse-sens-box" for="mouse-sens">
+            <button class="bt bt-icone-so cheio" data-ir="tela" type="button" data-dica="Abrir Tela Remota" aria-label="Abrir Tela Remota">${I('tela')}</button>
+            <button class="bt bt-icone-so" id="btn-visao" type="button" data-dica="Controle por Webcam (Olhos e Mãos)" aria-label="Controle por Webcam">${I('camera')}</button>
+            <label class="mouse-sens-box" for="mouse-sens" data-dica="Sensibilidade do cursor">
               ${I('mouse', 'p')}
               <select id="mouse-sens" aria-label="Sensibilidade do cursor">
                 <option value="1">1x</option>
@@ -2255,7 +2345,7 @@
           </div>
           <div class="teclado-acoes-grid">
             <button class="bt" id="btn-teclado-enter" type="button" data-dica="Apertar Enter no PC">Enter ↵</button>
-            <button class="bt" id="btn-teclado-backspace" type="button" data-dica="Apagar (Backspace)">⌫ Apagar</button>
+            <button class="bt" id="btn-teclado-backspace" type="button" data-dica="Apagar (Backspace)" aria-label="Apagar (Backspace)">${I('apagar')}</button>
             <button class="bt" data-mouse-atalho="ctrl+c" type="button" data-dica="Copiar (Ctrl+C)">Ctrl+C</button>
             <button class="bt" data-mouse-atalho="ctrl+v" type="button" data-dica="Colar (Ctrl+V)">Ctrl+V</button>
             <button class="bt" data-mouse-atalho="alt+tab" type="button" data-dica="Trocar janela (Alt+Tab)">Alt+Tab</button>
@@ -3025,7 +3115,7 @@
   PAG.relatorio = {
     html() {
       if (!pcLigado() && !relatorio) return offline();
-      if (!relatorio) return `<section class="cartao vidro"><div class="vazio">${I('relatorio', 'gg')}<span>Relatório completo da saúde, discos e programas.</span>${btn('relatorio', 'Gerar relatório', 'g cheio texto', 'data-a="gerar-relatorio" style="padding:0 26px"').replace('</button>', '<span>Gerar</span></button>')}</div></section>`;
+      if (!relatorio) return `<section class="cartao vidro"><div class="vazio">${I('relatorio', 'gg')}<span>Relatório completo da saúde, discos e programas.</span>${btn('relatorio', 'Gerar relatório', 'g cheio r', 'data-a="gerar-relatorio"')}</div></section>`;
       return `<div class="linha nao-imprimir" style="justify-content:flex-end;margin-bottom:12px">${btn('recarregar', 'Gerar de novo', '', 'data-a="gerar-relatorio"')}${btn('imprimir', 'Imprimir / PDF', '', 'data-a="imprimir"')}${btn('baixar', 'Baixar relatório', 'cheio', 'data-a="baixar-relatorio"')}</div>
         <section class="cartao vidro relatorio" id="relatorio">${htmlRelatorio(relatorio)}</section>`;
     }
@@ -4466,8 +4556,8 @@
         document.querySelectorAll('[data-a="cam-zoom"]').forEach(b => {
           b.classList.toggle('ativo', camZoom > 1);
           b.classList.toggle('cheio', camZoom > 1);
-          const sp = b.querySelector('span');
-          if (sp) sp.textContent = `Zoom ${camZoom}x`;
+          b.dataset.dica = `Zoom ${camZoom}x (toque para alternar)`;
+          b.setAttribute('aria-label', `Zoom ${camZoom}x`);
         });
         aviso('camera', camZoom > 1 ? 'Zoom 2x ativo — arraste a imagem para mover' : 'Zoom 1x normal', 1800);
         return;

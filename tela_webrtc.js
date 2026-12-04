@@ -570,8 +570,8 @@
       kWrap.id = 'crd-kbd-wrap';
       kWrap.innerHTML = `
         <div class="crd-teclas-esp">
-          <button type="button" data-crd-clip="colar" aria-label="Colar do celular no PC">📋 Colar</button>
-          <button type="button" data-crd-clip="copiar" aria-label="Copiar do PC para o celular">📥 Copiar</button>
+          <button type="button" data-crd-clip="colar" data-dica="Colar do celular no PC" aria-label="Colar do celular no PC">📋</button>
+          <button type="button" data-crd-clip="copiar" data-dica="Copiar do PC para o celular" aria-label="Copiar do PC para o celular">📥</button>
           <button type="button" data-crd-key="Escape">Esc</button>
           <button type="button" data-crd-key="Tab">Tab</button>
           <button type="button" data-crd-combo="win">Win</button>

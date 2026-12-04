@@ -687,42 +687,26 @@
     const d = normalizar(hw);
     const em3d = usar3D();
     const abaEfetiva = (!em3d && (abaAtual === 'setup' || abaAtual === 'gabinete')) ? 'placa_mae' : abaAtual;
-    const labelBaixar = (em3d && abaEfetiva !== 'conectores') ? '📸 Capturar Foto 3D (PNG)' : '📸 Baixar Imagem 2D (SVG)';
-    const tituloBaixar = (em3d && abaEfetiva !== 'conectores') ? 'Capturar foto do ângulo 3D atual em PNG' : 'Baixar imagem esquemática 2D em alta resolução (SVG)';
+    const labelBaixar = '📸';
+    const tituloBaixar = (em3d && abaEfetiva !== 'conectores') ? 'Capturar Foto 3D (PNG)' : 'Baixar Imagem 2D (SVG)';
 
     return `
       <div class="diagrama-hw-wrapper" id="${containerId}">
-        <!-- Barra de Abas e Ações -->
+        <!-- Barra de Abas e Ações (somente ícones com dica por hover/pressão longa) -->
         <div class="diagrama-hw-abas">
           <div class="diagrama-hw-abas-esq">
-            <button class="btn-hw-aba ${abaEfetiva === 'setup' ? 'ativo' : ''}" data-aba="setup" onclick="window.Hardware2D.alternarAba('setup', '${containerId}')">
-              🖥️ Setup (Mesa)
-            </button>
-            <button class="btn-hw-aba ${abaEfetiva === 'gabinete' ? 'ativo' : ''}" data-aba="gabinete" onclick="window.Hardware2D.alternarAba('gabinete', '${containerId}')">
-              🪟 Gabinete
-            </button>
-            <button class="btn-hw-aba ${abaEfetiva === 'placa_mae' ? 'ativo' : ''}" data-aba="placa_mae" onclick="window.Hardware2D.alternarAba('placa_mae', '${containerId}')">
-              🎛️ Placa-Mãe
-            </button>
-            <button class="btn-hw-aba ${abaEfetiva === 'painel_traseiro' ? 'ativo' : ''}" data-aba="painel_traseiro" onclick="window.Hardware2D.alternarAba('painel_traseiro', '${containerId}')">
-              🔌 Traseira
-            </button>
-            <button class="btn-hw-aba ${abaEfetiva === 'conectores' ? 'ativo' : ''}" data-aba="conectores" onclick="window.Hardware2D.alternarAba('conectores', '${containerId}')">
-              📋 Lista de Pinos
-            </button>
+            <button type="button" class="btn-hw-aba icone-so ${abaEfetiva === 'setup' ? 'ativo' : ''}" data-aba="setup" data-dica="Setup (Mesa 3D)" aria-label="Setup (Mesa 3D)" onclick="window.Hardware2D.alternarAba('setup', '${containerId}')">🖥️</button>
+            <button type="button" class="btn-hw-aba icone-so ${abaEfetiva === 'gabinete' ? 'ativo' : ''}" data-aba="gabinete" data-dica="Gabinete" aria-label="Gabinete" onclick="window.Hardware2D.alternarAba('gabinete', '${containerId}')">🪟</button>
+            <button type="button" class="btn-hw-aba icone-so ${abaEfetiva === 'placa_mae' ? 'ativo' : ''}" data-aba="placa_mae" data-dica="Placa-Mãe" aria-label="Placa-Mãe" onclick="window.Hardware2D.alternarAba('placa_mae', '${containerId}')">🎛️</button>
+            <button type="button" class="btn-hw-aba icone-so ${abaEfetiva === 'painel_traseiro' ? 'ativo' : ''}" data-aba="painel_traseiro" data-dica="Painel Traseiro" aria-label="Painel Traseiro" onclick="window.Hardware2D.alternarAba('painel_traseiro', '${containerId}')">🔌</button>
+            <button type="button" class="btn-hw-aba icone-so ${abaEfetiva === 'conectores' ? 'ativo' : ''}" data-aba="conectores" data-dica="Lista de Pinos" aria-label="Lista de Pinos" onclick="window.Hardware2D.alternarAba('conectores', '${containerId}')">📋</button>
           </div>
           <div class="diagrama-hw-abas-dir">
             <div class="hw-modo-grupo" role="group" aria-label="Modo de visualização">
-              <button class="btn-hw-aba btn-hw-modo ${em3d ? 'ativo' : ''}" data-modo="3d" onclick="window.Hardware2D.alternarModo('3d', '${containerId}')" title="Visualização 3D Interativa (WebGL)">
-                🧊 3D
-              </button>
-              <button class="btn-hw-aba btn-hw-modo ${!em3d ? 'ativo' : ''}" data-modo="2d" onclick="window.Hardware2D.alternarModo('2d', '${containerId}')" title="Diagrama Esquemático 2D Clássico">
-                📐 2D
-              </button>
+              <button type="button" class="btn-hw-aba btn-hw-modo icone-so ${em3d ? 'ativo' : ''}" data-modo="3d" data-dica="Visualização 3D Interativa" aria-label="Modo 3D" onclick="window.Hardware2D.alternarModo('3d', '${containerId}')">🧊</button>
+              <button type="button" class="btn-hw-aba btn-hw-modo icone-so ${!em3d ? 'ativo' : ''}" data-modo="2d" data-dica="Diagrama Esquemático 2D" aria-label="Modo 2D" onclick="window.Hardware2D.alternarModo('2d', '${containerId}')">📐</button>
             </div>
-            <button class="btn-hw-aba btn-hw-baixar" onclick="window.Hardware2D.baixarSvg('${containerId}')" title="${tituloBaixar}">
-              ${labelBaixar}
-            </button>
+            <button type="button" class="btn-hw-aba btn-hw-baixar icone-so" data-dica="${tituloBaixar}" aria-label="${tituloBaixar}" onclick="window.Hardware2D.baixarSvg('${containerId}')">${labelBaixar}</button>
           </div>
         </div>
 
@@ -769,8 +753,10 @@
     const btnBaixar = wrapper.querySelector('.btn-hw-baixar');
     if (btnBaixar) {
       const ehFoto3d = em3d && abaAtual !== 'conectores';
-      btnBaixar.textContent = ehFoto3d ? '📸 Capturar Foto 3D (PNG)' : '📸 Baixar Imagem 2D (SVG)';
-      btnBaixar.title = ehFoto3d ? 'Capturar foto do ângulo 3D atual em PNG' : 'Baixar imagem esquemática 2D em alta resolução (SVG)';
+      const dicaB = ehFoto3d ? 'Capturar Foto 3D (PNG)' : 'Baixar Imagem 2D (SVG)';
+      btnBaixar.textContent = '📸';
+      btnBaixar.dataset.dica = dicaB;
+      btnBaixar.setAttribute('aria-label', dicaB);
     }
   }
 
