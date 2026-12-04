@@ -8,13 +8,69 @@
 
   let abaAtual = 'setup';
   let modoVisual = '3d';
+  let _webglOk = null;
+
+  function suportaWebGL() {
+    if (_webglOk !== null) return _webglOk;
+    try {
+      const c = document.createElement('canvas');
+      _webglOk = !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl') || c.getContext('experimental-webgl')));
+    } catch (_) {
+      _webglOk = false;
+    }
+    return _webglOk;
+  }
 
   function pode3D() {
-    return !!(window.Hardware3D && window.Hardware3D.suportado());
+    if (window.Hardware3D) return !!window.Hardware3D.suportado();
+    return typeof window.GPC_GARANTIR_3D === 'function' && suportaWebGL();
   }
 
   function usar3D() {
     return modoVisual === '3d' && pode3D();
+  }
+
+  function montarOuCarregar3D(containerId, hw, saude, aba, voar) {
+    const box = document.getElementById(containerId + '-conteudo');
+    const wrapper = document.getElementById(containerId);
+    if (!box || !wrapper) return;
+    if (window.Hardware3D) {
+      const jaMontado = !!box.querySelector('.hw3d-stage');
+      box.classList.add('modo-3d');
+      if (voar && jaMontado) {
+        window.Hardware3D.voarParaAba(containerId, aba);
+      } else {
+        const ok = window.Hardware3D.montar(containerId, hw, saude, aba);
+        if (!ok) {
+          modoVisual = '2d';
+          if (abaAtual === 'setup' || abaAtual === 'gabinete') abaAtual = 'placa_mae';
+          box.classList.remove('modo-3d');
+          atualizarBotoesBarra(wrapper);
+          box.innerHTML = abaAtual === 'painel_traseiro' ? gerarSvgPainelTraseiro(hw) : gerarSvgPlacaMae(hw);
+        }
+      }
+      return;
+    }
+    if (typeof window.GPC_GARANTIR_3D !== 'function') return;
+    box.classList.add('modo-3d');
+    if (!box.querySelector('.hw3d-stage')) {
+      box.innerHTML = '<div class="vazio" style="min-height:280px"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq">Carregando visualização 3D…</span></div>';
+    }
+    window.GPC_GARANTIR_3D().then(() => {
+      if (!document.getElementById(containerId + '-conteudo')) return;
+      if (!usar3D() || abaAtual === 'conectores') return;
+      montarOuCarregar3D(containerId, window._ultimoHw || hw, window._ultimaSaude || saude, abaAtual, false);
+    }).catch(() => {
+      modoVisual = '2d';
+      if (abaAtual === 'setup' || abaAtual === 'gabinete') abaAtual = 'placa_mae';
+      const b2 = document.getElementById(containerId + '-conteudo');
+      const w2 = document.getElementById(containerId);
+      if (b2) {
+        b2.classList.remove('modo-3d');
+        b2.innerHTML = abaAtual === 'painel_traseiro' ? gerarSvgPainelTraseiro(hw) : gerarSvgPlacaMae(hw);
+      }
+      if (w2) atualizarBotoesBarra(w2);
+    });
   }
 
   const DADOS_PADRAO = {
@@ -772,13 +828,7 @@
     box.classList.toggle('modo-3d', em3d);
     if (em3d) {
       const hw = window._ultimoHw || DADOS_PADRAO;
-      const ok = window.Hardware3D.montar(containerId, hw, saude || window._ultimaSaude, abaAtual);
-      if (!ok) {
-        modoVisual = '2d';
-        if (abaAtual === 'setup' || abaAtual === 'gabinete') abaAtual = 'placa_mae';
-        box.classList.remove('modo-3d');
-        atualizarBotoesBarra(wrapper);
-      }
+      montarOuCarregar3D(containerId, hw, saude || window._ultimaSaude, abaAtual, false);
     }
   }
 
@@ -805,8 +855,7 @@
     }
 
     if (usar3D()) {
-      box.classList.add('modo-3d');
-      window.Hardware3D.montar(containerId, hw, window._ultimaSaude, abaAtual);
+      montarOuCarregar3D(containerId, hw, window._ultimaSaude, abaAtual, false);
     } else {
       box.classList.remove('modo-3d');
       box.innerHTML = abaAtual === 'painel_traseiro' ? gerarSvgPainelTraseiro(hw) : gerarSvgPlacaMae(hw);
@@ -833,13 +882,7 @@
     }
 
     if (usar3D()) {
-      const jaMontado = !!box.querySelector('.hw3d-stage');
-      box.classList.add('modo-3d');
-      if (jaMontado) {
-        window.Hardware3D.voarParaAba(containerId, aba);
-      } else {
-        window.Hardware3D.montar(containerId, hw, window._ultimaSaude, aba);
-      }
+      montarOuCarregar3D(containerId, hw, window._ultimaSaude, aba, true);
       return;
     }
 

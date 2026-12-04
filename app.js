@@ -3,7 +3,33 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '1.3.0';
+  const VERSAO = '1.14.0';
+
+  /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
+  const _scriptsCarregados = new Map();
+  function carregarScript(src) {
+    if (_scriptsCarregados.has(src)) return _scriptsCarregados.get(src);
+    const p = new Promise((ok, falha) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.async = false;
+      s.onload = () => ok();
+      s.onerror = () => { _scriptsCarregados.delete(src); falha(new Error('Falha ao carregar ' + src)); };
+      document.head.appendChild(s);
+    });
+    _scriptsCarregados.set(src, p);
+    return p;
+  }
+  const garantirTelaWebRTC = () => (window.TelaWebRTC && window.WebcamWebRTC) ? Promise.resolve() : carregarScript('tela_webrtc.js?v=7');
+  const garantirHardware2D = () => window.Hardware2D ? Promise.resolve() : carregarScript('hardware2d.js?v=6');
+  async function garantirHardware3D() {
+    if (window.Hardware3D) return;
+    await carregarScript('lib/three.min.js');
+    await Promise.all([carregarScript('lib/GLTFLoader.js'), carregarScript('lib/three-postprocessing.js')]);
+    await carregarScript('hardware3d.js?v=9');
+  }
+  const garantirCapitulosAjuda = () => (window.GPC_CAPITULOS && window.GPC_CAPITULOS.length) ? Promise.resolve() : carregarScript('video/capitulos.js');
+  window.GPC_GARANTIR_3D = garantirHardware3D;
 
   /* ------------------------------------------------------------------ armazenamento local */
   const ler = (k, padrao) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; } };
@@ -911,13 +937,22 @@
     if (pagina !== 'webcam' && window.WebcamWebRTC && window.WebcamWebRTC.ativo()) {
       window.WebcamWebRTC.desconectar();
     }
+    if (pagina !== 'saude' && pagina !== 'relatorio' && window.Hardware3D && window.Hardware3D.destruirTodas) {
+      window.Hardware3D.destruirTodas();
+    }
     const pg = PAG[pagina];
     $('#pagina').innerHTML = pg.html();
-    if (window.Hardware2D && window.Hardware2D.hidratar3D) {
-      const dadosSaude = cache.saude || (relatorio && relatorio.s) || null;
-      document.querySelectorAll('#pagina .diagrama-hw-wrapper[id]').forEach(w => {
-        window.Hardware2D.hidratar3D(w.id, dadosSaude);
-      });
+    if (pagina === 'saude' || pagina === 'relatorio') {
+      if (window.Hardware2D && window.Hardware2D.hidratar3D) {
+        const dadosSaude = cache.saude || (relatorio && relatorio.s) || null;
+        document.querySelectorAll('#pagina .diagrama-hw-wrapper[id]').forEach(w => {
+          window.Hardware2D.hidratar3D(w.id, dadosSaude);
+        });
+      } else if (document.querySelector('#pagina .hw-lazy-slot')) {
+        garantirHardware2D().then(() => {
+          if (pagina === 'saude' || pagina === 'relatorio') render();
+        }).catch(() => { });
+      }
     }
     pg.montar && pg.montar();
     // Botão flutuante #fab mantido oculto para nunca sobrepor controles no celular (voz integrada na cápsula do topo)
@@ -1550,36 +1585,46 @@
       ligarPanZoomCam($('#box-cam'));
       carregarSentinela();
 
-      // Tenta WebRTC 30 FPS primeiro; se indisponível/timeout (4.8s), cai suavemente para MQTT
+      // Tenta WebRTC 30 FPS primeiro (carregando tela_webrtc.js sob demanda); se indisponível, cai suavemente para MQTT
       const vEl = $('#rtc-video-cam');
-      if (window.WebcamWebRTC && cx && !cx.demo && vEl) {
-        window.WebcamWebRTC.conectar(cx, vEl, {
-          perfil: camPerfil,
-          onEstado(st) {
-            if (st === 'conectado') {
-              camModoFluxo = 'webrtc';
-              const imgEl = $('#img-cam');
-              const loadEl = $('#cam-loading');
-              const errEl = $('#cam-erro-box');
-              if (imgEl) imgEl.style.display = 'none';
-              if (loadEl) loadEl.style.display = 'none';
-              if (errEl) errEl.style.display = 'none';
-              const tsEl = $('#cam-ts');
-              if (tsEl) tsEl.textContent = '30 FPS · WebRTC';
-              atualizarBadgeModoCam();
-              aplicarTransformCam();
-            } else {
+      const iniciarCamRtc = () => {
+        if (pagina !== 'webcam' || !camAtiva) return;
+        const vAtual = $('#rtc-video-cam');
+        if (window.WebcamWebRTC && cx && !cx.demo && vAtual) {
+          window.WebcamWebRTC.conectar(cx, vAtual, {
+            perfil: camPerfil,
+            onEstado(st) {
+              if (st === 'conectado') {
+                camModoFluxo = 'webrtc';
+                const imgEl = $('#img-cam');
+                const loadEl = $('#cam-loading');
+                const errEl = $('#cam-erro-box');
+                if (imgEl) imgEl.style.display = 'none';
+                if (loadEl) loadEl.style.display = 'none';
+                if (errEl) errEl.style.display = 'none';
+                const tsEl = $('#cam-ts');
+                if (tsEl) tsEl.textContent = '30 FPS · WebRTC';
+                atualizarBadgeModoCam();
+                aplicarTransformCam();
+              } else {
+                camModoFluxo = 'mqtt';
+                atualizarBadgeModoCam();
+                capturarCam();
+              }
+            },
+            onFallback() {
               camModoFluxo = 'mqtt';
               atualizarBadgeModoCam();
               capturarCam();
             }
-          },
-          onFallback() {
-            camModoFluxo = 'mqtt';
-            atualizarBadgeModoCam();
-            capturarCam();
-          }
-        });
+          });
+        } else {
+          capturarCam();
+        }
+      };
+      if (cx && !cx.demo && vEl) {
+        if (window.WebcamWebRTC) iniciarCamRtc();
+        else garantirTelaWebRTC().then(iniciarCamRtc).catch(() => capturarCam());
       } else {
         capturarCam();
       }
@@ -1863,7 +1908,7 @@
         <section class="cartao vidro c6">${cab('bateria', 'Bateria')}
           ${s.bateria ? `<div class="linha sep"><div class="num">${s.bateria.pct}<small>%</small></div><span class="suave">${s.bateria.carregando ? 'na tomada' : s.bateria.restante_min ? duracao(s.bateria.restante_min * 60) + ' restantes' : 'na bateria'}</span></div><div style="margin-top:10px">${barra(s.bateria.pct)}</div>` : vazio('bateria', 'Computador sem bateria')}</section>
         <section class="cartao vidro c12">${cab('hardware', 'Mapa 3D/2D do Sistema & Conectores de Hardware')}
-          ${window.Hardware2D ? window.Hardware2D.renderizarSecao(s.hardware || window._ultimoHw, 'hw2d-saude') : ''}
+          ${window.Hardware2D ? window.Hardware2D.renderizarSecao(s.hardware || window._ultimoHw, 'hw2d-saude') : '<div class="hw-lazy-slot vazio" style="min-height:180px"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq">Carregando mapa de hardware…</span></div>'}
         </section>
         <section class="cartao vidro c12">${cab('processos', 'Processos', btn('recarregar', 'Atualizar', 'p r', 'data-a="saude"'))}
           <div class="lista">${(s.processos || []).map(p => `<div class="item"><div class="ico">${I('processos')}</div><div class="meio"><b>${esc(p.nome)}</b><span>${p.pids.length > 1 ? p.pids.length + ' processos · ' : ''}${bytes(p.mem)}</span></div>
@@ -2143,27 +2188,33 @@
       visor.addEventListener('pointerdown', fecharPopoversCrd);
       visor.addEventListener('touchstart', fecharPopoversCrd, { passive: true });
 
-      // Inicializa motor estilo Google Remote Desktop (Zoom/Pan/Toque/Trackpad) imediatamente (WebRTC, 4G ou Demo)
-      if (window.TelaWebRTC && window.TelaWebRTC.montarInteracaoVisor) {
-        window.TelaWebRTC.montarInteracaoVisor(visor, cx, telaMonitor, (_st, info) => atualizarBotoesBarraCrd(info));
-      }
-
-      if (window.TelaWebRTC && cx && !cx.demo) {
-        telaAuto = true;
-        window.TelaWebRTC.conectar(cx, visor, {
-          monitor: telaMonitor,
-          perfil: window.TelaWebRTC.obterPerfil(),
-          audio: window.TelaWebRTC.audioAtivo(),
-          onEstado: (_st, info) => atualizarBotoesBarraCrd(info),
-          onFallback() {
-            if (!telaUltima) capturarTela();
-          }
-        });
-      } else if (cx && cx.demo) {
-        atualizarBotoesBarraCrd();
-      } else if (!telaUltima) {
-        capturarTela();
-      }
+      // Inicializa motor estilo Google Remote Desktop (carregando tela_webrtc.js sob demanda)
+      const ativarMotorTela = () => {
+        if (pagina !== 'tela') return;
+        const vAtual = $('#visor');
+        if (!vAtual) return;
+        if (window.TelaWebRTC && window.TelaWebRTC.montarInteracaoVisor) {
+          window.TelaWebRTC.montarInteracaoVisor(vAtual, cx, telaMonitor, (_st, info) => atualizarBotoesBarraCrd(info));
+        }
+        if (window.TelaWebRTC && cx && !cx.demo) {
+          telaAuto = true;
+          window.TelaWebRTC.conectar(cx, vAtual, {
+            monitor: telaMonitor,
+            perfil: window.TelaWebRTC.obterPerfil(),
+            audio: window.TelaWebRTC.audioAtivo(),
+            onEstado: (_st, info) => atualizarBotoesBarraCrd(info),
+            onFallback() {
+              if (!telaUltima) capturarTela();
+            }
+          });
+        } else if (cx && cx.demo) {
+          atualizarBotoesBarraCrd();
+        } else if (!telaUltima) {
+          capturarTela();
+        }
+      };
+      if (window.TelaWebRTC) ativarMotorTela();
+      else garantirTelaWebRTC().then(ativarMotorTela).catch(() => { if (!telaUltima && !(cx && cx.demo)) capturarTela(); });
 
       // Polling 4G/fallback só executa quando WebRTC NÃO está ativo
       repetir('tela', () => {
@@ -3137,7 +3188,7 @@
       ${s.alertas.length ? s.alertas.map(a => `<div class="alerta" style="margin-bottom:8px;animation:none">${I(a.icone || 'alerta')}<span>${esc(a.texto)}</span></div>`).join('') : `<div class="linha" style="margin-bottom:8px">${I('ok')}Nenhum problema encontrado</div>`}
       <h2 class="grupo">${I('info')}Sistema</h2><table>${linha('Sistema', esc(s.sistema))}${linha('Processador', esc(s.processador))}${linha('Núcleos / threads', s.nucleos + ' / ' + s.threads)}${linha('Memória RAM', bytes(s.ram.total))}${linha('Tempo ligado', duracao(s.uptime_s))}</table>
       <div style="margin:16px 0">
-        ${window.Hardware2D ? window.Hardware2D.renderizarSecao((r.s && r.s.hardware) || window._ultimoHw, 'hw2d-relatorio') : ''}
+        ${window.Hardware2D ? window.Hardware2D.renderizarSecao((r.s && r.s.hardware) || window._ultimoHw, 'hw2d-relatorio') : '<div class="hw-lazy-slot vazio" style="min-height:140px"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq">Carregando mapa de hardware…</span></div>'}
       </div>
       <h2 class="grupo">${I('saude')}Desempenho</h2><table>${linha('Processador agora', n1(s.cpu.uso) + '%')}${linha('Processador · média 24 h', media('cpu') != null ? n1(media('cpu')) + '%' : '—')}${linha('Processador · pico 24 h', pico('cpu') != null ? n1(pico('cpu')) + '%' : '—')}
         ${linha('Memória agora', n1(s.ram.pct) + '%')}${linha('Memória · média 24 h', media('ram') != null ? n1(media('ram')) + '%' : '—')}${linha('Temperatura do processador', s.cpu.temp != null ? Math.round(s.cpu.temp) + ' °C' : '—')}${linha('Temperatura · pico 24 h', pico('temp') != null ? Math.round(pico('temp')) + ' °C' : '—')}
@@ -3380,9 +3431,10 @@
   }
 
   /* ------------------------------------------------------------------ ajuda em vídeo */
-  const CAPITULOS = window.GPC_CAPITULOS || [];
   const viuAjuda = () => { try { return !!localStorage.getItem('gpc_viu_ajuda'); } catch (e) { return true; } };
-  function abrirAjuda() {
+  async function abrirAjuda() {
+    await garantirCapitulosAjuda().catch(() => { });
+    const CAPITULOS = window.GPC_CAPITULOS || [];
     try { localStorage.setItem('gpc_viu_ajuda', '1'); } catch (e) { }
     const b = $('#topo .ajuda'); if (b) b.classList.remove('chamando');
     const mmss = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
@@ -4499,6 +4551,7 @@
       }
       case 'rtc-turn': {
         fecharPopoversCrd();
+        await garantirTelaWebRTC().catch(() => { });
         const atual = (window.TelaWebRTC && window.TelaWebRTC.obterTurnConfig()) || {};
         const url = prompt('Servidor TURN opcional p/ 4G bloqueado (ex.: turn:global.relay.metered.ca:80 ou turn.cloudflare.com:3478). Deixe vazio para usar apenas STUN:', atual.urls || '');
         if (url === null) return;
@@ -4912,7 +4965,7 @@
         }
       }, { passive: true });
     })();
-    setInterval(() => { if (cx) { renderNav(); renderTopo(); } }, 30000);
+    setInterval(() => { if (cx && !document.hidden) { renderNav(); renderTopo(); } }, 30000);
     if (!viuAjuda()) setTimeout(() => {
       aviso('ajuda', 'Novo por aqui? Toque aqui para ver o vídeo de ajuda.', 9000);
       const el = $('#avisos').lastElementChild;

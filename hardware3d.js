@@ -4134,12 +4134,19 @@
     if (inst && inst.aplicarTelasExternas) inst.aplicarTelasExternas(mapaFrames);
   }
 
+  function destruirTodas() {
+    Array.from(instancias.values()).forEach(inst => {
+      try { inst.destruir(); } catch (_) { }
+    });
+  }
+
   window.Hardware3D = {
     suportado,
     montar,
     voarParaAba,
     atualizarTelemetria,
     capturarPng,
-    aplicarTelas
+    aplicarTelas,
+    destruirTodas
   };
 })();
