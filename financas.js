@@ -401,7 +401,7 @@
 
     raiz.innerHTML = `<div class="grade fin-wrap">
       ${bannerDemo ? `<div class="c12">${bannerDemo}</div>` : ''}
-      ${state.erro ? `<div class="c12 fin-vale-alerta aviso">⚠️ ${esc(state.erro)}</div>` : ''}
+      ${state.erro ? `<div class="c12 fin-vale-alerta aviso"><span class="linha" style="gap:8px;align-items:center">${I('alerta', 'p')}<span>${esc(state.erro)}</span></span></div>` : ''}
 
       <section class="cartao vidro c12 fin-toolbar-card">
         <div class="fin-toolbar">

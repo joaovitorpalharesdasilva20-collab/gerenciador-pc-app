@@ -2561,8 +2561,8 @@ body.modo-crd #pagina {
 }
 @media (max-width: 400px) {
   .crd-ic {
-    width: 34px;
-    height: 34px;
+    min-width: 44px;
+    min-height: 44px;
   }
   .crd-ic svg {
     width: 19px;
@@ -2571,6 +2571,7 @@ body.modo-crd #pagina {
   .crd-bar {
     padding-left: 6px;
     padding-right: 6px;
+    gap: 2px;
   }
 }
 
@@ -2801,13 +2802,12 @@ button:disabled,
   .menu-card:hover,
   .card-ponte-bat:hover,
   .atalho-pol:hover {
-    transform: translateY(-2px);
     border-color: rgba(var(--ds), 0.45);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 14px 30px rgba(0, 0, 0, 0.34);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 12px 26px rgba(0, 0, 0, 0.30);
   }
   .bt.cheio:hover:not(:disabled) {
-    transform: translateY(-1px);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 10px 24px rgba(var(--ds), 0.32);
+    filter: brightness(1.06);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 8px 20px rgba(var(--ds), 0.30);
   }
   /* Tint-only (sem pular/escalar) em linhas compactas de lista */
   .item:hover {
@@ -4036,6 +4036,147 @@ html[data-modo="claro"] .fin-tag.critico { color: #991b1b; }
 @media (max-width: 640px) {
   .fin-toolbar-dir { width: 100%; justify-content: space-between; }
   .fin-toolbar-dir .fin-select { flex: 1 1 100%; margin-bottom: 4px; }
+}
+
+/* ==========================================================================
+   NEXUS v2.0 — Esfera de Plasma Viva (Paleta Ativa + Apple HIG Liquid Glass)
+   ========================================================================== */
+.nx-orb-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: 50%;
+  user-select: none;
+  transition: transform .28s cubic-bezier(.22, 1, .36, 1), filter .28s ease;
+}
+.nx-orb-halo {
+  position: absolute;
+  inset: -14%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(var(--ds), 0.44) 0%, rgba(var(--ds), 0.14) 48%, transparent 72%);
+  filter: blur(14px);
+  pointer-events: none;
+  transition: opacity .3s ease, transform .3s ease;
+}
+.nx-orb-core {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(circle at 38% 32%, rgba(var(--ds), 0.35), rgba(4, 8, 18, 0.92) 76%);
+  border: 1px solid rgba(var(--ds), 0.42);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.22),
+    0 12px 34px rgba(0, 0, 0, 0.42),
+    0 0 28px rgba(var(--ds), 0.28);
+}
+.nx-orb-vid {
+  width: 112%;
+  height: 112%;
+  margin: -6%;
+  object-fit: cover;
+  display: block;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+.nx-est-ocioso .nx-orb-halo { opacity: 0.62; animation: nxRespira 4.2s ease-in-out infinite; }
+.nx-est-ouvindo { transform: scale(1.06); }
+.nx-est-ouvindo .nx-orb-halo { opacity: 0.96; animation: nxPulsa 1.25s ease-in-out infinite; }
+.nx-est-pensando .nx-orb-core { border-color: rgba(var(--ds), 0.78); }
+.nx-est-pensando .nx-orb-halo { opacity: 0.9; animation: nxGira 1.6s linear infinite; }
+.nx-est-falando { transform: scale(1.04); }
+.nx-est-falando .nx-orb-halo { opacity: 1; animation: nxFala 0.65s ease-in-out infinite alternate; }
+.nx-mudo .nx-orb-core {
+  border-color: rgba(245, 158, 11, 0.72);
+  filter: grayscale(0.45) brightness(0.82);
+}
+.nx-mudo .nx-orb-halo { opacity: 0.25; }
+.nx-orb-mudo-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(245, 158, 11, 0.94);
+  color: #111827;
+  border: 2px solid rgb(var(--f1));
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.36);
+}
+@keyframes nxRespira { 0%, 100% { transform: scale(0.95); opacity: 0.55; } 50% { transform: scale(1.06); opacity: 0.80; } }
+@keyframes nxPulsa { 0%, 100% { transform: scale(0.98); opacity: 0.78; } 50% { transform: scale(1.16); opacity: 1; } }
+@keyframes nxGira { 0% { transform: rotate(0deg) scale(1.04); } 100% { transform: rotate(360deg) scale(1.04); } }
+@keyframes nxFala { 0% { transform: scale(1.00); opacity: 0.78; } 100% { transform: scale(1.14); opacity: 1; } }
+
+#voz .esfera.nx-host {
+  width: 204px;
+  height: 204px;
+  background: none;
+  box-shadow: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: none !important;
+}
+.nx-central-topo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: var(--raio-m);
+  background: var(--branco-05);
+  border: 1px solid var(--borda);
+}
+.nx-chat-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 26px 14px;
+  text-align: center;
+}
+.nx-chat-hero-btn {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  border-radius: 50%;
+}
+.nx-chat-topo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: nowrap;
+}
+.nx-chat-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: 0;
+  padding: 2px 6px 2px 2px;
+  border-radius: 999px;
+  color: inherit;
+  cursor: pointer;
+  min-height: 44px;
+  min-width: 0;
+  flex-shrink: 1;
+}
+@media (max-width: 520px) {
+  .nx-chat-topo { gap: 6px; }
+  .nx-chat-id span.col { display: none; }
+}
+.nx-chat-id:hover { background: var(--branco-08); }
+@media (prefers-reduced-motion: reduce) {
+  .nx-orb-wrap, .nx-orb-halo { animation: none !important; transition: none !important; }
 }
 
 

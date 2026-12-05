@@ -1,7 +1,7 @@
 /* Guarda o painel no aparelho para abrir rápido e funcionar mesmo com internet ruim */
-const VERSAO = 'gpc-1.18.0';
-const ARQUIVOS = ['./', 'index.html', 'app.css', 'app.js', 'conexao.js', 'voz.js', 'trava.js', 'icones.js', 'tema.js', 'lib/paho-mqtt.js',
-  'manifest.webmanifest', 'img/icone.svg', 'img/icone-192.png', 'img/apple-touch-icon.png', 'img/badge.png'];
+const VERSAO = 'gpc-2.0.0';
+const ARQUIVOS = ['./', 'index.html', 'app.css', 'app.js', 'conexao.js', 'voz.js', 'trava.js', 'icones.js', 'tema.js', 'nexus.js', 'lib/paho-mqtt.js',
+  'manifest.webmanifest', 'img/icone.svg', 'img/icone-192.png', 'img/apple-touch-icon.png', 'img/badge.png', 'video/nexus_orb_poster.jpg'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
@@ -11,7 +11,7 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/') || url.pathname.includes('/atualizacao/') || url.pathname.includes('/firmware/') || url.pathname.includes('/video/')) return;
+  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/') || url.pathname.includes('/atualizacao/') || url.pathname.includes('/firmware/') || (url.pathname.includes('/video/') && !url.pathname.includes('nexus_orb'))) return;
   const ehNavegacao = e.request.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html');
   if (ehNavegacao) {
     // HTML: rede primeiro para sempre pegar novas versões ?v=..., cache se sem internet

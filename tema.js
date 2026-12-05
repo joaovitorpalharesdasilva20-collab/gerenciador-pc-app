@@ -116,6 +116,9 @@
     const marcar = () => document.body && document.body.classList.toggle('fundo-vivo', t.animado);
     if (document.body) marcar(); else document.addEventListener('DOMContentLoaded', marcar, { once: true });
     atual = t;
+    if (window.GPCNexus && typeof window.GPCNexus.atualizarEstadoEsferas === 'function') {
+      try { window.GPCNexus.atualizarEstadoEsferas('ocioso'); } catch (_) {}
+    }
     return t;
   }
 

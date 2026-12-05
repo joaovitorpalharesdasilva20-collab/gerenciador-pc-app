@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '1.18.0';
+  const VERSAO = '2.0.0';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
@@ -30,6 +30,7 @@
   }
   const garantirCapitulosAjuda = () => (window.GPC_CAPITULOS && window.GPC_CAPITULOS.length) ? Promise.resolve() : carregarScript('video/capitulos.js');
   const garantirFinancas = () => window.GPCFinancas ? Promise.resolve() : carregarScript('financas.js?v=5');
+  const garantirNexus = () => window.GPCNexus ? Promise.resolve() : carregarScript('nexus.js?v=1');
   window.GPC_GARANTIR_3D = garantirHardware3D;
 
   /* ------------------------------------------------------------------ armazenamento local */
@@ -650,16 +651,19 @@
 
   function bateriaPonte() {
     const agoraS = Date.now() / 1000;
+    const normTs = v => { const n = Number(v || 0); return n > 1e12 ? Math.round(n / 1000) : n; };
     const candidatos = [];
     const esp = cx && cx.esp;
     if (esp) {
       const nv = esp.bateria_nivel != null ? esp.bateria_nivel : (esp.bateria && esp.bateria.nivel != null ? esp.bateria.nivel : null);
       if (nv != null && !isNaN(Number(nv))) {
+        const tsEsp = normTs(esp.bateria_ts || (esp.bateria && esp.bateria.ts) || esp.ts || 0);
         candidatos.push({
           nivel: Math.max(0, Math.min(100, Math.round(Number(nv)))),
           carregando: Boolean(esp.bateria_carregando != null ? esp.bateria_carregando : (esp.bateria && esp.bateria.carregando)),
           fonte_energia: esp.fonte_energia || (esp.bateria && esp.bateria.fonte_energia) || null,
-          ts: Number(esp.bateria_ts || (esp.bateria && esp.bateria.ts) || esp.ts || 0),
+          ts: tsEsp,
+          online: Boolean(esp.online) && (cx.demo || (tsEsp > 0 && (agoraS - tsEsp) < 300)),
           modelo: esp.modelo || 'Motorola',
           temp_c: esp.bateria_temp != null ? esp.bateria_temp : (esp.bateria && esp.bateria.temp_c != null ? esp.bateria.temp_c : null),
           papel: esp.papel || 'primaria',
@@ -670,11 +674,13 @@
     }
     const pushPC = (pb, fonte) => {
       if (pb && pb.nivel != null && !isNaN(Number(pb.nivel))) {
+        const tsPc = normTs(pb.ts || pb.timestamp || 0);
         candidatos.push({
           nivel: Math.max(0, Math.min(100, Math.round(Number(pb.nivel)))),
           carregando: Boolean(pb.carregando),
           fonte_energia: pb.fonte_energia || null,
-          ts: Number(pb.ts || pb.timestamp || 0),
+          ts: tsPc,
+          online: tsPc > 0 && (agoraS - tsPc) < 300,
           modelo: pb.modelo || 'Motorola',
           temp_c: pb.temp_c != null ? pb.temp_c : null,
           papel: pb.papel || 'primaria',
@@ -693,10 +699,10 @@
     if (nosChaves.length) {
       pontesLista = nosChaves.map(nid => {
         const n = nosObj[nid] || {};
-        const tsNo = Number(n.bateria_ts || (n.bateria && n.bateria.ts) || n.ts || 0);
+        const tsNo = normTs(n.bateria_ts || (n.bateria && n.bateria.ts) || n.ts || 0);
         const nvRaw = n.bateria_nivel != null ? n.bateria_nivel : (n.bateria && n.bateria.nivel != null ? n.bateria.nivel : null);
         const tempRaw = n.bateria_temp != null ? n.bateria_temp : (n.bateria && n.bateria.temp_c != null ? n.bateria.temp_c : null);
-        const noOnline = Boolean(n.online) && (cx.demo || (agoraS - Number(n.ts || 0)) < 180);
+        const noOnline = Boolean(n.online) && (cx.demo || (agoraS - normTs(n.ts || 0)) < 180);
         const prio = n.prioridade != null ? Number(n.prioridade) : (n.papel === 'primaria' ? 0 : 1);
         return {
           no_id: n.no_id || nid,
@@ -723,6 +729,7 @@
           carregando: ativo.carregando,
           fonte_energia: ativo.fonte_energia || null,
           ts: ativo.ts,
+          online: ativo.online,
           modelo: ativo.modelo,
           temp_c: ativo.temp_c,
           papel: ativo.papel,
@@ -732,19 +739,22 @@
       }
     } else {
       const listaPc = candidatos.find(c => c.pontes && c.pontes.length)?.pontes || [];
-      pontesLista = listaPc.map((x, idx) => ({
-        no_id: x.no_id || `no-${idx}`,
-        modelo: x.modelo || 'Android',
-        papel: x.papel || (idx === 0 ? 'primaria' : 'reserva'),
-        prioridade: x.prioridade != null ? Number(x.prioridade) : idx,
-        online: x.online != null ? Boolean(x.online) : (x.ts ? (agoraS - Number(x.ts)) < 300 : true),
-        nivel: x.nivel != null ? Math.round(Number(x.nivel)) : null,
-        carregando: Boolean(x.carregando),
-        fonte_energia: x.fonte_energia || null,
-        temp_c: x.temp_c != null ? Number(x.temp_c) : null,
-        ts: Number(x.ts || 0),
-        bot_failover_ativo: Boolean(x.bot_failover_ativo)
-      })).sort((a, b) => a.prioridade - b.prioridade);
+      pontesLista = listaPc.map((x, idx) => {
+        const tsX = normTs(x.ts || 0);
+        return {
+          no_id: x.no_id || `no-${idx}`,
+          modelo: x.modelo || 'Android',
+          papel: x.papel || (idx === 0 ? 'primaria' : 'reserva'),
+          prioridade: x.prioridade != null ? Number(x.prioridade) : idx,
+          online: x.online != null ? Boolean(x.online) : (tsX ? (agoraS - tsX) < 300 : true),
+          nivel: x.nivel != null ? Math.round(Number(x.nivel)) : null,
+          carregando: Boolean(x.carregando),
+          fonte_energia: x.fonte_energia || null,
+          temp_c: x.temp_c != null ? Number(x.temp_c) : null,
+          ts: tsX,
+          bot_failover_ativo: Boolean(x.bot_failover_ativo)
+        };
+      }).sort((a, b) => a.prioridade - b.prioridade);
     }
 
     const pontesTotal = pontesLista.length;
@@ -754,7 +764,7 @@
     if (!candidatos.length) {
       return { disponivel: false, nivel: null, carregando: false, fonte_energia: null, ts: 0, modelo: 'Motorola', temp_c: null, papel: 'primaria', pontes: pontesLista, pontesOnline, pontesTotal, botFailoverNo, online: espOnline(), alertaBaixa: false, alertaTemp: false, alertaUsbPc: false, classeCor: 'off' };
     }
-    candidatos.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    candidatos.sort((a, b) => ((b.online ? 1 : 0) - (a.online ? 1 : 0)) || ((b.ts || 0) - (a.ts || 0)));
     const best = candidatos[0];
     const fresco = best.ts > 0 && (agoraS - best.ts) < 900;
     const online = (pontesTotal > 0 ? pontesOnline > 0 : (espOnline() && (best.ts === 0 || fresco))) || fresco;
@@ -800,7 +810,7 @@
       : '';
     const estadoTxt = !bp.disponivel
       ? (online ? 'Ponte online · aguardando leitura da bateria…' : 'Ponte offline ou sem leitura recente')
-      : (bp.fonte_energia === 'usb' ? 'Carregando na USB do PC ⚡' : (bp.carregando ? 'Carregando na tomada ⚡' : (bp.alertaBaixa ? 'Bateria baixa — conecte o carregador!' : 'Na bateria · pronto para Wake-on-LAN')));
+      : (bp.fonte_energia === 'usb' ? 'Carregando na USB do PC' : (bp.carregando ? 'Carregando na tomada' : (bp.alertaBaixa ? 'Bateria baixa — conecte o carregador!' : 'Na bateria · pronto para Wake-on-LAN')));
     const quandoTxt = bp.ts ? `Atualizado ${ha(bp.ts * 1000)}` : (online ? 'Conectada 24/7' : '');
     return `
       <section class="cartao vidro c12 card-ponte-bat ${(bp.alertaBaixa || bp.alertaTemp) ? 'alerta-critico' : ''}" data-a="ponte-detalhe" role="button" tabindex="0" aria-label="Detalhes da bateria da Ponte">
@@ -815,13 +825,13 @@
             <span class="suave peq" data-live="ponte-bat-estado">${esc(estadoTxt + tempTxt)}${quandoTxt ? ' · ' + esc(quandoTxt) : ''}</span>
           </div>
           <div class="ponte-bat-num ${bp.classeCor}">
-            <span data-live="ponte-bat-pct">${esc(pctTxt)}</span>${bp.carregando ? '<small>⚡</small>' : ''}
+            <span data-live="ponte-bat-pct">${esc(pctTxt)}</span>${bp.carregando ? I('raio', 'p') : ''}
           </div>
         </div>
         ${bp.disponivel ? `<div class="barra fina ponte-bat-barra ${bp.classeCor}"><i data-live-bar="ponte-bat" style="width:${bp.nivel}%"></i></div>` : ''}
-        ${bp.alertaUsbPc ? `<div class="ponte-usb-aviso">🔌 Carregando na USB do PC (passa para bateria quando o PC desligar)</div>` : ''}
-        ${bp.alertaTemp ? `<div class="ponte-bat-alerta">🌡️ Temperatura alta na ponte (${bp.temp_c}°C)! Verifique o carregador/ventilação.</div>` : ''}
-        ${bp.alertaBaixa ? `<div class="ponte-bat-alerta">⚠️ Bateria da ponte abaixo de 20% fora do carregador.${bp.pontesTotal > 1 ? ` Cluster ${bp.pontesOnline}/${bp.pontesTotal} assume automaticamente se desligar.` : ` Conecte o ${esc(bp.modelo)} na tomada.`}</div>` : ''}
+        ${bp.alertaUsbPc ? `<div class="ponte-usb-aviso"><span class="linha" style="gap:6px">${I('raio', 'p')}<span>Carregando na USB do PC (passa para bateria quando o PC desligar)</span></span></div>` : ''}
+        ${bp.alertaTemp ? `<div class="ponte-bat-alerta"><span class="linha" style="gap:6px">${I('temp', 'p')}<span>Temperatura alta na ponte (${bp.temp_c}°C)! Verifique o carregador/ventilação.</span></span></div>` : ''}
+        ${bp.alertaBaixa ? `<div class="ponte-bat-alerta"><span class="linha" style="gap:6px">${I('alerta', 'p')}<span>Bateria da ponte abaixo de 20% fora do carregador.${bp.pontesTotal > 1 ? ` Cluster ${bp.pontesOnline}/${bp.pontesTotal} assume automaticamente se desligar.` : ` Conecte o ${esc(bp.modelo)} na tomada.`}</span></span></div>` : ''}
       </section>`;
   }
 
@@ -970,7 +980,7 @@
     const dicaPonte = (bp.disponivel ? `Ponte ${bp.modelo}: ${bp.nivel}%${bp.carregando ? ' (Carregando)' : ''}` : `Ponte ${bp.modelo}: ${bp.online ? 'online' : 'offline'}`) + (bp.pontesTotal > 1 ? ` · ${bp.pontesOnline}/${bp.pontesTotal} pontes online` : '');
     const pillPonteBat = `
       <button type="button" class="luz-ponte-bat ${bp.classeCor} ${bp.alertaBaixa ? 'pulsando' : ''}" data-a="ponte-detalhe" data-dica="${esc(dicaPonte)}" aria-label="Bateria da ponte Motorola">
-        ${I('bateria', 'p')}<span>${bp.disponivel ? `${bp.nivel}%${bp.carregando ? '⚡' : ''}` : (bp.online ? 'ON' : 'OFF')}</span>${badgeNos}
+        ${I('bateria', 'p')}<span>${bp.disponivel ? `${bp.nivel}%` : (bp.online ? 'ON' : 'OFF')}</span>${bp.disponivel && bp.carregando ? I('raio', 'p') : ''}${badgeNos}
       </button>`;
     $('#topo').innerHTML = `
       <div class="pag" data-dica="${esc(nomePagina(pagina))}" role="img" aria-label="${esc(nomePagina(pagina))}">${I(iconePagina(pagina))}</div>
@@ -1009,7 +1019,7 @@
       setTxt('ponte-bat-pct', `${bp.nivel}%`);
       setBar('ponte-bat', bp.nivel);
       const qTxt = bp.ts ? ` · Atualizado ${ha(bp.ts * 1000)}` : '';
-      const eTxt = bp.carregando ? 'Carregando na tomada ⚡' : (bp.alertaBaixa ? 'Bateria baixa — conecte o carregador!' : 'Na bateria · pronto para Wake-on-LAN');
+      const eTxt = bp.carregando ? 'Carregando na tomada' : (bp.alertaBaixa ? 'Bateria baixa — conecte o carregador!' : 'Na bateria · pronto para Wake-on-LAN');
       const tTxt = bp.temp_c != null ? ` · ${bp.temp_c}°C` : '';
       setTxt('ponte-bat-estado', eTxt + tTxt + qTxt);
       if (bp.pontesTotal > 1) setTxt('ponte-failover-chip', `Failover ${bp.pontesOnline}/${bp.pontesTotal}`);
@@ -1110,6 +1120,10 @@
       }
     }
     pg.montar && pg.montar();
+    // Auto-indexação silenciosa de botões do painel na memória do NEXUS
+    if (cx && !cx.demo && cx.online && pcLigado()) {
+      garantirNexus().then(() => window.GPCNexus && window.GPCNexus.sincronizarBotoesPainel(cx, pagina)).catch(() => { });
+    }
     // Botão flutuante #fab mantido oculto para nunca sobrepor controles no celular (voz integrada na cápsula do topo)
     const fab = $('#fab');
     if (fab) {
@@ -1208,8 +1222,38 @@
 
   function falarSe(texto) { if (ultimaFoiVoz && prefs.voz && prefs.falarRespostas) Voz.falar(texto); }
 
+  /* ------------------------------------------------------------------ ponte NEXUS (voz R$ 0 + esfera de plasma + memória de botões) */
+  const apiNexus = () => ({ folha, irPara, paginaAtual: () => pagina, energia, confirmar, aviso, erro });
+  function htmlEsferaNexus(tam, est) {
+    if (window.GPCNexus && window.GPCNexus.htmlEsfera) {
+      return window.GPCNexus.htmlEsfera({ tamanho: tam || 132, estado: est || 'ocioso' });
+    }
+    const reduzMov = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const midia = reduzMov
+      ? '<img class="nx-orb-vid" src="video/nexus_orb_poster.jpg" alt="Esfera NEXUS">'
+      : '<video class="nx-orb-vid" src="video/nexus_orb.mp4" poster="video/nexus_orb_poster.jpg" autoplay muted loop playsinline preload="metadata"></video>';
+    return `<div class="nx-orb-wrap nx-est-${est || 'ocioso'}" style="width:${tam || 132}px;height:${tam || 132}px" data-nx-orb="1"><div class="nx-orb-halo" aria-hidden="true"></div><div class="nx-orb-core">${midia}</div></div>`;
+  }
+
   /* ------------------------------------------------------------------ comandos de voz / texto */
   async function executarFrase(frase) {
+    // 1º: Roteador NEXUS 0-token + Memória de Botões (Windows + Painel) + Face ID vocal
+    if (pcLigado() && cx && !cx.demo && cx.online) {
+      try {
+        await garantirNexus();
+        const rn = await window.GPCNexus.executarComando(cx, frase, {
+          origem: ultimaFoiVoz ? 'painel_voz' : 'painel_texto',
+          delegarIa: false,
+          tocarAudio: false,
+        }, apiNexus());
+        if (rn && !rn.nao_local) {
+          const falaTxt = rn.fala || '';
+          if (rn.mp3 && falaTxt) Voz.guardarAudio(falaTxt, rn.mp3);
+          if (falaTxt && pagina !== 'assistente' && !conversaAtiva) aviso('voz_premium', falaTxt, 4500);
+          return falaTxt;
+        }
+      } catch (_) {}
+    }
     const cmd = Voz.interpretar(frase);
     if (cmd) {
       switch (cmd.tipo) {
@@ -1308,36 +1352,48 @@
     }
   }
 
-  /* modo conversa contínua, como uma ligação com a IA */
+  /* modo conversa contínua, como uma ligação com o NEXUS */
   let conversaAtiva = false;
   async function modoConversa() {
     if (!Voz.suportaOuvir) { erro(new Error('Este navegador não reconhece voz. No iPhone use o Safari; no Android, o Chrome.')); return; }
-    const caixa = $('#voz'), fala = $('#voz-fala');
+    await garantirNexus().catch(() => { });
+    const caixa = $('#voz'), fala = $('#voz-fala'), esf = $('#voz .esfera');
+    if (esf) {
+      esf.classList.add('nx-host');
+      esf.innerHTML = htmlEsferaNexus(196, 'ouvindo');
+    }
+    const setEst = s => { window.GPCNexus && window.GPCNexus.atualizarEstadoEsferas && window.GPCNexus.atualizarEstadoEsferas(s); };
     conversaAtiva = true; ultimaFoiVoz = true;
     caixa.className = 'on ouvindo';
     $('#voz-fechar').innerHTML = I('cancelar', 'g'); $('#voz-fechar').setAttribute('aria-label', 'Encerrar conversa');
     $('#voz-teclado').innerHTML = I('teclado', 'g'); $('#voz-teclado').setAttribute('aria-label', 'Modo texto');
     let silencios = 0;
     while (conversaAtiva) {
-      caixa.className = 'on ouvindo'; fala.textContent = '…';
+      caixa.className = 'on ouvindo'; setEst('ouvindo'); fala.textContent = 'NEXUS ouvindo…';
       let frase = '';
       try { frase = await Voz.ouvir(t => { fala.textContent = t; }); } catch (e) { fala.textContent = e.message; await new Promise(s => setTimeout(s, 2500)); break; }
       if (!conversaAtiva) break;
       if (!frase) { if (++silencios >= 3) break; continue; }
       silencios = 0;
       if (/^(tchau|encerrar|sair|parar|obrigad[oa],? (e )?tchau)$/i.test(Voz.normalizar(frase))) break;
-      caixa.className = 'on pensando'; fala.textContent = frase;
+      caixa.className = 'on pensando'; setEst('pensando'); fala.textContent = frase;
       let resposta = '';
       try { resposta = await executarFrase(frase); } catch (e) { resposta = e.message; }
       if (!conversaAtiva) break;
       if (resposta) {
-        caixa.className = 'on falando'; fala.textContent = resposta;
+        caixa.className = 'on falando'; setEst('falando'); fala.textContent = resposta;
         await new Promise(ok => Voz.falar(resposta, ok));
       }
     }
     fecharConversa();
   }
-  function fecharConversa() { conversaAtiva = false; Voz.parar(); $('#voz').className = ''; if (pagina === 'assistente') render(); }
+  function fecharConversa() {
+    conversaAtiva = false;
+    Voz.parar();
+    $('#voz').className = '';
+    window.GPCNexus && window.GPCNexus.atualizarEstadoEsferas && window.GPCNexus.atualizarEstadoEsferas('ocioso');
+    if (pagina === 'assistente') render();
+  }
   $('#voz-fechar').addEventListener('click', fecharConversa);
   $('#voz-teclado').addEventListener('click', () => { fecharConversa(); irPara('assistente'); setTimeout(() => $('#msg') && $('#msg').focus(), 100); });
   $('#fab').addEventListener('click', ouvirUmaVez);
@@ -1602,8 +1658,8 @@
             <span class="suave peq" id="cam-fs-ts">${resTxt}${horaTxt}</span>
           </div>
           <div class="linha" style="gap:6px; flex-wrap:wrap;">
-            <button type="button" class="bt bt-icone-so ${camFlip ? 'ativo cheio' : ''}" id="bt-fs-flip" data-dica="Espelhar imagem" aria-label="Espelhar imagem">↔️</button>
-            <button type="button" class="bt bt-icone-so ${camZoom > 1 ? 'ativo cheio' : ''}" id="bt-fs-zoom" data-dica="Zoom ${camZoom}x (alternar 1x/2x)" aria-label="Zoom ${camZoom}x">🔍</button>
+            <button type="button" class="bt bt-icone-so ${camFlip ? 'ativo cheio' : ''}" id="bt-fs-flip" data-dica="Espelhar imagem" aria-label="Espelhar imagem">${I('espelhar')}</button>
+            <button type="button" class="bt bt-icone-so ${camZoom > 1 ? 'ativo cheio' : ''}" id="bt-fs-zoom" data-dica="Zoom ${camZoom}x (alternar 1x/2x)" aria-label="Zoom ${camZoom}x">${I('zoom')}</button>
             <button type="button" class="bt bt-icone-so ${camPerfil === 'fhd' ? 'ativo cheio' : ''}" id="bt-fs-fhd" data-dica="Qualidade: ${esc(p.rotulo)} (toque p/ alternar)" aria-label="Alternar qualidade">
               ${I('expandir')}
             </button>
@@ -2457,14 +2513,14 @@
             <button type="button" class="bt" data-crd-combo="alt+f4">Alt+F4</button>
           </div>
           <div class="crd-pop-sep"></div>
-          <button type="button" class="crd-pop-item" data-a="tela"><span>🔄 Reconectar WebRTC</span></button>
-          <button type="button" class="crd-pop-item" data-a="tela-auto"><span>${telaAuto ? '⏸️ Pausar captura' : '▶️ Retomar captura'}</span></button>
-          <button type="button" class="crd-pop-item" data-a="tela-ia"><span>✨ Analisar tela com IA</span></button>
-          <button type="button" class="crd-pop-item" data-a="tela-baixar"><span>💾 Baixar print da tela</span></button>
-          <button type="button" class="crd-pop-item" data-a="rtc-turn"><span>⚙️ Configurar TURN 4G</span></button>
-          <button type="button" class="crd-pop-item" data-a="crd-toggle-bar"><span>👁️ Ocultar barra (3 dedos)</span></button>
-          <button type="button" class="crd-pop-item" data-a="tela-expandir"><span>${telaImersiva ? '🪟 Sair da Tela Cheia' : '⛶ Modo Tela Cheia'}</span></button>
-          <button type="button" class="crd-pop-item" data-ir="mouse"><span>🖱️ Abrir Trackpad Clássico</span></button>
+          <button type="button" class="crd-pop-item" data-a="tela"><span class="linha" style="gap:8px">${I('recarregar', 'p')}<span>Reconectar WebRTC</span></span></button>
+          <button type="button" class="crd-pop-item" data-a="tela-auto"><span class="linha" style="gap:8px">${I(telaAuto ? 'pausar' : 'play', 'p')}<span>${telaAuto ? 'Pausar captura' : 'Retomar captura'}</span></span></button>
+          <button type="button" class="crd-pop-item" data-a="tela-ia"><span class="linha" style="gap:8px">${I('analisar', 'p')}<span>Analisar tela com IA</span></span></button>
+          <button type="button" class="crd-pop-item" data-a="tela-baixar"><span class="linha" style="gap:8px">${I('baixar', 'p')}<span>Baixar print da tela</span></span></button>
+          <button type="button" class="crd-pop-item" data-a="rtc-turn"><span class="linha" style="gap:8px">${I('ajustes', 'p')}<span>Configurar TURN 4G</span></span></button>
+          <button type="button" class="crd-pop-item" data-a="crd-toggle-bar"><span class="linha" style="gap:8px">${I('olho', 'p')}<span>Ocultar barra (3 dedos)</span></span></button>
+          <button type="button" class="crd-pop-item" data-a="tela-expandir"><span class="linha" style="gap:8px">${I(telaImersiva ? 'minimizar' : 'expandir', 'p')}<span>${telaImersiva ? 'Sair da Tela Cheia' : 'Modo Tela Cheia'}</span></span></button>
+          <button type="button" class="crd-pop-item" data-ir="mouse"><span class="linha" style="gap:8px">${I('mouse', 'p')}<span>Abrir Trackpad Clássico</span></span></button>
         </div>
 
         <button type="button" class="crd-bar-reabrir" data-a="crd-toggle-bar" aria-label="Mostrar barra de controles" data-dica="Mostrar barra (ou toque com 3 dedos)">⋯</button>
@@ -2625,25 +2681,54 @@
         return `<div class="balao ia">${m.erro ? I('erro', 'p') : ''}${esc(m.texto)}${pend}${feitos || aprendeu ? `<div class="chips-acao">${feitos}${aprendeu}</div>` : ''}${m.viuTela ? `<div class="mini">${I('ver_tela', 'p')}</div>` : ''}</div>`;
       }).join('');
       const toggle = (ic, k, dicaT) => btn(ic, dicaT, prefs[k] ? 'ativo' : '', `data-pref="${k}"`);
+      const heroVazio = `<div class="nx-chat-hero">
+        <button type="button" class="nx-chat-hero-btn" data-a="conversa" data-dica="Toque para falar com o NEXUS" aria-label="Iniciar conversa por voz com o NEXUS">
+          ${htmlEsferaNexus(136, pensando ? 'pensando' : 'ocioso')}
+        </button>
+        <div class="col" style="gap:4px;align-items:center">
+          <div class="linha" style="gap:6px;justify-content:center"><b style="font-size:1.1rem">NEXUS</b><span class="fin-tag ok">Voz R$ 0</span></div>
+          <span class="suave peq" style="max-width:340px">${pcLigado() ? 'Diga "Nexus" perto do PC, toque na esfera ou digite qualquer comando.' : 'PC desligado. Diga ou digite "ligar máquina".'}</span>
+        </div>
+      </div>`;
       return `<section class="cartao vidro chat-card-mob">
-        <div class="linha" style="flex-wrap:wrap;margin-bottom:10px">
+        <div class="nx-chat-topo">
+          <button type="button" class="nx-chat-id" data-a="voz-premium" data-dica="Central NEXUS (Voz R$ 0, Face ID e Botões)" aria-label="Abrir Central NEXUS">
+            ${htmlEsferaNexus(44, pensando ? 'pensando' : 'ocioso')}
+            <span class="col" style="text-align:left;gap:1px"><b style="font-size:0.95rem">NEXUS</b><span class="suave peq" style="font-size:max(11px,0.72rem)">Voz R$ 0 · Botões</span></span>
+          </button>
           ${btn(prefs.voz ? 'microfone' : 'microfone_off', prefs.voz ? 'Assistente de voz ativo' : 'Assistente de voz desativado', prefs.voz ? 'ativo' : '', 'data-pref="voz"')}
           ${toggle('ver_tela', 'verTela', prefs.verTela ? 'Visão da tela ativada' : 'Visão da tela desativada')}
           ${toggle('internet', 'internet', prefs.internet ? 'Internet ativada' : 'Internet desativada')}
           <div style="flex:1"></div>${btn('lixeira', 'Apagar conversa', 'perigo', 'data-a="limpar-chat"')}
         </div>
-        <div class="chat" id="chat">${msgs || vazio('assistente', pcLigado() ? 'Pergunte qualquer coisa sobre o PC ou peça uma ação.' : 'O assistente funciona com o PC ligado.')}${pensando ? '<div class="balao ia"><span class="digitando"><i></i><i></i><i></i></span></div>' : ''}</div>
+        <div class="chat" id="chat">${msgs || heroVazio}${pensando ? '<div class="balao ia"><span class="digitando"><i></i><i></i><i></i></span></div>' : ''}</div>
         <form class="entrada" id="form-chat" autocomplete="off">
-          ${prefs.voz ? btn('conversa', 'Conversa por voz', 'r g cheio', 'type="button" data-a="conversa"') : ''}
-          <div class="campo"><input id="msg" placeholder="${pcLigado() ? 'Mensagem' : 'Diga ou digite: ligar máquina'}" aria-label="Mensagem" enterkeyhint="send"></div>
-          ${prefs.voz ? btn('microfone', 'Ditar', 'r g', 'type="button" data-a="ditar"') : ''}${btn('enviar', 'Enviar', 'r g', 'type="submit"')}
+          ${prefs.voz ? btn('conversa', 'Conversa por voz com NEXUS', 'r g cheio', 'type="button" data-a="conversa"') : ''}
+          <div class="campo"><input id="msg" placeholder="${pcLigado() ? 'Fale ou digite para o NEXUS…' : 'Diga ou digite: ligar máquina'}" aria-label="Mensagem" enterkeyhint="send"></div>
+          ${prefs.voz ? btn('microfone', 'Ditar comando', 'r g', 'type="button" data-a="ditar"') : ''}${btn('enviar', 'Enviar', 'r g', 'type="submit"')}
         </form></section>`;
     },
     montar() {
       const c = $('#chat'); if (c) c.scrollTop = c.scrollHeight;
+      garantirNexus().then(() => window.GPCNexus && window.GPCNexus.atualizarEstadoEsferas(pensando ? 'pensando' : 'ocioso')).catch(() => { });
       $('#form-chat').addEventListener('submit', async e => {
         e.preventDefault(); const t = $('#msg').value.trim(); if (!t) return;
         ultimaFoiVoz = false; $('#msg').value = '';
+        if (pcLigado() && cx && !cx.demo && cx.online) {
+          try {
+            await garantirNexus();
+            const rn = await window.GPCNexus.executarComando(cx, t, { origem: 'painel_texto', delegarIa: false, tocarAudio: false }, apiNexus());
+            if (rn && !rn.nao_local) {
+              chat.push({ papel: 'user', texto: t, ts: Date.now() });
+              const respTxt = rn.fala || 'Comando executado.';
+              if (rn.mp3) Voz.guardarAudio(respTxt, rn.mp3);
+              chat.push({ papel: 'assistant', texto: respTxt, ts: Date.now() });
+              salvarChat(); render();
+              if (prefs.voz && prefs.falarSempre) Voz.falar(respTxt);
+              return;
+            }
+          } catch (_) { }
+        }
         if (Voz.interpretar(t) || !pcLigado()) { chat.push({ papel: 'user', texto: t, ts: Date.now() }); salvarChat(); render(); const r = await executarFrase(t); if (r) { chat.push({ papel: 'assistant', texto: r, ts: Date.now() }); salvarChat(); render(); } return; }
         perguntarIA(t, false);
       });
@@ -3259,15 +3344,64 @@
     return monitoresBrilho.map(m => {
       const val = m.brilho != null ? Math.max(0, Math.min(100, Math.round(m.brilho))) : brilhoAtual;
       const tagModo = m.modo === 'gamma' ? ' · Software' : (m.modo === 'ddc' ? ' · DDC' : '');
+      const btnSync = m.modo === 'ddc'
+        ? `<button type="button" class="bt p r btn-brilho-sync" data-mon-sync="${m.index}" data-dica="Ressincronizar brilho 100% (destrava DDC/Realtek)" aria-label="Ressincronizar brilho de ${esc(m.nome)}">${I('recarregar')}</button>`
+        : '';
       return `
       <div class="linha sep peq" style="margin-top:8px;gap:8px">
         <span class="suave" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.nome)}<small style="opacity:.65">${esc(tagModo)}</small></span>
-        <div class="linha" style="gap:8px;flex:1;max-width:200px">
+        <div class="linha" style="gap:8px;flex:1;max-width:236px">
           <input type="range" class="slider-brilho-mon" min="0" max="100" value="${val}" data-mon-idx="${m.index}" aria-label="Brilho do monitor ${esc(m.nome)}">
           <b style="min-width:38px;text-align:right" id="txt-brilho-mon-${m.index}">${val}%</b>
+          ${btnSync}
         </div>
       </div>`;
     }).join('');
+  }
+
+  const _filaBrilho = { rodando: false, itens: [] };
+  function aplicarRespostaBrilho(res) {
+    if (!res || !res.ok) return;
+    if (Array.isArray(res.monitores) && res.monitores.length) {
+      monitoresBrilho = res.monitores;
+    }
+    if (res.brilho_geral != null) {
+      brilhoAtual = res.brilho_geral;
+    } else if (res.monitor == null && res.brilho != null) {
+      brilhoAtual = res.brilho;
+    }
+    atualizarSlidersHardwareDOM(true);
+  }
+
+  function enfileirarBrilho(chave, payload, onSucesso) {
+    // Coalesce somente pedidos pendentes do mesmo alvo (ex: arrastes rápidos no Monitor 2),
+    // mantendo execução estritamente sequencial no barramento DDC/I2C entre monitores distintos.
+    const pos = _filaBrilho.itens.findIndex(j => j.chave === chave);
+    const novo = { chave, payload, onSucesso };
+    if (pos >= 0) _filaBrilho.itens[pos] = novo;
+    else _filaBrilho.itens.push(novo);
+    if (_filaBrilho.rodando) return;
+    _filaBrilho.rodando = true;
+    (async () => {
+      try {
+        while (_filaBrilho.itens.length) {
+          const job = _filaBrilho.itens.shift();
+          try {
+            const res = (cx && !cx.demo) ? await pedirHardware('definir_brilho', job.payload) : { ok: true, verificado: true, brilho: job.payload.nivel };
+            if (res && res.erro) throw new Error(res.erro);
+            const aindaTemMesmoAlvo = _filaBrilho.itens.some(j => j.chave === job.chave || j.chave === 'master');
+            if (!aindaTemMesmoAlvo) {
+              aplicarRespostaBrilho(res);
+              if (job.onSucesso) job.onSucesso(res);
+            }
+          } catch (e) {
+            if (!_filaBrilho.itens.some(j => j.chave === job.chave)) erro(e);
+          }
+        }
+      } finally {
+        _filaBrilho.rodando = false;
+      }
+    })();
   }
 
   function ligarEventosSlidersMonitores() {
@@ -3281,11 +3415,36 @@
         const alvo = monitoresBrilho.find(m => m.index === idx);
         if (alvo) alvo.brilho = +slider.value;
       });
-      slider.addEventListener('change', async () => {
-        try {
-          if (cx && !cx.demo) await pedirHardware('definir_brilho', { nivel: +slider.value, monitor: idx });
-          aviso('tela', `Monitor ajustado para ${slider.value}%`);
-        } catch (e) { erro(e); }
+      slider.addEventListener('change', () => {
+        const nivel = +slider.value;
+        enfileirarBrilho(`mon-${idx}`, { nivel, monitor: idx }, (res) => {
+          if (res && res.verificado === false) {
+            aviso('tela', `Monitor ${idx + 1} ajustado via fallback Software (${nivel}%) — DDC não confirmou`);
+          } else {
+            aviso('tela', `Monitor ajustado para ${nivel}%`);
+          }
+        });
+      });
+    });
+
+    document.querySelectorAll('.btn-brilho-sync').forEach(btnS => {
+      if (btnS.dataset.ligadoSync === '1') return;
+      btnS.dataset.ligadoSync = '1';
+      const idx = +btnS.dataset.monSync;
+      btnS.addEventListener('click', () => {
+        const alvo = monitoresBrilho.find(m => m.index === idx);
+        if (alvo) alvo.brilho = 100;
+        const sl = document.querySelector(`.slider-brilho-mon[data-mon-idx="${idx}"]`);
+        if (sl) sl.value = 100;
+        const tx = $(`#txt-brilho-mon-${idx}`);
+        if (tx) tx.textContent = '100%';
+        enfileirarBrilho(`mon-${idx}`, { nivel: 100, monitor: idx, forcar_sync: true }, (res) => {
+          if (res && res.verificado === false) {
+            aviso('tela', `Monitor ${idx + 1}: Gamma restaurado para 100%, mas DDC não respondeu`);
+          } else {
+            aviso('tela', `Monitor ${idx + 1} ressincronizado em 100% (DDC + Gamma)`);
+          }
+        });
       });
     });
   }
@@ -3299,9 +3458,13 @@
 
     // Popula ou atualiza sliders individuais de todos os monitores (1, 2 e 3)
     if (sincronizarListaMonitores) {
+      const sigMons = monitoresBrilho.length > 1
+        ? monitoresBrilho.map(m => `${m.index}:${m.nome}:${m.modo || ''}`).join('|')
+        : '';
       document.querySelectorAll('.lista-monitores-brilho').forEach(box => {
         const atuais = box.querySelectorAll('.slider-brilho-mon').length;
-        if (atuais !== (monitoresBrilho.length > 1 ? monitoresBrilho.length : 0)) {
+        if (atuais !== (monitoresBrilho.length > 1 ? monitoresBrilho.length : 0) || box.dataset.brilhoSig !== sigMons) {
+          box.dataset.brilhoSig = sigMons;
           box.innerHTML = htmlListaMonitoresBrilho();
           ligarEventosSlidersMonitores();
         } else {
@@ -3387,11 +3550,15 @@
         monitoresBrilho.forEach(m => { m.brilho = brilhoAtual; });
         atualizarSlidersHardwareDOM(true);
       });
-      slider.addEventListener('change', async () => {
-        try {
-          if (cx && !cx.demo) await pedirHardware('definir_brilho', { nivel: brilhoAtual });
-          aviso('tela', `Brilho dos ${monitoresBrilho.length || 3} monitores ajustado para ${brilhoAtual}%`);
-        } catch (e) { erro(e); }
+      slider.addEventListener('change', () => {
+        const nivel = brilhoAtual;
+        enfileirarBrilho('master', { nivel }, (res) => {
+          if (res && res.verificado === false) {
+            aviso('tela', `Brilho ajustado para ${nivel}% (algum monitor usou fallback Software)`);
+          } else {
+            aviso('tela', `Brilho dos ${monitoresBrilho.length || 3} monitores ajustado para ${nivel}%`);
+          }
+        });
       });
     });
 
@@ -3583,7 +3750,7 @@
           </div></div></section>
         <section class="cartao vidro c6">${cab('microfone', 'Voz')}
           ${ch('voz', 'microfone', 'Assistente de voz')}${ch('falarRespostas', 'conversa', 'Responder falando')}${ch('falarSempre', 'conversa', 'Falar também as respostas digitadas')}${ch('aprender', 'memoria', 'Aprender sobre mim (memória)')}${ch('verTela', 'ver_tela', 'IA pode ver a tela')}${ch('internet', 'internet', 'IA pode pesquisar na internet')}
-          <div class="linha sep" style="padding:6px 0"><span class="linha">${I('voz_premium')}Voz do assistente<b class="suave peq" style="margin-left:6px">${prefs.vozPremium ? esc(prefs.vozPremiumNome || 'ElevenLabs') : 'do aparelho'}</b></span>${btn('voz_premium', 'Escolher a voz do assistente', 'p r', 'data-a="voz-premium"')}</div>
+          <div class="linha sep" style="padding:6px 0"><span class="linha">${I('voz_premium')}NEXUS · Voz R$ 0 &amp; Face ID<b class="suave peq" style="margin-left:6px">Edge / Offline</b></span>${btn('voz_premium', 'Abrir Central NEXUS (Voz, Face ID e Botões)', 'p r', 'data-a="voz-premium"')}</div>
           ${vozes.length ? `<div class="campo" style="margin-top:8px">${I('conversa', 'p')}<select id="voz-nome" aria-label="Voz">${['<option value="">Automática</option>'].concat(vozes.map(v => `<option ${v.name === prefs.vozNome ? 'selected' : ''}>${esc(v.name)}</option>`)).join('')}</select>${btn('play', 'Testar voz', 'p r', 'type="button" data-a="testar-voz"')}</div>` : ''}
           ${!Voz.suportaOuvir ? `<div class="linha peq suave" style="margin-top:10px">${I('info', 'p')}Este navegador não reconhece voz. Use o microfone do teclado para ditar.</div>` : ''}</section>
         ${cartaoIA()}${cartaoFerramentas()}${cartaoAparencia()}${cartaoTrava()}${cartaoAvisos()}${cartaoPonte()}${cartaoAtualizacao()}
@@ -3786,14 +3953,32 @@
       }, 'larga');
   }
 
-  /* ------------------------------------------------------------------ voz do assistente (ElevenLabs) */
-  // o áudio premium é gerado no PC (a chave do ElevenLabs fica só lá)
-  Voz.provedor = texto => (prefs.vozPremium && cx && !cx.demo && cx.online && pcLigado())
-    ? cx.pedir('voz_falar', { texto }, { tempo: 30000 }).then(r => r.mp3 || null).catch(() => null) : Promise.resolve(null);
+  /* ------------------------------------------------------------------ voz do assistente (NEXUS R$ 0 + fallback) */
+  Voz.provedor = async texto => {
+    if (!cx || cx.demo || !cx.online || !pcLigado()) return null;
+    // 1º: NEXUS TTS 100% gratuito (Edge Neural + cache em disco + fallback Piper offline)
+    if (typeof cx.pedirWebrtc === 'function') {
+      try {
+        const rn = await cx.pedirWebrtc('nexus_falar', { texto }, { tempo: 18000 });
+        if (rn && rn.ok && rn.mp3) return rn.mp3;
+      } catch (_) { }
+    }
+    // 2º: Fallback legado caso vozPremium esteja explicitamente ativa
+    if (prefs.vozPremium) {
+      return cx.pedir('voz_falar', { texto }, { tempo: 30000 }).then(r => r.mp3 || null).catch(() => null);
+    }
+    return null;
+  };
   document.addEventListener('pointerdown', () => Voz.desbloquear(), { once: true, capture: true });
 
   let vozEstado = null, vozBusca = null, vozBuscando = false;
   async function folhaVozPremium(recarregar) {
+    try {
+      await garantirNexus();
+      if (window.GPCNexus && typeof window.GPCNexus.abrirCentral === 'function') {
+        return window.GPCNexus.abrirCentral(cx, apiNexus());
+      }
+    } catch (_) { }
     if (recarregar !== false && pcLigado() && cx && !cx.demo) { try { vozEstado = await cx.pedir('voz_situacao'); } catch (e) { vozEstado = null; } }
     const v = vozEstado || {};
     const vozPronta = !!(v.pronto || v.configurada);

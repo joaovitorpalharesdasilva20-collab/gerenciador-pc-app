@@ -227,7 +227,7 @@
 
         mediaRecorder.onstop = async () => {
           stream.getTracks().forEach(t => t.stop());
-          aoParcial && aoParcial('Transcrevendo voz com IA...');
+          aoParcial && aoParcial('Transcrevendo voz (NEXUS offline)…');
           try {
             const blob = new Blob(pedacos, { type: mimeType });
             const reader = new FileReader();
@@ -238,7 +238,18 @@
                 if (!window.cx || typeof window.cx.pedir !== 'function') {
                   return resolve('');
                 }
-                const r = await window.cx.pedir('voz_transcrever', { audio: b64, formato }, { tempo: 15000 });
+                let r = null;
+                // 1º: NEXUS STT 100% offline e gratuito (Vosk PT-BR no PC)
+                if (typeof window.cx.pedirWebrtc === 'function' && !window.cx.demo && window.cx.online) {
+                  try {
+                    const rn = await window.cx.pedirWebrtc('nexus_transcrever', { audio: b64, formato }, { tempo: 12000 });
+                    if (rn && rn.ok && typeof rn.texto === 'string') r = rn;
+                  } catch (_) {}
+                }
+                // 2º: Fallback para transcrição clássica do agente
+                if (!r) {
+                  r = await window.cx.pedir('voz_transcrever', { audio: b64, formato }, { tempo: 15000 });
+                }
                 if (r && r.texto) {
                   aoParcial && aoParcial(r.texto);
                   resolve(r.texto.trim());
