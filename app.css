@@ -3980,6 +3980,29 @@ html[data-modo="claro"] .fin-tag.critico { color: #991b1b; }
   font-weight: 700;
 }
 
+/* ------------------------------------------------------------ skeletons leves (1ª abertura fria) */
+.sk-box { display: flex; flex-direction: column; gap: 10px; }
+.sk-barra, .sk-num, .sk-circ, .sk-bloco {
+  background: var(--branco-12);
+  border-radius: 10px;
+  animation: sk-pulso 1.35s ease-in-out infinite;
+}
+.sk-barra { height: 12px; width: 72%; }
+.sk-barra.curta { width: 42%; }
+.sk-barra.cheia { width: 100%; }
+.sk-num { height: 34px; width: 48%; border-radius: 12px; }
+.sk-circ { width: 126px; height: 126px; border-radius: 50%; margin: 8px auto; }
+.sk-bloco { height: 130px; width: 100%; border-radius: 14px; }
+.sk-item {
+  display: flex; align-items: center; gap: 12px; padding: 12px;
+  border-radius: var(--raio-m); background: var(--branco-05); border: 1px solid var(--borda);
+}
+.sk-ico { width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0; background: var(--branco-12); animation: sk-pulso 1.35s ease-in-out infinite; }
+@keyframes sk-pulso { 0%, 100% { opacity: .45; } 50% { opacity: .88; } }
+@media (prefers-reduced-motion: reduce) {
+  .sk-barra, .sk-num, .sk-circ, .sk-bloco, .sk-ico { animation: none; opacity: .65; }
+}
+
 
 
 

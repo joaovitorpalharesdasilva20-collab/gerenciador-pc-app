@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '1.16.0';
+  const VERSAO = '1.17.0';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
@@ -29,7 +29,7 @@
     await carregarScript('hardware3d.js?v=10');
   }
   const garantirCapitulosAjuda = () => (window.GPC_CAPITULOS && window.GPC_CAPITULOS.length) ? Promise.resolve() : carregarScript('video/capitulos.js');
-  const garantirFinancas = () => window.GPCFinancas ? Promise.resolve() : carregarScript('financas.js?v=3');
+  const garantirFinancas = () => window.GPCFinancas ? Promise.resolve() : carregarScript('financas.js?v=4');
   window.GPC_GARANTIR_3D = garantirHardware3D;
 
   /* ------------------------------------------------------------------ armazenamento local */
@@ -51,9 +51,23 @@
   let hw3dLimparTimer = null, hw3dObserver = null, forcar3dImediato = false, preaquecendoCache = false;
   let ultimaFoiVoz = false, pensando = false;
 
-  /* Cache instantâneo stale-while-revalidate (localStorage por device_id) */
+  /* Cache instantâneo stale-while-revalidate (localStorage por device_id; bloqueado sob Trava PIN) */
   const _snapChave = k => (par && par.d) ? `gpc_snap_${par.d}_${k}` : null;
+  const _travaAtivaSeg = () => !!(window.Trava && typeof Trava.ativa === 'function' && Trava.ativa());
+  function limparTodosSnapshots() {
+    try {
+      Object.keys(localStorage).forEach(k => {
+        if (k.startsWith('gpc_snap_')) localStorage.removeItem(k);
+      });
+    } catch (_) { }
+    Object.keys(cache).forEach(k => { cache[k] = null; });
+    Object.keys(cacheTs).forEach(k => { cacheTs[k] = 0; });
+    memoriaCache = null;
+    resumoFinCache = null;
+    resumoFinTs = 0;
+  }
   function lerSnap(k, maxIdadeMs) {
+    if (_travaAtivaSeg()) return null;
     const ch = _snapChave(k);
     if (!ch) return null;
     try {
@@ -64,12 +78,13 @@
     } catch (_) { return null; }
   }
   function gravarSnap(k, v) {
+    if (_travaAtivaSeg()) return;
     const ch = _snapChave(k);
     if (!ch || v == null) return;
     try { localStorage.setItem(ch, JSON.stringify({ ts: Date.now(), v })); } catch (_) { }
   }
   function hidratarSnapshots() {
-    if (!par || !par.d) return;
+    if (!par || !par.d || _travaAtivaSeg()) return;
     const s = lerSnap('saude', 6 * 3600 * 1000);
     if (s && !cache.saude) { cache.saude = s.v; cacheTs.saude = s.ts; }
     const a = lerSnap('arm', 12 * 3600 * 1000);
@@ -189,6 +204,42 @@
   const barra = (pct, cls) => `<div class="barra ${cls || ''}"><i style="width:${Math.max(0, Math.min(100, pct || 0))}%"></i></div>`;
   const cab = (ic, dica, direita) => `<div class="cab"><div class="titulo" data-dica="${esc(dica)}" aria-label="${esc(dica)}" role="img">${I(ic)}</div><div class="esp"></div>${direita || ''}</div>`;
   const carregando = () => `<div class="vazio"><span class="digitando"><i></i><i></i><i></i></span></div>`;
+  function skeleton(tipo) {
+    if (tipo === 'saude') {
+      return `<div class="grade" aria-busy="true" aria-label="Carregando saúde do PC">
+        <section class="cartao vidro c4"><div class="sk-box"><div class="sk-barra curta"></div><div class="sk-circ"></div><div class="sk-barra cheia"></div></div></section>
+        <section class="cartao vidro c8"><div class="sk-box"><div class="sk-barra curta"></div><div class="sk-num"></div><div class="sk-bloco" style="height:86px"></div></div></section>
+        <section class="cartao vidro c6"><div class="sk-box"><div class="sk-barra curta"></div><div class="sk-num"></div><div class="sk-barra cheia"></div></div></section>
+        <section class="cartao vidro c6"><div class="sk-box"><div class="sk-barra curta"></div><div class="sk-barra cheia"></div><div class="sk-barra"></div><div class="sk-barra curta"></div></div></section>
+      </div>`;
+    }
+    if (tipo === 'arm') {
+      return `<div class="grade" aria-busy="true" aria-label="Carregando armazenamento">
+        <section class="cartao vidro c6"><div class="sk-box"><div class="sk-barra curta"></div><div class="sk-num"></div><div class="sk-barra cheia"></div></div></section>
+        <section class="cartao vidro c6"><div class="sk-box"><div class="sk-barra curta"></div><div class="sk-num"></div><div class="sk-barra cheia"></div></div></section>
+        <section class="cartao vidro c12"><div class="sk-box"><div class="sk-barra curta"></div><div class="sk-item"><div class="sk-ico"></div><div class="sk-box" style="flex:1"><div class="sk-barra"></div><div class="sk-barra curta"></div></div></div></div></section>
+      </div>`;
+    }
+    if (tipo === 'apps') {
+      const linhaSk = `<div class="sk-item"><div class="sk-ico"></div><div class="sk-box" style="flex:1"><div class="sk-barra"></div><div class="sk-barra curta"></div></div></div>`;
+      return `<div class="col" aria-busy="true" aria-label="Carregando aplicativos">${linhaSk}${linhaSk}${linhaSk}${linhaSk}${linhaSk}</div>`;
+    }
+    if (tipo === 'financas') {
+      return `<div class="grade" aria-busy="true" aria-label="Carregando finanças">
+        <section class="cartao vidro c12"><div class="sk-box"><div class="sk-barra curta"></div><div class="sk-barra"></div></div></section>
+        <section class="cartao vidro c6"><div class="sk-box"><div class="sk-barra curta"></div><div class="sk-num"></div></div></section>
+        <section class="cartao vidro c6"><div class="sk-box"><div class="sk-barra curta"></div><div class="sk-num"></div></div></section>
+        <section class="cartao vidro c12"><div class="sk-box"><div class="sk-barra curta"></div><div class="sk-bloco"></div></div></section>
+      </div>`;
+    }
+    if (tipo === 'memoria') {
+      return `<div class="grade" aria-busy="true" aria-label="Carregando memória">
+        <section class="cartao vidro c8"><div class="sk-box"><div class="sk-barra curta"></div><div class="sk-bloco" style="height:220px"></div></div></section>
+        <section class="cartao vidro c4"><div class="sk-box"><div class="sk-barra curta"></div><div class="sk-barra cheia"></div><div class="sk-barra"></div></div></section>
+      </div>`;
+    }
+    return carregando();
+  }
   const vazio = (ic, texto) => `<div class="vazio">${I(ic, 'g')}<span>${esc(texto)}</span></div>`;
 
   function grafico(valores, opcoes) {
@@ -434,7 +485,7 @@
       montarTeclado(el, async pin => { try { await Trava.destravarPin(pin); pronto(); return true; } catch (e) { return e.message; } }, bio);
       el.querySelector('[data-esqueci]').addEventListener('click', async () => {
         if (!window.confirm('Sem o PIN não dá para abrir os dados guardados. Apagar o pareamento deste aparelho e começar de novo?')) return;
-        Trava.apagarTudo(); par = null; chat = []; pronto();
+        limparTodosSnapshots(); Trava.apagarTudo(); par = null; chat = []; pronto();
       });
       if (Trava.temBiometria()) setTimeout(bio, 350);
     });
@@ -1802,7 +1853,7 @@
 
   PAG.financas = {
     html() {
-      return `<div id="financas-raiz"><div class="cartao vidro"><div class="vazio" style="min-height:200px"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq">Carregando dashboard financeiro…</span></div></div></div>`;
+      return `<div id="financas-raiz">${skeleton('financas')}</div>`;
     },
     montar() {
       garantirFinancas().then(() => {
@@ -2087,7 +2138,7 @@
       const s = cache.saude;
       if (s && s.hardware) window._ultimoHw = s.hardware;
       if (!pcLigado()) return offline();
-      if (!s) return carregando();
+      if (!s) return skeleton('saude');
       const h = historico && historico.amostras || [];
       const alertas = s.alertas.length ? s.alertas.map(a => `<div class="alerta">${I(a.icone || 'alerta')}<span>${esc(a.texto)}</span></div>`).join('') : `<div class="linha suave">${I('ok')}<span>Nenhum problema encontrado</span></div>`;
       const sensores = (s.temperaturas || []).slice(0, 12).map(t => `<div class="linha sep"><span class="suave">${esc(t.nome)}${t.grupo && t.grupo !== 'acpi' ? ' · ' + esc(String(t.grupo).split('/').pop().trim()) : ''}</span><b>${Math.round(t.valor)} °C</b></div>`).join('');
@@ -2178,7 +2229,7 @@
     html() {
       if (!pcLigado()) return offline();
       const a = cache.arm;
-      if (!a) return carregando();
+      if (!a) return skeleton('arm');
       const parts = a.particoes.map(p => `<section class="cartao vidro c6">${cab('disco', 'Unidade ' + p.unidade, `<b style="font-size:22px">${esc(p.unidade.replace(/\\$/, ''))}</b>`)}
         <div class="linha sep"><div class="num">${n1(p.pct)}<small>%</small></div><span class="suave">${bytes(p.livre)} livres de ${bytes(p.total)}</span></div>
         <div style="margin-top:10px">${barra(p.pct)}</div>${p.pct >= 85 ? `<div class="linha peq" style="margin-top:10px">${I('alerta', 'p')}Pouco espaço livre</div>` : ''}</section>`).join('');
@@ -2221,7 +2272,7 @@
   let abaApps = 'instalados', buscaApps = '';
   const appsBuscando = { instalados: false, atualizacoes: false, atalhos: false };
   function htmlCorpoApps() {
-    let corpo = carregando();
+    let corpo = skeleton('apps');
     const filtro = l => buscaApps ? l.filter(a => a.nome.toLowerCase().includes(buscaApps.toLowerCase())) : l;
     if (abaApps === 'instalados' && cache.apps) {
       const l = filtro(cache.apps.lista);
@@ -3825,7 +3876,7 @@
     html() {
       if (cx && cx.demo && !memoriaCache) memoriaCache = memoriaDemo();
       if (!pcLigado() && !memoriaCache) return offline();
-      if (!memoriaCache) return carregando();
+      if (!memoriaCache) return skeleton('memoria');
       const g = memoriaCache, busca = Voz.normalizar(memoriaBusca);
       const nos = g.nos.filter(n => !busca || Voz.normalizar(n.rotulo + ' ' + n.texto).includes(busca)).sort((a, b) => (b.forca || 0) - (a.forca || 0));
       const sel = memoriaSel && g.nos.find(n => n.id === memoriaSel);
@@ -4963,6 +5014,7 @@
       case 'ajuda-ir': { const v = $('#video-ajuda'); if (v) { v.currentTime = +el.dataset.t; v.play().catch(() => { }); } return; }
       case 'desparear':
         if (!await confirmar('cancelar', 'Desparear este aparelho?', 'Você vai precisar do código de novo para controlar o PC.')) return;
+        limparTodosSnapshots();
         par = null; salvarPar(); chat = []; salvarChat(); infoPC = null; gravar('gpc_info', null); cx && cx.sair(); cx = null; return render();
       case 'qr-celular': return folhaConectarCelular();
       case 'ponte-detalhe': return folhaPonteDetalhe();
@@ -5032,6 +5084,7 @@
       case 'trava-ativar': {
         const pin = await criarPin(); if (!pin) return;
         await Trava.configurar(pin); await Trava.salvar('par', par); await Trava.salvar('chat', chat.slice(-60));
+        limparTodosSnapshots();
         aviso('trava', 'Trava ativada');
         if (await Trava.suportaBiometria() && await perguntar(icBio(), 'Usar ' + nomeBio() + ' também?', 'Fica mais rápido abrir o app.')) {
           try { const m = await Trava.ativarBiometria(); aviso(icBio(), nomeBio() + ' ativado' + (m === 'prf' ? '' : ' (porta de entrada)')); } catch (err) { erro(err); }

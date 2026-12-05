@@ -299,7 +299,12 @@
     if (!raiz || !raiz.isConnected) return;
     const d = state.dados;
     if (!d) {
-      raiz.innerHTML = `<div class="cartao vidro"><div class="vazio" style="min-height:200px"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq">Carregando seu fluxo de caixa…</span></div></div>`;
+      raiz.innerHTML = `<div class="grade" aria-busy="true" aria-label="Carregando fluxo de caixa">
+        <section class="cartao vidro c12"><div class="sk-box"><div class="sk-barra curta"></div><div class="sk-barra"></div></div></section>
+        <section class="cartao vidro c6"><div class="sk-box"><div class="sk-barra curta"></div><div class="sk-num"></div></div></section>
+        <section class="cartao vidro c6"><div class="sk-box"><div class="sk-barra curta"></div><div class="sk-num"></div></div></section>
+        <section class="cartao vidro c12"><div class="sk-box"><div class="sk-barra curta"></div><div class="sk-bloco"></div></div></section>
+      </div>`;
       return;
     }
 
