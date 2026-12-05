@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '1.17.0';
+  const VERSAO = '1.18.0';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
@@ -29,7 +29,7 @@
     await carregarScript('hardware3d.js?v=10');
   }
   const garantirCapitulosAjuda = () => (window.GPC_CAPITULOS && window.GPC_CAPITULOS.length) ? Promise.resolve() : carregarScript('video/capitulos.js');
-  const garantirFinancas = () => window.GPCFinancas ? Promise.resolve() : carregarScript('financas.js?v=4');
+  const garantirFinancas = () => window.GPCFinancas ? Promise.resolve() : carregarScript('financas.js?v=5');
   window.GPC_GARANTIR_3D = garantirHardware3D;
 
   /* ------------------------------------------------------------------ armazenamento local */
@@ -202,7 +202,7 @@
   const btnRow = (ic, rotulo, dica, cls, attrs) => `<button type="button" class="bt bt-icone-so ${cls || ''}" data-dica="${esc(dica || rotulo)}" aria-label="${esc(dica || rotulo)}" ${attrs || ''}>${I(ic)}</button>`;
   const faixaNivel = (pct, warn, crit) => pct == null ? '' : (pct >= (crit || 85) ? 'nivel-critico' : (pct >= (warn || 65) ? 'nivel-aviso' : 'nivel-ok'));
   const barra = (pct, cls) => `<div class="barra ${cls || ''}"><i style="width:${Math.max(0, Math.min(100, pct || 0))}%"></i></div>`;
-  const cab = (ic, dica, direita) => `<div class="cab"><div class="titulo" data-dica="${esc(dica)}" aria-label="${esc(dica)}" role="img">${I(ic)}</div><div class="esp"></div>${direita || ''}</div>`;
+  const cab = (ic, dica, direita) => `<div class="cab"><div class="titulo" data-dica="${esc(dica)}" aria-hidden="true">${I(ic)}</div><h3 class="cab-txt">${esc(dica)}</h3><div class="esp"></div>${direita || ''}</div>`;
   const carregando = () => `<div class="vazio"><span class="digitando"><i></i><i></i><i></i></span></div>`;
   function skeleton(tipo) {
     if (tipo === 'saude') {
@@ -257,7 +257,7 @@
     return `<svg width="${tamanho}" height="${tamanho}" viewBox="0 0 ${tamanho} ${tamanho}" aria-hidden="true" style="display:block">
       <circle cx="${tamanho / 2}" cy="${tamanho / 2}" r="${r}" fill="none" stroke="currentColor" stroke-opacity=".14" stroke-width="${espessura}"/>
       <circle cx="${tamanho / 2}" cy="${tamanho / 2}" r="${r}" fill="none" style="stroke:var(--destaque)" stroke-width="${espessura}" stroke-linecap="round" stroke-dasharray="${c * p / 100} ${c}" transform="rotate(-90 ${tamanho / 2} ${tamanho / 2})"/>
-      ${centro ? `<text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" fill="currentColor" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif" font-weight="700" font-size="${tamanho / 3.4}">${centro}</text>` : ''}</svg>`;
+      ${centro ? `<text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" fill="currentColor" style="font-variant-numeric:tabular-nums" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif" font-weight="700" font-size="${tamanho / 3.4}">${centro}</text>` : ''}</svg>`;
   }
 
   /* ------------------------------------------------------------------ avisos, dicas e folhas */
@@ -560,7 +560,7 @@
     clearTimeout(dicaTimer);
     const el = e.target.closest('[data-dica]');
     if (!el) { esconderDica(); return; }
-    dicaTimer = setTimeout(() => mostrarDica(el, false), 260);
+    dicaTimer = setTimeout(() => mostrarDica(el, false), 650);
   });
   document.addEventListener('pointerout', e => {
     if (e.pointerType !== 'mouse') return;
@@ -714,23 +714,21 @@
           bot_failover_ativo: Boolean(n.bot_failover_ativo)
         };
       }).sort((a, b) => a.prioridade - b.prioridade);
-      if (!candidatos.length) {
-        const ativo = pontesLista.find(p => p.online && p.nivel != null && p.papel === 'reserva-ativa')
-          || pontesLista.find(p => p.online && p.nivel != null)
-          || pontesLista.find(p => p.nivel != null);
-        if (ativo) {
-          candidatos.push({
-            nivel: ativo.nivel,
-            carregando: ativo.carregando,
-            fonte_energia: ativo.fonte_energia || null,
-            ts: ativo.ts,
-            modelo: ativo.modelo,
-            temp_c: ativo.temp_c,
-            papel: ativo.papel,
-            pontes: [],
-            fonte: 'cluster-mqtt'
-          });
-        }
+      const ativo = pontesLista.find(p => p.online && p.nivel != null && p.papel === 'reserva-ativa')
+        || pontesLista.find(p => p.online && p.nivel != null)
+        || pontesLista.find(p => p.nivel != null);
+      if (ativo) {
+        candidatos.push({
+          nivel: ativo.nivel,
+          carregando: ativo.carregando,
+          fonte_energia: ativo.fonte_energia || null,
+          ts: ativo.ts,
+          modelo: ativo.modelo,
+          temp_c: ativo.temp_c,
+          papel: ativo.papel,
+          pontes: [],
+          fonte: 'cluster-mqtt'
+        });
       }
     } else {
       const listaPc = candidatos.find(c => c.pontes && c.pontes.length)?.pontes || [];
@@ -758,7 +756,8 @@
     }
     candidatos.sort((a, b) => (b.ts || 0) - (a.ts || 0));
     const best = candidatos[0];
-    const online = espOnline() || (best.ts > 0 && (agoraS - best.ts) < 300);
+    const fresco = best.ts > 0 && (agoraS - best.ts) < 900;
+    const online = (pontesTotal > 0 ? pontesOnline > 0 : (espOnline() && (best.ts === 0 || fresco))) || fresco;
     const alertaTemp = best.temp_c != null && Number(best.temp_c) >= 42;
     const fonteEnergia = best.fonte_energia || (pontesLista.find(p => p.online && p.modelo === best.modelo)?.fonte_energia) || null;
     const alertaUsbPc = fonteEnergia === 'usb' || pontesLista.some(p => p.online && p.fonte_energia === 'usb');
@@ -1426,10 +1425,10 @@
     if (!b) return;
     if (camModoFluxo === 'webrtc') {
       b.className = 'chip on cam-badge-modo rtc';
-      b.textContent = '⚡ WebRTC 30 FPS';
+      b.innerHTML = `${I('raio', 'p')}WebRTC 30 FPS`;
     } else {
       b.className = 'chip cam-badge-modo';
-      b.textContent = '📡 MQTT';
+      b.innerHTML = `${I('conexao', 'p')}MQTT`;
     }
   }
 
@@ -1688,7 +1687,7 @@
         <div class="linha sep" style="margin-bottom:12px;flex-wrap:wrap;gap:8px">
           <div class="linha" style="gap:6px;flex-wrap:wrap">
             <span class="chip on">${I('camera', 'p')}<b>Webcam</b></span>
-            <span class="chip cam-badge-modo ${camModoFluxo === 'webrtc' ? 'on rtc' : ''}" id="cam-modo-badge">${camModoFluxo === 'webrtc' ? '⚡ WebRTC 30 FPS' : '📡 MQTT'}</span>
+            <span class="chip cam-badge-modo ${camModoFluxo === 'webrtc' ? 'on rtc' : ''}" id="cam-modo-badge">${camModoFluxo === 'webrtc' ? `${I('raio', 'p')}WebRTC 30 FPS` : `${I('conexao', 'p')}MQTT`}</span>
             <span class="chip">${esc(p.rotulo)}</span>
           </div>
           <div class="segmentos" role="group" aria-label="Qualidade da webcam">
@@ -1722,8 +1721,8 @@
         </div>
         <div class="cam-acoes-mobile">
           <button type="button" class="bt bt-icone-so ${camAuto ? 'ativo cheio' : ''}" data-a="cam-auto" data-dica="${camAuto ? 'Pausar transmissão' : 'Retomar ao vivo'}" aria-label="${camAuto ? 'Pausar transmissão' : 'Retomar ao vivo'}">${I(camAuto ? 'pausar' : 'ao_vivo')}</button>
-          <button type="button" class="bt bt-icone-so ${camFlip ? 'ativo cheio' : ''}" data-a="cam-flip" data-dica="Espelhar horizontal" aria-label="Espelhar horizontal">↔️</button>
-          <button type="button" class="bt bt-icone-so ${camZoom > 1 ? 'ativo cheio' : ''}" data-a="cam-zoom" data-dica="Zoom ${camZoom}x (toque para alternar)" aria-label="Zoom ${camZoom}x">🔍</button>
+          <button type="button" class="bt bt-icone-so ${camFlip ? 'ativo cheio' : ''}" data-a="cam-flip" data-dica="Espelhar horizontal" aria-label="Espelhar horizontal">${I('espelhar')}</button>
+          <button type="button" class="bt bt-icone-so ${camZoom > 1 ? 'ativo cheio' : ''}" data-a="cam-zoom" data-dica="Zoom ${camZoom}x (toque para alternar)" aria-label="Zoom ${camZoom}x">${I('zoom')}</button>
           <button type="button" class="bt bt-icone-so" data-a="cam-tela-cheia" data-dica="Abrir em Tela Cheia" aria-label="Abrir em Tela Cheia">${I('expandir')}</button>
           <button type="button" class="bt bt-icone-so" data-a="cam-snap" data-dica="Atualizar Foto" aria-label="Atualizar Foto">${I('recarregar')}</button>
           <button type="button" class="bt bt-icone-so" data-a="cam-baixar" data-dica="Salvar Foto" aria-label="Salvar Foto">${I('baixar')}</button>
@@ -2089,7 +2088,7 @@
           <div class="suave peq" style="margin-top:4px">${esc(ev.resumo)}</div>
         </div>
         <div class="linha" style="gap:8px;flex-wrap:wrap">
-          <button type="button" class="bt bt-icone-so cheio" data-a="otimizar-rapido" data-dica="Otimizar Agora (liberar RAM e temporários)" aria-label="Otimizar Agora">${I('energia')}</button>
+          <button type="button" class="bt bt-icone-so cheio" data-a="otimizar-rapido" data-dica="Otimizar Agora (liberar RAM e temporários)" aria-label="Otimizar Agora">${I('limpar')}</button>
           <button type="button" class="bt bt-icone-so" data-a="diagnostico-recursos" data-dica="Ver Processos e Consumo" aria-label="Ver Processos">${I('ram')}</button>
         </div>
       </div>
@@ -2117,8 +2116,12 @@
     }
     setT('ram-pct', n1(s.ram.pct));
     setT('ram-txt', `${bytes(s.ram.usada)} / ${bytes(s.ram.total)}`);
-    const ramBar = raiz.querySelector('[data-sl="ram-bar"] > i');
-    if (ramBar) ramBar.style.width = Math.max(0, Math.min(100, s.ram.pct || 0)) + '%';
+    const ramBarWrap = raiz.querySelector('[data-sl="ram-bar"] > .barra');
+    if (ramBarWrap) {
+      ramBarWrap.className = 'barra ' + faixaNivel(s.ram.pct, 68, 88);
+      const ramBar = ramBarWrap.querySelector('i');
+      if (ramBar) ramBar.style.width = Math.max(0, Math.min(100, s.ram.pct || 0)) + '%';
+    }
     setT('ram-swap', `${n1(s.ram.swap_pct)}% de ${bytes(s.ram.swap_total)}`);
     setT('rede-down', velocidade(s.rede.down));
     setT('rede-up', velocidade(s.rede.up));
@@ -2161,7 +2164,7 @@
           <div style="margin-top:14px" data-dica="Histórico de 24 horas">${grafico(h.map(a => a.cpu), { altura: 70, max: 100 }) || ''}</div></section>
         <section class="cartao vidro c6">${cab('ram', 'Memória RAM')}
           <div class="linha sep"><div class="num"><span data-sl="ram-pct">${n1(s.ram.pct)}</span><small>%</small></div><span class="suave" data-sl="ram-txt">${bytes(s.ram.usada)} / ${bytes(s.ram.total)}</span></div>
-          <div style="margin:10px 0" data-sl="ram-bar">${barra(s.ram.pct)}</div>
+          <div style="margin:10px 0" data-sl="ram-bar">${barra(s.ram.pct, faixaNivel(s.ram.pct, 68, 88))}</div>
           <div class="linha sep suave peq"><span>Memória virtual</span><span data-sl="ram-swap">${n1(s.ram.swap_pct)}% de ${bytes(s.ram.swap_total)}</span></div>
           <div style="margin-top:12px">${grafico(h.map(a => a.ram), { altura: 56, max: 100 })}</div></section>
         <section class="cartao vidro c6">${cab('temp', 'Temperaturas')}
@@ -2366,7 +2369,7 @@
     const btModoMob = $('#crd-mob-modo');
     if (btModoMob) {
       btModoMob.classList.toggle('ativo', modo === 'trackpad');
-      btModoMob.textContent = modo === 'trackpad' ? '🖱️' : '👆';
+      btModoMob.innerHTML = modo === 'trackpad' ? CRD_SVG.trackpad : CRD_SVG.toque;
       const dicaM = modo === 'trackpad' ? 'Modo Trackpad ativo' : 'Modo Toque Direto ativo';
       btModoMob.dataset.dica = dicaM;
       btModoMob.setAttribute('aria-label', dicaM);
@@ -2474,8 +2477,8 @@
           <button type="button" class="crd-mob-btn ${telaMonitor === 0 ? 'ativo' : ''}" data-monitor="0" data-dica="Todos os ${numMons} Monitores" aria-label="Todos os monitores">Todos</button>
           <span class="crd-mob-sep" aria-hidden="true"></span>
           <button type="button" class="crd-mob-btn" data-a="crd-fit" data-dica="Ajustar zoom à tela" aria-label="Ajustar zoom à tela">1:1</button>
-          <button type="button" class="crd-mob-btn" data-a="rtc-teclado" data-dica="Abrir teclado do PC" aria-label="Abrir teclado">⌨️</button>
-          <button type="button" class="crd-mob-btn ${modo === 'trackpad' ? 'ativo' : ''}" id="crd-mob-modo" data-a="crd-modo" data-dica="${modo === 'trackpad' ? 'Modo Trackpad ativo' : 'Modo Toque Direto ativo'}" aria-label="${modo === 'trackpad' ? 'Modo Trackpad ativo' : 'Modo Toque Direto ativo'}">${modo === 'trackpad' ? '🖱️' : '👆'}</button>
+          <button type="button" class="crd-mob-btn" data-a="rtc-teclado" data-dica="Abrir teclado do PC" aria-label="Abrir teclado">${CRD_SVG.teclado}</button>
+          <button type="button" class="crd-mob-btn ${modo === 'trackpad' ? 'ativo' : ''}" id="crd-mob-modo" data-a="crd-modo" data-dica="${modo === 'trackpad' ? 'Modo Trackpad ativo' : 'Modo Toque Direto ativo'}" aria-label="${modo === 'trackpad' ? 'Modo Trackpad ativo' : 'Modo Toque Direto ativo'}">${modo === 'trackpad' ? CRD_SVG.trackpad : CRD_SVG.toque}</button>
         </nav>
       </div>`;
     },
@@ -3122,7 +3125,7 @@
           <div class="grupo-bt" style="grid-template-columns:repeat(2,minmax(0,1fr))">${btnLbl('ligar', 'Ligar PC', 'Ligar à distância', 'cheio', 'data-a="ligar"' + (on ? ' disabled' : ''))}${btnLbl('pulso', 'Botão', 'Apertar botão', '', 'data-esp="pulso"')}${btnLbl('wol', 'Wake-on-LAN', 'Enviar Wake-on-LAN', '', 'data-esp="wol"')}${btnLbl('forcar', 'Forçar', 'Forçar desligamento', 'perigo', 'data-esp="forcar"')}</div></section>
         <section class="cartao vidro c6">${cab('agendar', 'Desligar com timer')}
           <div class="linha"><input type="range" id="timer" min="5" max="240" step="5" value="${minutosTimer}" aria-label="Minutos"><b id="timer-txt" style="min-width:76px;text-align:right">${duracao(minutosTimer * 60)}</b></div>
-          <div class="linha" style="margin-top:14px;justify-content:flex-end;gap:8px">${btnRow('cancelar', 'Cancelar', 'Cancelar desligamento', '', 'data-energia="cancelar"' + (on ? '' : ' disabled'))}${btnRow('agendar', 'Agendar', 'Agendar desligamento', 'cheio', 'data-a="agendar"' + (on ? '' : ' disabled'))}</div></section>
+          <div class="linha" style="margin-top:14px;justify-content:flex-end;gap:8px">${btnRow('cancelar', 'Cancelar', 'Cancelar desligamento', '', 'data-energia="cancelar"' + (on ? '' : ' disabled'))}${btnRow('agendar', 'Agendar', 'Agendar desligamento', '', 'data-a="agendar"' + (on ? '' : ' disabled'))}</div></section>
         <section class="cartao vidro c6">${cab('play', 'Mídia')}
           <div class="grupo-bt" style="grid-template-columns:repeat(3,1fr)">
             ${btnLbl('anterior', 'Anterior', 'Anterior', '', 'data-midia="anterior"' + (on ? '' : ' disabled'))}
@@ -3133,12 +3136,12 @@
             ${btnLbl('vol_mais', 'Vol +', 'Aumentar volume', '', 'data-midia="vol_mais"' + (on ? '' : ' disabled'))}
           </div></section>
         <section class="cartao vidro c12">${cab('site', 'Abrir site no PC')}
-          <form class="linha" id="form-site"><div class="campo" style="flex:1">${I('site', 'p')}<input id="site" type="url" inputmode="url" placeholder="youtube.com" aria-label="Endereço"></div>${btn('abrir', 'Abrir no PC', 'cheio', 'type="submit"' + (on ? '' : ' disabled'))}</form></section>
+          <form class="linha" id="form-site"><div class="campo" style="flex:1">${I('site', 'p')}<input id="site" type="url" inputmode="url" placeholder="youtube.com" aria-label="Endereço"></div>${btn('abrir', 'Abrir no PC', '', 'type="submit"' + (on ? '' : ' disabled'))}</form></section>
         <section class="cartao vidro c12">${cab('hardware', 'Google Chrome Remote Desktop (Área de Trabalho Remota)', `<span class="chip on">60 FPS</span>`)}
           <div class="linha" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
             <span class="suave peq">Controle o PC pelo Google com áudio e vídeo fluidos em tempo real. O Windows é destrancado automaticamente.</span>
             <div class="linha" style="gap:8px">
-              ${btn('hardware', 'Abrir Remote Desktop', 'cheio', 'data-a="abrir-google-remote"' + (on ? '' : ' disabled'))}
+              ${btn('hardware', 'Abrir Remote Desktop', '', 'data-a="abrir-google-remote"' + (on ? '' : ' disabled'))}
               ${btn('recarregar', 'Reiniciar Serviço Google', '', 'data-a="reiniciar-google-remote"' + (on ? '' : ' disabled'))}
             </div>
           </div></section>
@@ -3580,7 +3583,7 @@
           </div></div></section>
         <section class="cartao vidro c6">${cab('microfone', 'Voz')}
           ${ch('voz', 'microfone', 'Assistente de voz')}${ch('falarRespostas', 'conversa', 'Responder falando')}${ch('falarSempre', 'conversa', 'Falar também as respostas digitadas')}${ch('aprender', 'memoria', 'Aprender sobre mim (memória)')}${ch('verTela', 'ver_tela', 'IA pode ver a tela')}${ch('internet', 'internet', 'IA pode pesquisar na internet')}
-          <div class="linha sep" style="padding:6px 0"><span class="linha">${I('voz_premium')}Voz do assistente<b class="suave peq" style="margin-left:6px">${prefs.vozPremium ? esc(prefs.vozPremiumNome || 'ElevenLabs') : 'do aparelho'}</b></span>${btn('voz_premium', 'Escolher a voz do assistente', 'p r cheio', 'data-a="voz-premium"')}</div>
+          <div class="linha sep" style="padding:6px 0"><span class="linha">${I('voz_premium')}Voz do assistente<b class="suave peq" style="margin-left:6px">${prefs.vozPremium ? esc(prefs.vozPremiumNome || 'ElevenLabs') : 'do aparelho'}</b></span>${btn('voz_premium', 'Escolher a voz do assistente', 'p r', 'data-a="voz-premium"')}</div>
           ${vozes.length ? `<div class="campo" style="margin-top:8px">${I('conversa', 'p')}<select id="voz-nome" aria-label="Voz">${['<option value="">Automática</option>'].concat(vozes.map(v => `<option ${v.name === prefs.vozNome ? 'selected' : ''}>${esc(v.name)}</option>`)).join('')}</select>${btn('play', 'Testar voz', 'p r', 'type="button" data-a="testar-voz"')}</div>` : ''}
           ${!Voz.suportaOuvir ? `<div class="linha peq suave" style="margin-top:10px">${I('info', 'p')}Este navegador não reconhece voz. Use o microfone do teclado para ditar.</div>` : ''}</section>
         ${cartaoIA()}${cartaoFerramentas()}${cartaoAparencia()}${cartaoTrava()}${cartaoAvisos()}${cartaoPonte()}${cartaoAtualizacao()}
@@ -3617,7 +3620,7 @@
     return `<section class="cartao vidro c6">${cab('assistente', 'Inteligência do assistente', `<span class="chip">${I(tem ? 'ok' : 'alerta', 'p')}${tem ? 'ativa' : 'sem chave'}</span>`)}
       <div class="col peq"><span class="suave">O assistente usa o Claude (Anthropic) para conversar, aprender e agir no PC. A chave fica guardada só no PC.</span>
       <div class="campo"><input id="ia-chave" type="password" autocomplete="off" placeholder="${tem ? 'Chave salva (cole outra para trocar)' : 'Cole a chave (sk-ant-…) de console.anthropic.com'}" aria-label="Chave da API da Anthropic">
-        ${btn('confirmar', 'Salvar a chave no PC', 'p r cheio', 'data-a="ia-chave"' + (pcLigado() && cx && !cx.demo ? '' : ' disabled'))}</div></div></section>`;
+        ${btn('confirmar', 'Salvar a chave no PC', 'p r', 'data-a="ia-chave"' + (pcLigado() && cx && !cx.demo ? '' : ' disabled'))}</div></div></section>`;
   }
 
   /* ------------------------------------------------------------------ Ajustes: aparência (pincel) */
@@ -3631,7 +3634,7 @@
   function cartaoFerramentas() {
     const ocultas = ferramentasOcultas();
     const visiveis = TODAS_FERRAMENTAS.length - ocultas.length;
-    return `<section class="cartao vidro c6">${cab('ajustes', 'Ferramentas do Painel', btn('ajustes', 'Personalizar', 'p r cheio', 'data-a="personalizar-ferramentas"'))}
+    return `<section class="cartao vidro c6">${cab('ajustes', 'Ferramentas do Painel', btn('ajustes', 'Personalizar', 'p r', 'data-a="personalizar-ferramentas"'))}
       <div class="col peq">
         <div class="linha sep"><span class="suave">Ferramentas ativas</span><b>${visiveis} de ${TODAS_FERRAMENTAS.length}</b></div>
         <span class="suave" style="margin-top:4px">Oculte ferramentas que você não usa para deixar o painel limpo e minimalista.</span>
@@ -3676,7 +3679,7 @@
 
   function cartaoAparencia() {
     const atual = Tema.atual();
-    return `<section class="cartao vidro c6">${cab('pincel', 'Aparência', btn('pincel', 'Personalizar cores', 'p r cheio', 'data-a="aparencia"'))}
+    return `<section class="cartao vidro c6">${cab('pincel', 'Aparência', btn('pincel', 'Personalizar cores', 'p r', 'data-a="aparencia"'))}
       <div class="amostras">${Tema.PRONTOS.slice(0, 6).map((t, i) => amostraTema(t, i, atual)).join('')}
         <button class="amostra" data-a="aparencia" data-dica="Mais temas e cores" aria-label="Mais temas e cores"><i class="mais">${I('paleta')}</i><span>Mais</span></button></div></section>`;
   }
@@ -3793,6 +3796,8 @@
   async function folhaVozPremium(recarregar) {
     if (recarregar !== false && pcLigado() && cx && !cx.demo) { try { vozEstado = await cx.pedir('voz_situacao'); } catch (e) { vozEstado = null; } }
     const v = vozEstado || {};
+    const vozPronta = !!(v.pronto || v.configurada);
+    const vozTemChave = !!(v.tem_chave || (v.motor === 'elevenlabs' && v.pronto));
     const usar = prefs.vozPremium;
     const faixa = (k, txt, min, max, passo) => `<label class="faixa-linha"><span class="linha">${I('voz_premium', 'p')}${esc(txt)}<b data-voz-v="${k}">${(+v[k] || 0).toFixed(2).replace('.', ',')}</b></span>
       <input type="range" data-voz-k="${k}" min="${min}" max="${max}" step="${passo}" value="${v[k] != null ? v[k] : 0}" aria-label="${esc(txt)}"></label>`;
@@ -3805,21 +3810,21 @@
     folha(`<div class="linha sep" style="margin-bottom:6px"><span class="linha"><span class="titulo-folha">${I('voz_premium', 'g')}</span><h3>Voz do assistente</h3></span>${btn('confirmar', 'Pronto', 'r cheio', 'data-folha="ok"')}</div>
       <div class="segmentos" style="margin:6px 0 12px">${btn('celular', 'Voz do aparelho (grátis)', usar ? '' : 'ativo', 'data-voz-modo="0"')}${btn('voz_premium', 'Voz realista do ElevenLabs', usar ? 'ativo' : '', 'data-voz-modo="1"')}</div>
       ${!pcLigado() || (cx && cx.demo) ? `<div class="alerta">${I('info')}<div>Ligue o PC para configurar: a chave do ElevenLabs fica guardada só nele.</div></div>` : `
-      <div class="linha peq ${v.configurada ? '' : 'suave'}" style="margin-bottom:8px">${I(v.configurada ? 'ok' : 'info', 'p')}${v.configurada ? 'Voz pronta: <b style="margin-left:4px">' + esc(v.nome || v.voice_id) + '</b>' : 'Siga os 3 passos abaixo.'}</div>
+      <div class="linha peq ${vozPronta ? '' : 'suave'}" style="margin-bottom:8px">${I(vozPronta ? 'ok' : 'info', 'p')}${vozPronta ? 'Voz pronta: <b style="margin-left:4px">' + esc(v.nome || v.voz_edge || v.voice_id || v.motor) + '</b>' + (v.motor ? ` <span class="suave">(${esc(v.motor)})</span>` : '') : 'Siga os 3 passos abaixo.'}</div>
       <h4 class="sub">${I('pin', 'p')}1. Chave da API</h4>
-      <div class="campo"><input id="voz-chave" type="password" autocomplete="off" placeholder="${v.tem_chave ? 'Chave salva no PC (cole outra para trocar)' : 'Cole a chave do ElevenLabs (sk_…)'}" aria-label="Chave da API do ElevenLabs">${btn('confirmar', 'Salvar chave no PC', 'p r', 'data-a-voz="chave"')}</div>
+      <div class="campo"><input id="voz-chave" type="password" autocomplete="off" placeholder="${vozTemChave ? 'Chave salva no PC (cole outra para trocar)' : 'Cole a chave do ElevenLabs (sk_…)'}" aria-label="Chave da API do ElevenLabs">${btn('confirmar', 'Salvar chave no PC', 'p r', 'data-a-voz="chave"')}</div>
       <div class="suave peq" style="margin-top:6px">Em elevenlabs.io: seu perfil > API Keys. Vozes da biblioteca (como a Will) só funcionam pela API em planos pagos.</div>
       <h4 class="sub">${I('buscar', 'p')}2. Escolher a voz</h4>
-      <div class="campo"><input id="voz-termo" value="${esc((vozBusca && vozBusca.termo) || 'Will')}" aria-label="Nome da voz">${btn('buscar', 'Procurar a voz', 'p r', 'data-a-voz="buscar"' + (v.tem_chave ? '' : ' disabled'))}</div>
+      <div class="campo"><input id="voz-termo" value="${esc((vozBusca && vozBusca.termo) || 'Will')}" aria-label="Nome da voz">${btn('buscar', 'Procurar a voz', 'p r', 'data-a-voz="buscar"' + (vozTemChave ? '' : ' disabled'))}</div>
       <div class="lista" style="margin-top:8px">${vozBuscando ? carregando() : lista}</div>
       <h4 class="sub">${I('ajustes', 'p')}3. Ajuste fino</h4>
       <div class="col">${faixa('estabilidade', 'Estabilidade (menor = mais emoção)', 0, 1, .01)}${faixa('similaridade', 'Semelhança com a voz original', 0, 1, .01)}${faixa('velocidade', 'Velocidade', .7, 1.2, .01)}
-        <label class="cor-linha"><span class="linha">${I('voz_premium', 'p')}Modelo</span><select id="voz-modelo" class="campo" style="max-width:220px">${(v.modelos || ['eleven_v4_turbo']).map(m => `<option ${m === v.modelo ? 'selected' : ''} value="${m}">${{ eleven_v4_turbo: 'v4 Turbo (rápido)', eleven_v4: 'v4 (melhor qualidade)', eleven_flash_v2_5: 'Flash 2.5 (mais barato)', eleven_multilingual_v2: 'Multilingual v2' }[m] || m}</option>`).join('')}</select></label></div>
-      <div class="acoes">${v.tem_chave ? btn('apagar', 'Apagar a chave do PC', 'g r perigo', 'data-a-voz="apagar"') : ''}${btn('play', 'Testar a voz', 'g r', 'data-a-voz="testar"' + (v.configurada ? '' : ' disabled'))}${btn('confirmar', 'Pronto', 'g r cheio', 'data-folha="ok"')}</div>`}`,
+        <label class="cor-linha"><span class="linha">${I('voz_premium', 'p')}Modelo</span><select id="voz-modelo" class="campo" style="max-width:220px">${(v.modelos || ['eleven_v4_turbo', 'eleven_v4', 'eleven_flash_v2_5', 'eleven_multilingual_v2']).map(m => `<option ${m === v.modelo ? 'selected' : ''} value="${m}">${{ eleven_v4_turbo: 'v4 Turbo (rápido)', eleven_v4: 'v4 (melhor qualidade)', eleven_flash_v2_5: 'Flash 2.5 (mais barato)', eleven_multilingual_v2: 'Multilingual v2' }[m] || m}</option>`).join('')}</select></label></div>
+      <div class="acoes">${vozTemChave ? btn('apagar', 'Apagar a chave do PC', 'g r perigo', 'data-a-voz="apagar"') : ''}${btn('play', 'Testar a voz', 'g r', 'data-a-voz="testar"' + (vozPronta ? '' : ' disabled'))}${btn('confirmar', 'Pronto', 'g r cheio', 'data-folha="ok"')}</div>`}`,
       raiz => {
         raiz.querySelectorAll('[data-voz-modo]').forEach(b => b.addEventListener('click', e => {
           e.stopPropagation(); prefs.vozPremium = b.dataset.vozModo === '1'; prefs.vozPremiumNome = (vozEstado && vozEstado.nome) || ''; salvarPrefs();
-          if (prefs.vozPremium && !(vozEstado && vozEstado.configurada)) aviso('info', 'Configure a chave e a voz abaixo. Até lá, uso a voz do aparelho.', 6000);
+          if (prefs.vozPremium && !(vozEstado && (vozEstado.pronto || vozEstado.configurada))) aviso('info', 'Configure a chave e a voz abaixo. Até lá, uso a voz do aparelho.', 6000);
           folhaVozPremium(false);
         }));
         let tempo = null;
@@ -4096,7 +4101,7 @@
       <div class="col peq"><span class="suave">Aparelho que fica em casa e liga o PC desligado: a placa ESP32 (aperta o botão) ou um celular Android antigo (manda o Wake-on-LAN).</span>
       ${e && e.aviso ? `<div class="linha">${I('info', 'p')}${esc(e.aviso)}</div>` : ''}
       <div class="linha" style="justify-content:flex-end;flex-wrap:wrap">
-        ${btn('android', 'Instalar no Celular via USB', 'cheio', 'data-a="ponte-instalar-usb"')}
+        ${btn('android', 'Instalar no Celular via USB', '', 'data-a="ponte-instalar-usb"')}
         ${btn('codigo', 'Copiar código da ponte', '', 'data-a="ponte-codigo"')}
         ${btn('firmware', 'Atualizar a placa ESP32', '', 'data-a="ponte-firmware"' + (espOnline() && !android ? '' : ' disabled'))}
         ${btn('android', 'Manual do Android', '', 'data-a="ponte-android"')}
@@ -5293,11 +5298,6 @@
       }, { passive: true });
     })();
     setInterval(() => { if (cx && !document.hidden) { renderNav(); renderTopo(); } }, 30000);
-    if (!viuAjuda()) setTimeout(() => {
-      aviso('ajuda', 'Novo por aqui? Toque aqui para ver o vídeo de ajuda.', 9000);
-      const el = $('#avisos').lastElementChild;
-      if (el) { el.style.cursor = 'pointer'; el.style.pointerEvents = 'auto'; el.addEventListener('click', () => { el.remove(); abrirAjuda(); }); }
-    }, 1800);
   }
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => { });

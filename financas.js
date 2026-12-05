@@ -342,10 +342,10 @@
 
     const alertaVale = proj.alerta_vale ? `
       <div class="fin-vale-alerta ${proj.alerta_vale.negativo ? 'critico' : 'aviso'}">
-        <span>${proj.alerta_vale.negativo ? '🚨' : '⚠️'} <b>Alerta de caixa em ${esc(proj.alerta_vale.dia)}:</b> saldo projetado de <b>${esc(fmtBRL(proj.alerta_vale.saldo))}</b> (${esc(proj.alerta_vale.causa)}).</span>
+        <span class="linha" style="gap:8px;align-items:flex-start">${I('alerta', 'p')}<span><b>Alerta de caixa em ${esc(proj.alerta_vale.dia)}:</b> saldo projetado de <b class="fin-num-tab">${esc(fmtBRL(proj.alerta_vale.saldo))}</b> (${esc(proj.alerta_vale.causa)}).</span></span>
       </div>` : `
       <div class="fin-vale-ok">
-        <span>✅ <b>Projeção 30 dias saudável:</b> saldo estimado de <b>${esc(fmtBRL(proj.saldo_dia_30))}</b> (menor ponto: ${esc(fmtBRL(proj.menor_saldo))}).</span>
+        <span class="linha" style="gap:8px;align-items:flex-start">${I('ok', 'p')}<span><b>Projeção 30 dias saudável:</b> saldo estimado de <b class="fin-num-tab">${esc(fmtBRL(proj.saldo_dia_30))}</b> (menor ponto: <span class="fin-num-tab">${esc(fmtBRL(proj.menor_saldo))}</span>).</span></span>
       </div>`;
 
     const catsHtml = (d.categorias || []).length
@@ -410,7 +410,7 @@
             <select id="fin-periodo-sel" class="fin-select" aria-label="Período">${periodos}</select>
             <button type="button" class="bt p r bt-icone-so ${state.discreto ? 'ativo' : ''}" data-fin-acao="discreto" data-dica="${state.discreto ? 'Mostrar valores' : 'Ocultar valores (Modo Discreto)'}" aria-label="Alternar modo discreto">${I(state.discreto ? 'olho_off' : 'olho', 'p')}</button>
             <button type="button" class="bt p r bt-icone-so" data-fin-acao="sincronizar" data-dica="Sincronizar com Mercado Pago" aria-label="Sincronizar Mercado Pago" ${state.sincronizando ? 'disabled' : ''}>${I('recarregar', 'p')}</button>
-            <button type="button" class="bt p r bt-icone-so cheio" data-fin-acao="novo-lancamento" data-dica="Novo lançamento manual" aria-label="Novo lançamento manual">${I('mais', 'p')}</button>
+            <button type="button" class="bt p r bt-icone-so ${bannerDemo ? '' : 'cheio'}" data-fin-acao="novo-lancamento" data-dica="Novo lançamento manual" aria-label="Novo lançamento manual">${I('mais', 'p')}</button>
             <button type="button" class="bt p r bt-icone-so" data-fin-acao="importar" data-dica="Importar extrato CSV ou OFX" aria-label="Importar extrato CSV ou OFX">${I('upload', 'p')}</button>
             <button type="button" class="bt p r bt-icone-so" data-fin-acao="config-mp" data-dica="Configurar Mercado Pago & Alertas" aria-label="Configurar Mercado Pago">${I('ajustes', 'p')}</button>
           </div>
@@ -445,7 +445,7 @@
           <span class="linha" style="gap:8px;flex:1">${I('historico')}<span class="cab-titulo">Fluxo de Caixa &amp; Projeção 30 Dias</span></span>
           <div class="linha" style="gap:6px">
             ${d.ambiguos_qtd > 0 ? `<button type="button" class="bt fin-bt-txt" data-fin-acao="classificar-ia" data-dica="Classificar ${d.ambiguos_qtd} movimentações ambíguas com IA" ${state.classificandoIA ? 'disabled' : ''}>${I('analisar', 'p')}<span>${d.ambiguos_qtd}</span></button>` : ''}
-            <button type="button" class="bt p r bt-icone-so cheio" data-fin-acao="analisar-ia" data-dica="Analisar meu fluxo de caixa com IA (Claude)" aria-label="Analisar fluxo de caixa com IA" ${state.analisandoIA ? 'disabled' : ''}>${I('analisar', 'p')}</button>
+            <button type="button" class="bt p r bt-icone-so" data-fin-acao="analisar-ia" data-dica="Analisar meu fluxo de caixa com IA (Claude)" aria-label="Analisar fluxo de caixa com IA" ${state.analisandoIA ? 'disabled' : ''}>${I('analisar', 'p')}</button>
           </div>
         </div>
         ${alertaVale}

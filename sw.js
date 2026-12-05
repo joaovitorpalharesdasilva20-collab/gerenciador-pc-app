@@ -1,5 +1,5 @@
 /* Guarda o painel no aparelho para abrir rápido e funcionar mesmo com internet ruim */
-const VERSAO = 'gpc-1.17.0';
+const VERSAO = 'gpc-1.18.0';
 const ARQUIVOS = ['./', 'index.html', 'app.css', 'app.js', 'conexao.js', 'voz.js', 'trava.js', 'icones.js', 'tema.js', 'lib/paho-mqtt.js',
   'manifest.webmanifest', 'img/icone.svg', 'img/icone-192.png', 'img/apple-touch-icon.png', 'img/badge.png'];
 
