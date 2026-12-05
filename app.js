@@ -20,7 +20,7 @@
     _scriptsCarregados.set(src, p);
     return p;
   }
-  const garantirTelaWebRTC = () => (window.TelaWebRTC && window.WebcamWebRTC) ? Promise.resolve() : carregarScript('tela_webrtc.js?v=9');
+  const garantirTelaWebRTC = () => (window.TelaWebRTC && window.WebcamWebRTC) ? Promise.resolve() : carregarScript('tela_webrtc.js?v=10');
   const garantirHardware2D = () => window.Hardware2D ? Promise.resolve() : carregarScript('hardware2d.js?v=7');
   async function garantirHardware3D() {
     if (window.Hardware3D) return;
@@ -1404,7 +1404,9 @@
   let camAtiva = false, camAuto = false, camUltima = null, camBuscando = false, camErroTxt = '';
   let camFullHD = prefs.camFullHD || false;
   let camPerfil = prefs.camPerfil || (camFullHD ? 'fhd' : 'hd'); // 'eco' | 'hd' | 'fhd'
+  let camCor = prefs.camCor || 'auto'; // 'auto' | 'anti_rgb' | 'natural'
   let camFlip = !!prefs.camFlip;
+  const CAM_COR_ROTULO = { auto: 'Cor Auto', anti_rgb: 'Anti-RGB', natural: 'Natural' };
   let camZoom = 1; // 1 | 2
   let camPanX = 0, camPanY = 0;
   let camArrastouAgora = false;
@@ -1658,6 +1660,7 @@
             <span class="suave peq" id="cam-fs-ts">${resTxt}${horaTxt}</span>
           </div>
           <div class="linha" style="gap:6px; flex-wrap:wrap;">
+            <button type="button" class="bt bt-icone-so ${camCor !== 'natural' ? 'ativo cheio' : ''}" id="bt-fs-cor" data-dica="Exposição/Cor: ${esc(CAM_COR_ROTULO[camCor] || 'Cor Auto')} (toque p/ alternar)" aria-label="Exposição e saturação da câmera">${I('cor')}</button>
             <button type="button" class="bt bt-icone-so ${camFlip ? 'ativo cheio' : ''}" id="bt-fs-flip" data-dica="Espelhar imagem" aria-label="Espelhar imagem">${I('espelhar')}</button>
             <button type="button" class="bt bt-icone-so ${camZoom > 1 ? 'ativo cheio' : ''}" id="bt-fs-zoom" data-dica="Zoom ${camZoom}x (alternar 1x/2x)" aria-label="Zoom ${camZoom}x">${I('zoom')}</button>
             <button type="button" class="bt bt-icone-so ${camPerfil === 'fhd' ? 'ativo cheio' : ''}" id="bt-fs-fhd" data-dica="Qualidade: ${esc(p.rotulo)} (toque p/ alternar)" aria-label="Alternar qualidade">
@@ -1683,6 +1686,17 @@
       aplicarTransformCam();
       ligarPanZoomCam(overlay.querySelector('#cam-fs-body'));
 
+      overlay.querySelector('#bt-fs-cor').onclick = () => {
+        camCor = camCor === 'auto' ? 'anti_rgb' : (camCor === 'anti_rgb' ? 'natural' : 'auto');
+        prefs.camCor = camCor;
+        salvarPrefs();
+        aviso('camera', `Cor da webcam: ${CAM_COR_ROTULO[camCor] || camCor}`, 1800);
+        if (window.WebcamWebRTC && window.WebcamWebRTC.conectado() && window.WebcamWebRTC.definirCor) {
+          window.WebcamWebRTC.definirCor(camCor);
+        }
+        document.querySelectorAll('[data-cam-cor]').forEach(b => b.classList.toggle('ativo', b.dataset.camCor === camCor));
+        atualizarModal();
+      };
       overlay.querySelector('#bt-fs-flip').onclick = () => {
         camFlip = !camFlip;
         prefs.camFlip = camFlip;
@@ -1746,10 +1760,17 @@
             <span class="chip cam-badge-modo ${camModoFluxo === 'webrtc' ? 'on rtc' : ''}" id="cam-modo-badge">${camModoFluxo === 'webrtc' ? `${I('raio', 'p')}WebRTC 30 FPS` : `${I('conexao', 'p')}MQTT`}</span>
             <span class="chip">${esc(p.rotulo)}</span>
           </div>
-          <div class="segmentos" role="group" aria-label="Qualidade da webcam">
-            <button type="button" class="bt ${camPerfil === 'eco' ? 'ativo' : ''}" data-cam-perfil="eco"><b>4G</b></button>
-            <button type="button" class="bt ${camPerfil === 'hd' ? 'ativo' : ''}" data-cam-perfil="hd"><b>HD</b></button>
-            <button type="button" class="bt ${camPerfil === 'fhd' ? 'ativo' : ''}" data-cam-perfil="fhd"><b>Alta</b></button>
+          <div class="linha" style="gap:6px;flex-wrap:wrap">
+            <div class="segmentos" role="group" aria-label="Cor e exposição da webcam">
+              <button type="button" class="bt ${camCor === 'auto' ? 'ativo' : ''}" data-cam-cor="auto" data-dica="Ajusta exposição e saturação automaticamente"><b>Auto</b></button>
+              <button type="button" class="bt ${camCor === 'anti_rgb' ? 'ativo' : ''}" data-cam-cor="anti_rgb" data-dica="Reduz estouro de LEDs/RGB e saturação"><b>Anti-RGB</b></button>
+              <button type="button" class="bt ${camCor === 'natural' ? 'ativo' : ''}" data-cam-cor="natural" data-dica="Exposição automática para ambiente iluminado"><b>Natural</b></button>
+            </div>
+            <div class="segmentos" role="group" aria-label="Qualidade da webcam">
+              <button type="button" class="bt ${camPerfil === 'eco' ? 'ativo' : ''}" data-cam-perfil="eco"><b>4G</b></button>
+              <button type="button" class="bt ${camPerfil === 'hd' ? 'ativo' : ''}" data-cam-perfil="hd"><b>HD</b></button>
+              <button type="button" class="bt ${camPerfil === 'fhd' ? 'ativo' : ''}" data-cam-perfil="fhd"><b>Alta</b></button>
+            </div>
           </div>
         </div>
         <div class="painel-cam ${camZoom > 1 ? 'zoom-ativo' : ''}" id="box-cam" data-a="cam-tela-cheia" style="cursor:pointer" title="Toque para abrir em tela cheia">
@@ -1814,6 +1835,7 @@
         if (window.WebcamWebRTC && cx && !cx.demo && vAtual) {
           window.WebcamWebRTC.conectar(cx, vAtual, {
             perfil: camPerfil,
+            modoCor: camCor,
             onEstado(st) {
               if (st === 'conectado') {
                 camModoFluxo = 'webrtc';
@@ -4903,6 +4925,17 @@
       document.querySelectorAll('[data-rtc-perfil]').forEach(b => b.classList.toggle('ativo', b.dataset.rtcPerfil === p));
       if (window.TelaWebRTC) window.TelaWebRTC.definirPerfil(p);
       aviso('ok', p === 'ultra' ? 'Qualidade Ultra (60 FPS)' : p === 'eco' ? 'Modo Eco 4G (15 FPS)' : 'Equilibrado (30 FPS)', 1800);
+      return;
+    }
+    if (d.camCor) {
+      camCor = d.camCor;
+      prefs.camCor = camCor;
+      salvarPrefs();
+      document.querySelectorAll('[data-cam-cor]').forEach(b => b.classList.toggle('ativo', b.dataset.camCor === camCor));
+      aviso('camera', `Cor da webcam: ${CAM_COR_ROTULO[camCor] || camCor}`, 1800);
+      if (window.WebcamWebRTC && window.WebcamWebRTC.conectado() && window.WebcamWebRTC.definirCor) {
+        window.WebcamWebRTC.definirCor(camCor);
+      }
       return;
     }
     if (d.camPerfil) {

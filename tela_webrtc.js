@@ -1521,6 +1521,7 @@
         type: pc.localDescription.type,
         fonte: 'webcam',
         perfil: opts.perfil || 'hd',
+        modoCor: opts.modoCor || 'auto',
         audio: false,
         local: ehLocal,
         iceServers: turn ? [turn] : []
@@ -1543,6 +1544,14 @@
     } catch (_) {}
   }
 
+  function camDefinirCor(m) {
+    try {
+      if (camRtc.dc && camRtc.dc.readyState === 'open') {
+        camRtc.dc.send(JSON.stringify({ t: 'cor', m: String(m || 'auto') }));
+      }
+    } catch (_) {}
+  }
+
   function camCapturarFrameJpeg() {
     const v = camRtc.videoEl;
     if (!v || !v.videoWidth || !v.videoHeight) return null;
@@ -1561,6 +1570,7 @@
     conectar: camConectar,
     desconectar: camDesconectar,
     definirPerfil: camDefinirPerfil,
+    definirCor: camDefinirCor,
     capturarFrameJpeg: camCapturarFrameJpeg,
     obterStream: () => camRtc.stream,
     ativo: () => !!(camRtc.conectado || camRtc.conectando),
