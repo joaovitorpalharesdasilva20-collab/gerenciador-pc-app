@@ -4,6 +4,24 @@
   'use strict';
 
   const CHAVE_DISCRETO = 'gpc_fin_discreto';
+  const CHAVE_SNAP = 'gpc_snap_fin_dash';
+  function podePersistirFin() {
+    return !state.discreto && !(window.Trava && window.Trava.ativa && window.Trava.ativa());
+  }
+  function lerSnapFin() {
+    if (!podePersistirFin()) return null;
+    try {
+      const o = JSON.parse(localStorage.getItem(CHAVE_SNAP) || 'null');
+      if (o && o.v && o.ts && (Date.now() - o.ts < 6 * 3600 * 1000)) return o.v;
+    } catch (_) { }
+    return null;
+  }
+  function gravarSnapFin(v) {
+    try {
+      if (!podePersistirFin() || !v) { localStorage.removeItem(CHAVE_SNAP); return; }
+      localStorage.setItem(CHAVE_SNAP, JSON.stringify({ ts: Date.now(), v }));
+    } catch (_) { }
+  }
   const state = {
     escopo: 'tudo',       // tudo | negocio | pessoal
     periodo: 'mes_atual', // mes_atual | mes_anterior | 30d | 90d | 6m
@@ -182,6 +200,7 @@
       });
       state.dados = d;
       state.erro = '';
+      if (!state.busca && !state.categoria && state.escopo === 'tudo' && state.periodo === 'mes_atual') gravarSnapFin(d);
       if (d && d.ultima_analise_ia && !state.analiseIA) state.analiseIA = d.ultima_analise_ia;
     } catch (e) {
       state.erro = (e && e.message) || 'Não foi possível carregar os dados financeiros.';
@@ -765,7 +784,10 @@
       const a = b.dataset.finAcao;
       if (a === 'discreto') {
         state.discreto = !state.discreto;
-        try { localStorage.setItem(CHAVE_DISCRETO, state.discreto ? '1' : '0'); } catch (_) { }
+        try {
+          localStorage.setItem(CHAVE_DISCRETO, state.discreto ? '1' : '0');
+          if (state.discreto) localStorage.removeItem(CHAVE_SNAP);
+        } catch (_) { }
         desenhar();
       } else if (a === 'config-mp') abrirConfigMP();
       else if (a === 'novo-lancamento') abrirNovoLancamento();
@@ -808,8 +830,12 @@
     state._raiz = raiz;
     state._cx = cx;
     state._api = api;
+    if (!state.dados) {
+      const snap = lerSnapFin();
+      if (snap) state.dados = snap;
+    }
     desenhar();
-    recarregar(!state.dados);
+    recarregar(!!state.dados);
   }
 
   window.GPCFinancas = { montar, discreto: () => state.discreto };

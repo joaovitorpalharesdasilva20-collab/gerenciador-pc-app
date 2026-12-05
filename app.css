@@ -179,7 +179,6 @@ html { background: var(--marinho-0); }
   height: 48px; min-width: 48px; padding: 0 14px; border-radius: 16px; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   transition: background .2s, transform .12s, box-shadow .2s, opacity .2s;
-  -webkit-backdrop-filter: blur(calc(var(--desfoque) * .6)); backdrop-filter: blur(calc(var(--desfoque) * .6));
 }
 .bt:hover { background: rgba(var(--tx), .2); }
 .bt:active { transform: scale(.95); }

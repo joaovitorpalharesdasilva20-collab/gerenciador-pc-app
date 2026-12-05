@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '1.14.0';
+  const VERSAO = '1.16.0';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
@@ -20,16 +20,16 @@
     _scriptsCarregados.set(src, p);
     return p;
   }
-  const garantirTelaWebRTC = () => (window.TelaWebRTC && window.WebcamWebRTC) ? Promise.resolve() : carregarScript('tela_webrtc.js?v=8');
-  const garantirHardware2D = () => window.Hardware2D ? Promise.resolve() : carregarScript('hardware2d.js?v=6');
+  const garantirTelaWebRTC = () => (window.TelaWebRTC && window.WebcamWebRTC) ? Promise.resolve() : carregarScript('tela_webrtc.js?v=9');
+  const garantirHardware2D = () => window.Hardware2D ? Promise.resolve() : carregarScript('hardware2d.js?v=7');
   async function garantirHardware3D() {
     if (window.Hardware3D) return;
     await carregarScript('lib/three.min.js');
     await Promise.all([carregarScript('lib/GLTFLoader.js'), carregarScript('lib/three-postprocessing.js')]);
-    await carregarScript('hardware3d.js?v=9');
+    await carregarScript('hardware3d.js?v=10');
   }
   const garantirCapitulosAjuda = () => (window.GPC_CAPITULOS && window.GPC_CAPITULOS.length) ? Promise.resolve() : carregarScript('video/capitulos.js');
-  const garantirFinancas = () => window.GPCFinancas ? Promise.resolve() : carregarScript('financas.js?v=2');
+  const garantirFinancas = () => window.GPCFinancas ? Promise.resolve() : carregarScript('financas.js?v=3');
   window.GPC_GARANTIR_3D = garantirHardware3D;
 
   /* ------------------------------------------------------------------ armazenamento local */
@@ -47,7 +47,66 @@
   /* ------------------------------------------------------------------ estado da aplicação */
   let cx = null, pagina = 'inicio', timers = new Map(), ligandoAte = 0, historico = null, ultimoHistorico = 0;
   const cache = {};
+  const cacheTs = {};
+  let hw3dLimparTimer = null, hw3dObserver = null, forcar3dImediato = false, preaquecendoCache = false;
   let ultimaFoiVoz = false, pensando = false;
+
+  /* Cache instantâneo stale-while-revalidate (localStorage por device_id) */
+  const _snapChave = k => (par && par.d) ? `gpc_snap_${par.d}_${k}` : null;
+  function lerSnap(k, maxIdadeMs) {
+    const ch = _snapChave(k);
+    if (!ch) return null;
+    try {
+      const o = JSON.parse(localStorage.getItem(ch) || 'null');
+      if (!o || !o.v || !o.ts) return null;
+      if (maxIdadeMs && (Date.now() - o.ts > maxIdadeMs)) return null;
+      return o;
+    } catch (_) { return null; }
+  }
+  function gravarSnap(k, v) {
+    const ch = _snapChave(k);
+    if (!ch || v == null) return;
+    try { localStorage.setItem(ch, JSON.stringify({ ts: Date.now(), v })); } catch (_) { }
+  }
+  function hidratarSnapshots() {
+    if (!par || !par.d) return;
+    const s = lerSnap('saude', 6 * 3600 * 1000);
+    if (s && !cache.saude) { cache.saude = s.v; cacheTs.saude = s.ts; }
+    const a = lerSnap('arm', 12 * 3600 * 1000);
+    if (a && !cache.arm) { cache.arm = a.v; cacheTs.arm = a.ts; }
+    const ap = lerSnap('apps', 24 * 3600 * 1000);
+    if (ap && !cache.apps) { cache.apps = ap.v; cacheTs.apps = ap.ts; }
+    const at = lerSnap('atalhos', 24 * 3600 * 1000);
+    if (at && !cache.atalhos) { cache.atalhos = at.v; cacheTs.atalhos = at.ts; }
+    const mem = lerSnap('memoria', 24 * 3600 * 1000);
+    if (mem && !memoriaCache) { memoriaCache = mem.v; }
+    const finPermitido = !(window.Trava && Trava.ativa && Trava.ativa()) && localStorage.getItem('gpc_fin_discreto') !== '1';
+    if (finPermitido) {
+      const fr = lerSnap('fin_resumo', 6 * 3600 * 1000);
+      if (fr && !resumoFinCache) { resumoFinCache = fr.v; resumoFinTs = 0; }
+    }
+  }
+  function agendarPreaquecimento() {
+    if (preaquecendoCache || !cx || cx.demo || !pcLigado()) return;
+    preaquecendoCache = true;
+    const executar = () => {
+      if (!cx || cx.demo || !pcLigado() || document.hidden) return;
+      if (!cache.saude || Date.now() - (cacheTs.saude || 0) > 60000) {
+        if (!saudeBuscando) {
+          saudeBuscando = true;
+          cx.pedir('saude').then(s => {
+            cache.saude = s; cacheTs.saude = Date.now(); gravarSnap('saude', s);
+            if (pagina === 'saude' && !document.querySelector('#fundo.on')) { if (!atualizarSaudeDOM(s)) render(); }
+          }).catch(() => { }).finally(() => { saudeBuscando = false; });
+        }
+      }
+    };
+    const agendar = () => {
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(executar, { timeout: 3500 });
+      else setTimeout(executar, 1800);
+    };
+    setTimeout(agendar, 1500);
+  }
 
   
   const TODAS_FERRAMENTAS = [
@@ -785,7 +844,9 @@
   function irPara(p) {
     if (p === 'menu') return abrirMenu();
     if (!PAGINAS.includes(p)) p = 'inicio';
+    const anterior = pagina;
     pagina = p;
+    if (anterior === 'webcam' && p !== 'webcam') { camAtiva = false; camAuto = false; }
     if (p === 'webcam') { camAtiva = true; camAuto = true; }
     if (location.hash !== '#/' + p) history.replaceState(null, '', '#/' + p);
     timers.forEach(t => clearInterval(t)); timers.clear();
@@ -939,21 +1000,63 @@
     if (pagina !== 'webcam' && window.WebcamWebRTC && window.WebcamWebRTC.ativo()) {
       window.WebcamWebRTC.desconectar(true);
     }
-    if (pagina !== 'saude' && pagina !== 'relatorio' && window.Hardware3D && window.Hardware3D.destruirTodas) {
-      window.Hardware3D.destruirTodas();
+    if (pagina === 'saude' || pagina === 'relatorio') {
+      if (hw3dLimparTimer) { clearTimeout(hw3dLimparTimer); hw3dLimparTimer = null; }
+    } else if (window.Hardware3D) {
+      if (window.Hardware3D.pausarTodas) window.Hardware3D.pausarTodas();
+      if (!hw3dLimparTimer && window.Hardware3D.destruirTodas) {
+        hw3dLimparTimer = setTimeout(() => {
+          hw3dLimparTimer = null;
+          if (pagina !== 'saude' && pagina !== 'relatorio' && window.Hardware3D && window.Hardware3D.destruirTodas) {
+            window.Hardware3D.destruirTodas();
+          }
+        }, 90000);
+      }
     }
+    if (hw3dObserver) { hw3dObserver.disconnect(); hw3dObserver = null; }
     const pg = PAG[pagina];
     $('#pagina').innerHTML = pg.html();
     if (pagina === 'saude' || pagina === 'relatorio') {
-      if (window.Hardware2D && window.Hardware2D.hidratar3D) {
+      const hidratarBlocoHw = (alvo) => {
+        if (!alvo || !alvo.isConnected || (pagina !== 'saude' && pagina !== 'relatorio')) return;
         const dadosSaude = cache.saude || (relatorio && relatorio.s) || null;
-        document.querySelectorAll('#pagina .diagrama-hw-wrapper[id]').forEach(w => {
-          window.Hardware2D.hidratar3D(w.id, dadosSaude);
-        });
-      } else if (document.querySelector('#pagina .hw-lazy-slot')) {
-        garantirHardware2D().then(() => {
-          if (pagina === 'saude' || pagina === 'relatorio') render();
-        }).catch(() => { });
+        const hwDados = (dadosSaude && dadosSaude.hardware) || window._ultimoHw;
+        if (window.Hardware2D && window.Hardware2D.hidratar3D) {
+          if (alvo.classList.contains('hw-lazy-slot')) {
+            const host = alvo.parentElement;
+            const cid = alvo.dataset.hwCid || (pagina === 'saude' ? 'hw2d-saude' : 'hw2d-relatorio');
+            if (host) host.innerHTML = window.Hardware2D.renderizarSecao(hwDados, cid);
+            const w = document.getElementById(cid);
+            if (w) window.Hardware2D.hidratar3D(w.id, dadosSaude);
+          } else if (alvo.id) {
+            window.Hardware2D.hidratar3D(alvo.id, dadosSaude);
+          }
+        } else {
+          garantirHardware2D().then(() => {
+            if (pagina !== 'saude' && pagina !== 'relatorio') return;
+            const elAtual = document.querySelector('#pagina .hw-lazy-slot') || document.querySelector('#pagina .diagrama-hw-wrapper[id]');
+            if (elAtual) hidratarBlocoHw(elAtual);
+          }).catch(() => { });
+        }
+      };
+      const blocosHw = Array.from(document.querySelectorAll('#pagina .diagrama-hw-wrapper[id], #pagina .hw-lazy-slot'));
+      if (blocosHw.length) {
+        const temInstanciaPronta = blocosHw.some(b => b.id && window.Hardware3D && window.Hardware3D.temInstancia && window.Hardware3D.temInstancia(b.id));
+        if (forcar3dImediato || temInstanciaPronta || typeof IntersectionObserver !== 'function') {
+          forcar3dImediato = false;
+          blocosHw.forEach(b => hidratarBlocoHw(b));
+        } else {
+          hw3dObserver = new IntersectionObserver((entries) => {
+            for (const entry of entries) {
+              if (entry.isIntersecting) {
+                const alvo = entry.target;
+                if (hw3dObserver) hw3dObserver.unobserve(alvo);
+                hidratarBlocoHw(alvo);
+              }
+            }
+          }, { rootMargin: '140px 0px' });
+          blocosHw.forEach(b => hw3dObserver.observe(b));
+        }
       }
     }
     pg.montar && pg.montar();
@@ -971,6 +1074,15 @@
     if (pagina === 'inicio' && ps.includes('inicio') && atualizarTelemetriaDOM()) {
       renderTopo();
       return;
+    }
+    if (pagina === 'controle' && ps.includes('controle')) {
+      const chip = document.querySelector('#pagina [data-live="ctrl-esp-chip"]');
+      if (chip) {
+        const esp = cx && cx.esp;
+        chip.textContent = `${espOnline() ? 'online' : 'offline'}${esp && esp.led != null ? ' · LED ' + (esp.led ? 'aceso' : 'apagado') : ''}`;
+        renderTopo();
+        return;
+      }
     }
     if (ps.includes(pagina) && !usuarioEditando()) return render();
     renderNav();
@@ -1680,6 +1792,9 @@
       if (r && r.ok) {
         resumoFinCache = r;
         resumoFinTs = Date.now();
+        if (!(window.Trava && Trava.ativa && Trava.ativa()) && localStorage.getItem('gpc_fin_discreto') !== '1') {
+          gravarSnap('fin_resumo', r);
+        }
         if (pagina === 'inicio') render();
       }
     }).catch(() => { }).finally(() => { resumoFinBuscando = false; });
@@ -1807,7 +1922,7 @@
     montar() {
       if (pcLigado()) {
         montarControlesHardwareEventos();
-        carregarHardwareControles();
+        carregarHardwareControles(false);
         carregarResumoFinancasInicio();
       }
       if (pcLigado() && Date.now() - ultimoHistorico > 300000) {
@@ -1931,6 +2046,42 @@
     </section>`;
   }
 
+  function atualizarSaudeDOM(s) {
+    if (pagina !== 'saude' || !s) return false;
+    const raiz = $('#pagina');
+    if (!raiz || !raiz.querySelector('[data-sl="cpu-uso"]')) return false;
+    const setT = (k, v) => { const el = raiz.querySelector(`[data-sl="${k}"]`); if (el) el.textContent = v; };
+    const setH = (k, h) => { const el = raiz.querySelector(`[data-sl="${k}"]`); if (el) el.innerHTML = h; };
+    setT('cpu-uso', n1(s.cpu.uso));
+    setT('cpu-temp', s.cpu.temp != null ? Math.round(s.cpu.temp) + ' °C' : '—');
+    setT('cpu-freq', (s.cpu.freq_mhz ? (s.cpu.freq_mhz / 1000).toFixed(2).replace('.', ',') + ' GHz' : '') + ` · ${s.nucleos}N/${s.threads}T`);
+    const nuc = raiz.querySelector('[data-sl="cpu-nucleos"]');
+    if (nuc && Array.isArray(s.cpu.nucleos)) {
+      const bars = nuc.querySelectorAll('i');
+      if (bars.length === s.cpu.nucleos.length) {
+        s.cpu.nucleos.forEach((v, i) => { bars[i].style.height = Math.max(4, v) + '%'; });
+      } else {
+        nuc.innerHTML = s.cpu.nucleos.map(v => `<i style="height:${Math.max(4, v)}%"></i>`).join('');
+      }
+    }
+    setT('ram-pct', n1(s.ram.pct));
+    setT('ram-txt', `${bytes(s.ram.usada)} / ${bytes(s.ram.total)}`);
+    const ramBar = raiz.querySelector('[data-sl="ram-bar"] > i');
+    if (ramBar) ramBar.style.width = Math.max(0, Math.min(100, s.ram.pct || 0)) + '%';
+    setT('ram-swap', `${n1(s.ram.swap_pct)}% de ${bytes(s.ram.swap_total)}`);
+    setT('rede-down', velocidade(s.rede.down));
+    setT('rede-up', velocidade(s.rede.up));
+    setH('saude-anel', anel(s.pontuacao, 150, 12, s.pontuacao));
+    const procs = (s.processos || []).map(p => `<div class="item"><div class="ico">${I('processos')}</div><div class="meio"><b>${esc(p.nome)}</b><span>${p.pids.length > 1 ? p.pids.length + ' processos · ' : ''}${bytes(p.mem)}</span></div>
+            <b style="min-width:54px;text-align:right">${n1(p.cpu)}%</b>${btn('encerrar', 'Encerrar processo', 'p r', `data-encerrar="${esc(p.nome)}"`)}</div>`).join('');
+    setH('saude-procs', procs);
+    if (s.hardware) window._ultimoHw = s.hardware;
+    if (window.Hardware3D && window.Hardware3D.atualizarTelemetria) {
+      window.Hardware3D.atualizarTelemetria('hw2d-saude', s);
+    }
+    return true;
+  }
+
   PAG.saude = {
     html() {
       const s = cache.saude;
@@ -1946,21 +2097,21 @@
       return `<div class="grade">
         ${htmlBannerSaudeTempoReal(cx && cx.resumo, s)}
         <section class="cartao vidro c4">${cab('pontuacao', 'Pontuação de saúde')}
-          <div class="col" style="align-items:center">${anel(s.pontuacao, 150, 12, s.pontuacao)}</div>
+          <div class="col" style="align-items:center" data-sl="saude-anel">${anel(s.pontuacao, 150, 12, s.pontuacao)}</div>
           <div class="col" style="margin-top:14px">${alertas}</div></section>
         <section class="cartao vidro c8">${cab('cpu', 'Processador', `<span class="suave peq">${esc(s.processador || '')}</span>`)}
           <div class="linha sep" style="align-items:flex-end">
-            <div class="num g">${n1(s.cpu.uso)}<small>%</small></div>
+            <div class="num g"><span data-sl="cpu-uso">${n1(s.cpu.uso)}</span><small>%</small></div>
             <div class="col" style="align-items:flex-end;gap:4px">
-              <span class="linha" data-dica="Temperatura">${I('temp', 'p')}<b>${s.cpu.temp != null ? Math.round(s.cpu.temp) + ' °C' : '—'}</b></span>
-              <span class="linha suave peq" data-dica="Frequência">${s.cpu.freq_mhz ? (s.cpu.freq_mhz / 1000).toFixed(2).replace('.', ',') + ' GHz' : ''} · ${s.nucleos}N/${s.threads}T</span>
+              <span class="linha" data-dica="Temperatura">${I('temp', 'p')}<b data-sl="cpu-temp">${s.cpu.temp != null ? Math.round(s.cpu.temp) + ' °C' : '—'}</b></span>
+              <span class="linha suave peq" data-dica="Frequência" data-sl="cpu-freq">${s.cpu.freq_mhz ? (s.cpu.freq_mhz / 1000).toFixed(2).replace('.', ',') + ' GHz' : ''} · ${s.nucleos}N/${s.threads}T</span>
             </div></div>
-          <div class="nucleos" style="margin-top:12px" data-dica="Uso de cada núcleo">${s.cpu.nucleos.map(v => `<i style="height:${Math.max(4, v)}%"></i>`).join('')}</div>
+          <div class="nucleos" style="margin-top:12px" data-dica="Uso de cada núcleo" data-sl="cpu-nucleos">${s.cpu.nucleos.map(v => `<i style="height:${Math.max(4, v)}%"></i>`).join('')}</div>
           <div style="margin-top:14px" data-dica="Histórico de 24 horas">${grafico(h.map(a => a.cpu), { altura: 70, max: 100 }) || ''}</div></section>
         <section class="cartao vidro c6">${cab('ram', 'Memória RAM')}
-          <div class="linha sep"><div class="num">${n1(s.ram.pct)}<small>%</small></div><span class="suave">${bytes(s.ram.usada)} / ${bytes(s.ram.total)}</span></div>
-          <div style="margin:10px 0">${barra(s.ram.pct)}</div>
-          <div class="linha sep suave peq"><span>Memória virtual</span><span>${n1(s.ram.swap_pct)}% de ${bytes(s.ram.swap_total)}</span></div>
+          <div class="linha sep"><div class="num"><span data-sl="ram-pct">${n1(s.ram.pct)}</span><small>%</small></div><span class="suave" data-sl="ram-txt">${bytes(s.ram.usada)} / ${bytes(s.ram.total)}</span></div>
+          <div style="margin:10px 0" data-sl="ram-bar">${barra(s.ram.pct)}</div>
+          <div class="linha sep suave peq"><span>Memória virtual</span><span data-sl="ram-swap">${n1(s.ram.swap_pct)}% de ${bytes(s.ram.swap_total)}</span></div>
           <div style="margin-top:12px">${grafico(h.map(a => a.ram), { altura: 56, max: 100 })}</div></section>
         <section class="cartao vidro c6">${cab('temp', 'Temperaturas')}
           <div class="col">${sensores || vazio('temp', 'Instale o LibreHardwareMonitor para ver as temperaturas (veja o LEIA-ME)')}</div>
@@ -1968,15 +2119,15 @@
         <section class="cartao vidro c6">${cab('gpu', 'Placa de vídeo')}<div class="col">${gpus}</div></section>
         <section class="cartao vidro c6">${cab('disco', 'Discos físicos')}<div class="lista">${discosFisicos(s.discos)}</div></section>
         <section class="cartao vidro c6">${cab('rede', 'Rede')}
-          <div class="linha sep"><div class="col" style="gap:2px"><span class="suave peq">↓</span><div class="num">${velocidade(s.rede.down)}</div></div>
-          <div class="col" style="gap:2px;align-items:flex-end"><span class="suave peq">↑</span><div class="num">${velocidade(s.rede.up)}</div></div></div></section>
+          <div class="linha sep"><div class="col" style="gap:2px"><span class="suave peq">↓</span><div class="num" data-sl="rede-down">${velocidade(s.rede.down)}</div></div>
+          <div class="col" style="gap:2px;align-items:flex-end"><span class="suave peq">↑</span><div class="num" data-sl="rede-up">${velocidade(s.rede.up)}</div></div></div></section>
         <section class="cartao vidro c6">${cab('bateria', 'Bateria')}
           ${s.bateria ? `<div class="linha sep"><div class="num">${s.bateria.pct}<small>%</small></div><span class="suave">${s.bateria.carregando ? 'na tomada' : s.bateria.restante_min ? duracao(s.bateria.restante_min * 60) + ' restantes' : 'na bateria'}</span></div><div style="margin-top:10px">${barra(s.bateria.pct)}</div>` : vazio('bateria', 'Computador sem bateria')}</section>
-        <section class="cartao vidro c12">${cab('hardware', 'Mapa 3D/2D do Sistema & Conectores de Hardware')}
-          ${window.Hardware2D ? window.Hardware2D.renderizarSecao(s.hardware || window._ultimoHw, 'hw2d-saude') : '<div class="hw-lazy-slot vazio" style="min-height:180px"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq">Carregando mapa de hardware…</span></div>'}
+        <section class="cartao vidro c12" id="hw-card-saude">${cab('hardware', 'Mapa 3D/2D do Sistema & Conectores de Hardware')}
+          <div id="hw-saude-host">${window.Hardware2D ? window.Hardware2D.renderizarSecao(s.hardware || window._ultimoHw, 'hw2d-saude') : '<div class="hw-lazy-slot vazio" data-hw-cid="hw2d-saude" style="min-height:180px"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq">Role até aqui para carregar o mapa 3D/2D…</span></div>'}</div>
         </section>
         <section class="cartao vidro c12">${cab('processos', 'Processos', btn('recarregar', 'Atualizar', 'p r', 'data-a="saude"'))}
-          <div class="lista">${(s.processos || []).map(p => `<div class="item"><div class="ico">${I('processos')}</div><div class="meio"><b>${esc(p.nome)}</b><span>${p.pids.length > 1 ? p.pids.length + ' processos · ' : ''}${bytes(p.mem)}</span></div>
+          <div class="lista" data-sl="saude-procs">${(s.processos || []).map(p => `<div class="item"><div class="ico">${I('processos')}</div><div class="meio"><b>${esc(p.nome)}</b><span>${p.pids.length > 1 ? p.pids.length + ' processos · ' : ''}${bytes(p.mem)}</span></div>
             <b style="min-width:54px;text-align:right">${n1(p.cpu)}%</b>${btn('encerrar', 'Encerrar processo', 'p r', `data-encerrar="${esc(p.nome)}"`)}</div>`).join('')}</div></section>
       </div>`;
     },
@@ -1985,11 +2136,16 @@
       const buscar = () => {
         if (saudeBuscando) return;  // não empilha pedidos se o PC estiver lento
         saudeBuscando = true;
-        cx.pedir('saude').then(s => { cache.saude = s; if (pagina === 'saude' && !document.querySelector('#fundo.on')) render(); })
+        cx.pedir('saude').then(s => {
+          cache.saude = s; cacheTs.saude = Date.now(); gravarSnap('saude', s);
+          if (pagina === 'saude' && !document.querySelector('#fundo.on')) {
+            if (!atualizarSaudeDOM(s)) render();
+          }
+        })
           .catch(e => { if (!cache.saude) erro(e); }).finally(() => { saudeBuscando = false; });
       };
-      if (!cache.saude) buscar();
-      repetir('saude', buscar, 3000);
+      if (!cache.saude || Date.now() - (cacheTs.saude || 0) > 5000) buscar();
+      repetir('saude', buscar, 5000);
       if (!historico || Date.now() - ultimoHistorico > 300000) { ultimoHistorico = Date.now(); cx.pedir('historico').then(h => { historico = h; }).catch(() => { }); }
     }
   };
@@ -2045,14 +2201,15 @@
       </div>`;
     },
     montar() {
-      // a saúde dos discos chega depois (leitura lenta no PC): pergunta de novo até vir
-      if (!pcLigado() || armBuscando || (cache.arm && (cache.arm.fisicos != null || armTimer))) return;
+      // a saúde dos discos chega depois (leitura lenta no PC): pergunta de novo até vir; se snapshot antigo, atualiza em segundo plano
+      const stale = !cacheTs.arm || (Date.now() - cacheTs.arm > 45000);
+      if (!pcLigado() || armBuscando || (cache.arm && !stale && (cache.arm.fisicos != null || armTimer))) return;
       armBuscando = true;
       cx.pedir('armazenamento').then(a => {
-        armBuscando = false; cache.arm = a;
+        armBuscando = false; cache.arm = a; cacheTs.arm = Date.now(); gravarSnap('arm', a);
         if (a.fisicos == null) armTimer = setTimeout(() => { armTimer = null; if (pagina === 'armazenamento') PAG.armazenamento.montar(); }, 5000);
         if (pagina === 'armazenamento') render();
-      }).catch(e => { armBuscando = false; erro(e); });
+      }).catch(e => { armBuscando = false; if (!cache.arm) erro(e); });
     }
   };
   async function analisarPasta(caminho) {
@@ -2062,42 +2219,69 @@
   }
 
   let abaApps = 'instalados', buscaApps = '';
+  const appsBuscando = { instalados: false, atualizacoes: false, atalhos: false };
+  function htmlCorpoApps() {
+    let corpo = carregando();
+    const filtro = l => buscaApps ? l.filter(a => a.nome.toLowerCase().includes(buscaApps.toLowerCase())) : l;
+    if (abaApps === 'instalados' && cache.apps) {
+      const l = filtro(cache.apps.lista);
+      corpo = `<div class="suave peq" style="margin-bottom:8px">${l.length} programas</div><div class="lista">${l.map(a => `<div class="item"><div class="ico">${I('instalados')}</div>
+          <div class="meio"><b>${esc(a.nome)}</b><span>${esc([a.versao, a.editor, a.tamanho ? bytes(a.tamanho) : '', a.instalado].filter(Boolean).join(' · '))}</span></div>
+          ${a.desinstalavel ? btn('desinstalar', 'Desinstalar', 'p r', `data-desinstalar="${esc(a.id)}" data-nome="${esc(a.nome)}"`) : ''}</div>`).join('') || vazio('buscar', 'Nada encontrado')}</div>`;
+      if (cache.apps.aviso) corpo = vazio('info', cache.apps.aviso);
+    } else if (abaApps === 'atualizacoes' && cache.upd) {
+      const l = filtro(cache.upd.lista);
+      corpo = cache.upd.aviso ? vazio('info', cache.upd.aviso) : l.length ? `<div class="linha sep" style="margin-bottom:10px"><span class="suave peq">${l.length} atualizações</span>${btn('atualizacoes', 'Atualizar todos', 'cheio', 'data-a="atualizar-todos"')}</div>
+          <div class="lista">${l.map(a => `<div class="item"><div class="ico">${I('atualizacoes')}</div><div class="meio"><b>${esc(a.nome)}</b><span>${esc(a.versao)} → ${esc(a.nova)}</span></div>
+          ${btn('atualizar', 'Atualizar', 'p r', `data-atualizar="${esc(a.id)}" data-nome="${esc(a.nome)}"`)}</div>`).join('')}</div>` : vazio('ok', 'Tudo atualizado');
+    } else if (abaApps === 'atalhos' && cache.atalhos) {
+      const l = filtro(cache.atalhos.lista);
+      corpo = `<div class="atalhos">${l.map(a => `<div class="item toque" data-abrir="${esc(a.id)}" data-nome="${esc(a.nome)}" data-dica="Abrir no PC"><div class="meio"><b>${esc(a.nome)}</b></div>${I('abrir', 'p')}</div>`).join('') || vazio('buscar', 'Nada encontrado')}</div>`;
+    }
+    return corpo;
+  }
   PAG.apps = {
     html() {
       if (!pcLigado()) return offline();
       const seg = ['instalados', 'atualizacoes', 'atalhos'].map(a => btn(a, nomeIcone(a), abaApps === a ? 'ativo' : '', `data-aba="${a}"`)).join('');
-      const busca = `<div class="campo campo-busca" style="flex:1;min-width:180px">${I('buscar')}<input id="busca-apps" type="search" placeholder="Buscar aplicativo…" value="${esc(buscaApps)}" aria-label="Buscar aplicativo">${buscaApps ? '<button type="button" class="bt-limpar-busca" data-limpar-busca="apps" aria-label="Limpar busca">✕</button>' : ''}</div>`;
-      let corpo = carregando();
-      const filtro = l => buscaApps ? l.filter(a => a.nome.toLowerCase().includes(buscaApps.toLowerCase())) : l;
-      if (abaApps === 'instalados' && cache.apps) {
-        const l = filtro(cache.apps.lista);
-        corpo = `<div class="suave peq" style="margin-bottom:8px">${l.length} programas</div><div class="lista">${l.map(a => `<div class="item"><div class="ico">${I('instalados')}</div>
-          <div class="meio"><b>${esc(a.nome)}</b><span>${esc([a.versao, a.editor, a.tamanho ? bytes(a.tamanho) : '', a.instalado].filter(Boolean).join(' · '))}</span></div>
-          ${a.desinstalavel ? btn('desinstalar', 'Desinstalar', 'p r', `data-desinstalar="${esc(a.id)}" data-nome="${esc(a.nome)}"`) : ''}</div>`).join('') || vazio('buscar', 'Nada encontrado')}</div>`;
-        if (cache.apps.aviso) corpo = vazio('info', cache.apps.aviso);
-      } else if (abaApps === 'atualizacoes' && cache.upd) {
-        const l = filtro(cache.upd.lista);
-        corpo = cache.upd.aviso ? vazio('info', cache.upd.aviso) : l.length ? `<div class="linha sep" style="margin-bottom:10px"><span class="suave peq">${l.length} atualizações</span>${btn('atualizacoes', 'Atualizar todos', 'cheio', 'data-a="atualizar-todos"')}</div>
-          <div class="lista">${l.map(a => `<div class="item"><div class="ico">${I('atualizacoes')}</div><div class="meio"><b>${esc(a.nome)}</b><span>${esc(a.versao)} → ${esc(a.nova)}</span></div>
-          ${btn('atualizar', 'Atualizar', 'p r', `data-atualizar="${esc(a.id)}" data-nome="${esc(a.nome)}"`)}</div>`).join('')}</div>` : vazio('ok', 'Tudo atualizado');
-      } else if (abaApps === 'atalhos' && cache.atalhos) {
-        const l = filtro(cache.atalhos.lista);
-        corpo = `<div class="atalhos">${l.map(a => `<div class="item toque" data-abrir="${esc(a.id)}" data-nome="${esc(a.nome)}" data-dica="Abrir no PC"><div class="meio"><b>${esc(a.nome)}</b></div>${I('abrir', 'p')}</div>`).join('') || vazio('buscar', 'Nada encontrado')}</div>`;
-      }
-      return `<section class="cartao vidro"><div class="linha" style="flex-wrap:wrap;margin-bottom:14px"><div class="segmentos">${seg}</div>${busca}${btn('recarregar', 'Atualizar lista', 'r', 'data-a="recarregar-apps"')}</div>${corpo}</section>`;
+      const busca = `<div class="campo campo-busca" style="flex:1;min-width:180px">${I('buscar')}<input id="busca-apps" type="search" placeholder="Buscar aplicativo…" value="${esc(buscaApps)}" aria-label="Buscar aplicativo"><button type="button" class="bt-limpar-busca" data-limpar-busca="apps" aria-label="Limpar busca"${buscaApps ? '' : ' hidden'}>✕</button></div>`;
+      return `<section class="cartao vidro"><div class="linha" style="flex-wrap:wrap;margin-bottom:14px"><div class="segmentos">${seg}</div>${busca}${btn('recarregar', 'Atualizar lista', 'r', 'data-a="recarregar-apps"')}</div><div id="apps-corpo">${htmlCorpoApps()}</div></section>`;
     },
     montar() {
       if (!pcLigado()) return;
       const inp = $('#busca-apps');
-      if (inp) inp.addEventListener('input', () => { buscaApps = inp.value; const pos = inp.selectionStart; render(); const n = $('#busca-apps'); n.focus(); n.setSelectionRange(pos, pos); });
+      if (inp) inp.addEventListener('input', () => {
+        buscaApps = inp.value;
+        const limpar = document.querySelector('[data-limpar-busca="apps"]');
+        if (limpar) limpar.hidden = !buscaApps;
+        const c = $('#apps-corpo');
+        if (c) c.innerHTML = htmlCorpoApps();
+      });
       carregarApps(false);
     }
   };
   function carregarApps(forcar) {
-    const fim = () => { if (pagina === 'apps') render(); };
-    if (abaApps === 'instalados' && (forcar || !cache.apps)) { if (forcar) { cache.apps = null; fim(); } cx.pedir('apps', {}, { tempo: 40000 }).then(r => { cache.apps = r; fim(); }).catch(erro); }
-    if (abaApps === 'atualizacoes' && (forcar || !cache.upd)) { if (forcar) { cache.upd = null; fim(); } cx.tarefa('atualizacoes').then(r => { cache.upd = r; fim(); }).catch(e => { cache.upd = { lista: [], aviso: e.message }; fim(); }); }
-    if (abaApps === 'atalhos' && (forcar || !cache.atalhos)) { if (forcar) { cache.atalhos = null; fim(); } cx.pedir('atalhos', {}, { tempo: 40000 }).then(r => { cache.atalhos = r; fim(); }).catch(erro); }
+    const fim = () => {
+      if (pagina !== 'apps') return;
+      const c = $('#apps-corpo');
+      if (c) c.innerHTML = htmlCorpoApps();
+      else render();
+    };
+    if (abaApps === 'instalados' && !appsBuscando.instalados && (forcar || !cache.apps)) {
+      appsBuscando.instalados = true;
+      if (forcar) { cache.apps = null; fim(); }
+      cx.pedir('apps', {}, { tempo: 40000 }).then(r => { cache.apps = r; cacheTs.apps = Date.now(); gravarSnap('apps', r); fim(); }).catch(erro).finally(() => { appsBuscando.instalados = false; });
+    }
+    if (abaApps === 'atualizacoes' && !appsBuscando.atualizacoes && (forcar || !cache.upd)) {
+      appsBuscando.atualizacoes = true;
+      if (forcar) { cache.upd = null; fim(); }
+      cx.tarefa('atualizacoes').then(r => { cache.upd = r; fim(); }).catch(e => { cache.upd = { lista: [], aviso: e.message }; fim(); }).finally(() => { appsBuscando.atualizacoes = false; });
+    }
+    if (abaApps === 'atalhos' && !appsBuscando.atalhos && (forcar || !cache.atalhos)) {
+      appsBuscando.atalhos = true;
+      if (forcar) { cache.atalhos = null; fim(); }
+      cx.pedir('atalhos', {}, { tempo: 40000 }).then(r => { cache.atalhos = r; cacheTs.atalhos = Date.now(); gravarSnap('atalhos', r); fim(); }).catch(erro).finally(() => { appsBuscando.atalhos = false; });
+    }
   }
 
   let telaAuto = false, telaMonitor = 0, telaMonitorEscolhido = false, telaUltima = null, telaBuscando = false, telaImersiva = true;
@@ -2883,7 +3067,7 @@
       return `<div class="grade">
         <section class="cartao vidro c6">${cab('energia', 'Energia')}
           <div class="grupo-bt">${['desligar', 'reiniciar', 'hibernar', 'suspender', 'bloquear'].map(m => btnLbl(m, ROT_CTRL[m], nomeIcone(m), m === 'desligar' ? 'perigo' : '', `data-energia="${m}"` + (on ? '' : ' disabled'))).join('')}</div></section>
-        <section class="cartao vidro c6">${cab('ponte', 'Ligar à distância', `<span class="chip">${espOnline() ? 'online' : 'offline'}${esp && esp.led != null ? ' · LED ' + (esp.led ? 'aceso' : 'apagado') : ''}</span>`)}
+        <section class="cartao vidro c6">${cab('ponte', 'Ligar à distância', `<span class="chip" data-live="ctrl-esp-chip">${espOnline() ? 'online' : 'offline'}${esp && esp.led != null ? ' · LED ' + (esp.led ? 'aceso' : 'apagado') : ''}</span>`)}
           <div class="grupo-bt" style="grid-template-columns:repeat(2,minmax(0,1fr))">${btnLbl('ligar', 'Ligar PC', 'Ligar à distância', 'cheio', 'data-a="ligar"' + (on ? ' disabled' : ''))}${btnLbl('pulso', 'Botão', 'Apertar botão', '', 'data-esp="pulso"')}${btnLbl('wol', 'Wake-on-LAN', 'Enviar Wake-on-LAN', '', 'data-esp="wol"')}${btnLbl('forcar', 'Forçar', 'Forçar desligamento', 'perigo', 'data-esp="forcar"')}</div></section>
         <section class="cartao vidro c6">${cab('agendar', 'Desligar com timer')}
           <div class="linha"><input type="range" id="timer" min="5" max="240" step="5" value="${minutosTimer}" aria-label="Minutos"><b id="timer-txt" style="min-width:76px;text-align:right">${duracao(minutosTimer * 60)}</b></div>
@@ -2921,8 +3105,7 @@
     montar() {
       if (pcLigado()) {
         montarControlesHardwareEventos();
-        carregarHardwareControles();
-        carregarResumoFinancasInicio();
+        carregarHardwareControles(false);
       }
       const r = $('#timer');
       r.addEventListener('input', () => { minutosTimer = +r.value; $('#timer-txt').textContent = duracao(minutosTimer * 60); });
@@ -2971,10 +3154,14 @@
   }
   let brilhoAtual = 80, monitoresBrilho = [];
   let volumeMasterAtual = 70, masterMudo = false, appsMixer = [];
-  let hardwareControlesBuscando = false;
+  let hardwareControlesBuscando = false, hardwareControlesTs = 0;
 
-  async function carregarHardwareControles() {
+  async function carregarHardwareControles(forcar) {
     if (!cx || !pcLigado() || hardwareControlesBuscando) return;
+    if (!forcar && hardwareControlesTs && (Date.now() - hardwareControlesTs < 25000)) {
+      atualizarSlidersHardwareDOM();
+      return;
+    }
     hardwareControlesBuscando = true;
     try {
       if (cx.demo) {
@@ -3005,6 +3192,7 @@
           appsMixer = resA.apps || [];
         }
       }
+      hardwareControlesTs = Date.now();
       atualizarSlidersHardwareDOM();
     } catch (_) {}
     finally {
@@ -3240,7 +3428,12 @@
   async function gerarRelatorio() {
     $('#pagina').innerHTML = carregando();
     try {
-      const [s, a, ap, h] = await Promise.all([cx.pedir('saude'), cx.pedir('armazenamento'), cx.pedir('apps', {}, { tempo: 40000 }), cx.pedir('historico')]);
+      const agora = Date.now();
+      const pS = (cache.saude && cacheTs.saude && agora - cacheTs.saude < 30000) ? Promise.resolve(cache.saude) : cx.pedir('saude').then(r => { cache.saude = r; cacheTs.saude = Date.now(); gravarSnap('saude', r); return r; });
+      const pA = (cache.arm && cacheTs.arm && agora - cacheTs.arm < 60000) ? Promise.resolve(cache.arm) : cx.pedir('armazenamento').then(r => { cache.arm = r; cacheTs.arm = Date.now(); gravarSnap('arm', r); return r; });
+      const pAp = (cache.apps && cacheTs.apps && agora - cacheTs.apps < 300000) ? Promise.resolve(cache.apps) : cx.pedir('apps', {}, { tempo: 40000 }).then(r => { cache.apps = r; cacheTs.apps = Date.now(); gravarSnap('apps', r); return r; });
+      const pH = (historico && agora - ultimoHistorico < 300000) ? Promise.resolve(historico) : cx.pedir('historico').then(r => { historico = r; ultimoHistorico = Date.now(); return r; });
+      const [s, a, ap, h] = await Promise.all([pS, pA, pAp, pH]);
       relatorio = { data: new Date(), s, a, ap, h };
     } catch (e) { erro(e); }
     render();
@@ -3254,7 +3447,7 @@
       ${s.alertas.length ? s.alertas.map(a => `<div class="alerta" style="margin-bottom:8px;animation:none">${I(a.icone || 'alerta')}<span>${esc(a.texto)}</span></div>`).join('') : `<div class="linha" style="margin-bottom:8px">${I('ok')}Nenhum problema encontrado</div>`}
       <h2 class="grupo">${I('info')}Sistema</h2><table>${linha('Sistema', esc(s.sistema))}${linha('Processador', esc(s.processador))}${linha('Núcleos / threads', s.nucleos + ' / ' + s.threads)}${linha('Memória RAM', bytes(s.ram.total))}${linha('Tempo ligado', duracao(s.uptime_s))}</table>
       <div style="margin:16px 0">
-        ${window.Hardware2D ? window.Hardware2D.renderizarSecao((r.s && r.s.hardware) || window._ultimoHw, 'hw2d-relatorio') : '<div class="hw-lazy-slot vazio" style="min-height:140px"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq">Carregando mapa de hardware…</span></div>'}
+        ${window.Hardware2D ? window.Hardware2D.renderizarSecao((r.s && r.s.hardware) || window._ultimoHw, 'hw2d-relatorio') : '<div class="hw-lazy-slot vazio" data-hw-cid="hw2d-relatorio" style="min-height:140px"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq">Carregando mapa de hardware…</span></div>'}
       </div>
       <h2 class="grupo">${I('saude')}Desempenho</h2><table>${linha('Processador agora', n1(s.cpu.uso) + '%')}${linha('Processador · média 24 h', media('cpu') != null ? n1(media('cpu')) + '%' : '—')}${linha('Processador · pico 24 h', pico('cpu') != null ? n1(pico('cpu')) + '%' : '—')}
         ${linha('Memória agora', n1(s.ram.pct) + '%')}${linha('Memória · média 24 h', media('ram') != null ? n1(media('ram')) + '%' : '—')}${linha('Temperatura do processador', s.cpu.temp != null ? Math.round(s.cpu.temp) + ' °C' : '—')}${linha('Temperatura · pico 24 h', pico('temp') != null ? Math.round(pico('temp')) + ' °C' : '—')}
@@ -3280,38 +3473,40 @@
   }
 
   let manualBusca = '';
+  function htmlCorpoManual() {
+    const q = (manualBusca || '').toLowerCase().trim();
+    const grupos = MANUAL_ICONES.map(g => {
+      const itensFiltrados = q ? g.itens.filter(i => (i.nome && i.nome.toLowerCase().includes(q)) || (i.desc && i.desc.toLowerCase().includes(q)) || (i.chave && i.chave.toLowerCase().includes(q))) : g.itens;
+      if (!itensFiltrados.length) return '';
+      return `<h2 class="grupo">${esc(g.grupo)}</h2><div class="manual">${itensFiltrados.map(i => `<div class="peca"><div class="ico">${I(i.chave, 'g')}</div><div><b>${esc(i.nome)}</b><span>${esc(i.desc)}</span></div></div>`).join('')}</div>`;
+    }).filter(Boolean).join('');
+
+    const todasFrases = [['ligar', '"Ligar máquina"', 'Liga o PC desligado ou hibernado.'], ['desligar', '"Desligar o computador"', 'Pede confirmação e desliga.'], ['agendar', '"Desligar em 30 minutos"', 'Agenda o desligamento.'],
+    ['hibernar', '"Hibernar" · "Suspender"', 'Coloca o PC em repouso.'], ['bloquear', '"Bloquear a tela"', 'Trava o Windows.'], ['vol_mais', '"Aumentar o volume" · "Mudo"', 'Controla o som.'],
+    ['play', '"Pausar" · "Próxima música"', 'Controla a mídia.'], ['abrir', '"Abrir Spotify"', 'Abre um programa no PC.'], ['saude', '"Como está o PC?"', 'Fala o resumo da saúde.'], ['assistente', 'Qualquer outra pergunta', 'Vai para a IA (com o PC ligado).']];
+    
+    const frasesFiltradas = q ? todasFrases.filter(f => f[1].toLowerCase().includes(q) || f[2].toLowerCase().includes(q)) : todasFrases;
+    const secaoVoz = frasesFiltradas.length ? `<h2 class="grupo">Comandos de voz</h2><div class="manual">${frasesFiltradas.map(f => `<div class="peca"><div class="ico">${I(f[0], 'g')}</div><div><b>${esc(f[1])}</b><span>${esc(f[2])}</span></div></div>`).join('')}</div>` : '';
+
+    return (grupos || secaoVoz) ? (grupos + secaoVoz) : vazio('buscar', 'Nenhum item encontrado no manual.');
+  }
   PAG.manual = {
     html() {
-      const q = (manualBusca || '').toLowerCase().trim();
-      const grupos = MANUAL_ICONES.map(g => {
-        const itensFiltrados = q ? g.itens.filter(i => (i.nome && i.nome.toLowerCase().includes(q)) || (i.desc && i.desc.toLowerCase().includes(q)) || (i.chave && i.chave.toLowerCase().includes(q))) : g.itens;
-        if (!itensFiltrados.length) return '';
-        return `<h2 class="grupo">${esc(g.grupo)}</h2><div class="manual">${itensFiltrados.map(i => `<div class="peca"><div class="ico">${I(i.chave, 'g')}</div><div><b>${esc(i.nome)}</b><span>${esc(i.desc)}</span></div></div>`).join('')}</div>`;
-      }).filter(Boolean).join('');
-
-      const todasFrases = [['ligar', '"Ligar máquina"', 'Liga o PC desligado ou hibernado.'], ['desligar', '"Desligar o computador"', 'Pede confirmação e desliga.'], ['agendar', '"Desligar em 30 minutos"', 'Agenda o desligamento.'],
-      ['hibernar', '"Hibernar" · "Suspender"', 'Coloca o PC em repouso.'], ['bloquear', '"Bloquear a tela"', 'Trava o Windows.'], ['vol_mais', '"Aumentar o volume" · "Mudo"', 'Controla o som.'],
-      ['play', '"Pausar" · "Próxima música"', 'Controla a mídia.'], ['abrir', '"Abrir Spotify"', 'Abre um programa no PC.'], ['saude', '"Como está o PC?"', 'Fala o resumo da saúde.'], ['assistente', 'Qualquer outra pergunta', 'Vai para a IA (com o PC ligado).']];
-      
-      const frasesFiltradas = q ? todasFrases.filter(f => f[1].toLowerCase().includes(q) || f[2].toLowerCase().includes(q)) : todasFrases;
-      const secaoVoz = frasesFiltradas.length ? `<h2 class="grupo">Comandos de voz</h2><div class="manual">${frasesFiltradas.map(f => `<div class="peca"><div class="ico">${I(f[0], 'g')}</div><div><b>${esc(f[1])}</b><span>${esc(f[2])}</span></div></div>`).join('')}</div>` : '';
-
-      const conteudo = (grupos || secaoVoz) ? (grupos + secaoVoz) : vazio('buscar', 'Nenhum item encontrado no manual.');
-
       return `<section class="cartao vidro"><div class="linha" style="flex-wrap:wrap;gap:14px;justify-content:space-between"><div class="linha"><div class="titulo" style="width:54px;height:54px;border-radius:18px;display:grid;place-items:center;background:var(--branco-08)">${I('manual', 'g')}</div>
         <div><b style="font-size:20px">Manual do painel</b><div class="suave">Passe o mouse ou segure o dedo sobre qualquer ícone para ver o nome dele.</div></div></div>
-        <div class="campo campo-busca" style="max-width:340px;flex:1;min-width:200px">${I('buscar')}<input id="manual-busca" type="search" placeholder="Pesquisar no manual…" value="${esc(manualBusca)}" aria-label="Pesquisar no manual">${manualBusca ? '<button type="button" class="bt-limpar-busca" data-limpar-busca="manual" aria-label="Limpar busca do manual">✕</button>' : ''}</div>
+        <div class="campo campo-busca" style="max-width:340px;flex:1;min-width:200px">${I('buscar')}<input id="manual-busca" type="search" placeholder="Pesquisar no manual…" value="${esc(manualBusca)}" aria-label="Pesquisar no manual"><button type="button" class="bt-limpar-busca" data-limpar-busca="manual" aria-label="Limpar busca do manual"${manualBusca ? '' : ' hidden'}>✕</button></div>
         </div></section>
-        ${conteudo}`;
+        <div id="manual-corpo">${htmlCorpoManual()}</div>`;
     },
     montar() {
       const b = $('#manual-busca');
       if (b) {
         b.addEventListener('input', () => {
           manualBusca = b.value;
-          render();
-          const nb = $('#manual-busca');
-          if (nb) { nb.focus(); nb.selectionStart = nb.selectionEnd = nb.value.length; }
+          const limpar = document.querySelector('[data-limpar-busca="manual"]');
+          if (limpar) limpar.hidden = !manualBusca;
+          const c = $('#manual-corpo');
+          if (c) c.innerHTML = htmlCorpoManual();
         });
       }
     }
@@ -3615,7 +3810,7 @@
   function carregarMemoria(forcar) {
     if (memoriaCarregando || (memoriaCache && !forcar) || !pcLigado() || !cx || cx.demo) return;
     memoriaCarregando = true;
-    cx.pedir('memoria').then(g => { memoriaCache = g; }).catch(erro).finally(() => { memoriaCarregando = false; if (pagina === 'memoria') render(); });
+    cx.pedir('memoria').then(g => { memoriaCache = g; gravarSnap('memoria', g); }).catch(erro).finally(() => { memoriaCarregando = false; if (pagina === 'memoria') render(); });
   }
   function memoriaDemo() {
     const n = (id, rotulo, texto, tipo, forca) => ({ id, rotulo, texto, tipo, forca, usos: forca });
@@ -4419,10 +4614,19 @@
       try { await cx.pedir('memoria_esquecer', { id: d.esquecer }); memoriaSel = null; memoriaCache = null; carregarMemoria(true); aviso('ok', 'Esquecido'); } catch (err) { erro(err); }
       return;
     }
-    if (d.aba) { abaApps = d.aba; render(); return carregarApps(false); }
+    if (d.aba) { abaApps = d.aba; render(); return; }
     if (d.limparBusca) {
-      if (d.limparBusca === 'apps') { buscaApps = ''; render(); const n = $('#busca-apps'); if (n) n.focus(); }
-      else if (d.limparBusca === 'manual') { manualBusca = ''; render(); const n = $('#manual-busca'); if (n) n.focus(); }
+      if (d.limparBusca === 'apps') {
+        buscaApps = '';
+        const n = $('#busca-apps'); if (n) { n.value = ''; n.focus(); }
+        const lb = document.querySelector('[data-limpar-busca="apps"]'); if (lb) lb.hidden = true;
+        const c = $('#apps-corpo'); if (c) c.innerHTML = htmlCorpoApps(); else render();
+      } else if (d.limparBusca === 'manual') {
+        manualBusca = '';
+        const n = $('#manual-busca'); if (n) { n.value = ''; n.focus(); }
+        const lb = document.querySelector('[data-limpar-busca="manual"]'); if (lb) lb.hidden = true;
+        const c = $('#manual-corpo'); if (c) c.innerHTML = htmlCorpoManual(); else render();
+      }
       return;
     }
     if (d.monitor !== undefined) {
@@ -4536,7 +4740,7 @@
         } catch (err) { erro(err); }
         return;
       case 'recarregar-apps': return carregarApps(true);
-      case 'recarregar-mixer': return carregarHardwareControles();
+      case 'recarregar-mixer': return carregarHardwareControles(true);
       case 'atualizar-todos':
         if (!await confirmar('atualizacoes', 'Atualizar todos os programas?', 'Pode levar alguns minutos. Programas abertos podem fechar.')) return;
         aviso('atualizacoes', 'Atualizando tudo…', 6000);
@@ -4763,6 +4967,7 @@
       case 'qr-celular': return folhaConectarCelular();
       case 'ponte-detalhe': return folhaPonteDetalhe();
       case 'ir-setup-3d': {
+        forcar3dImediato = true;
         irPara('saude');
         const rolar3d = (tent = 0) => {
           const alvo = $('.diagrama-hw-box') || $('#hw-card-saude');
@@ -4925,9 +5130,10 @@
       else {
         atualizarSe('inicio');
         sincronizarTemaInicial();
+        agendarPreaquecimento();
       }
     });
-    cx.on('estado', () => { atualizarSe('inicio', 'controle'); if (!pcLigado()) { cache.saude = null; } else buscarInfo(); });
+    cx.on('estado', () => { atualizarSe('inicio', 'controle'); if (!pcLigado()) { cache.saude = null; } else { buscarInfo(); agendarPreaquecimento(); } });
     cx.on('esp', () => atualizarSe('inicio', 'controle'));
     cx.on('resumo', () => atualizarSe('inicio'));
     cx.on('tema', t => {
@@ -4948,7 +5154,9 @@
   async function iniciarConexao() {
     if (cx) cx.sair();
     syncTemaInicialFeito = false;
+    preaquecendoCache = false;
     if (!par) return render();
+    hidratarSnapshots();
     cx = new GPC.Conexao(par);
     window.cx = cx;
     ligarEventos();

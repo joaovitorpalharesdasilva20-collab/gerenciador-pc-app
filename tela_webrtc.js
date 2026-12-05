@@ -1189,7 +1189,7 @@
 
       await new Promise(resolve => {
         if (pc.iceGatheringState === 'complete') return resolve();
-        const t = setTimeout(resolve, 1500);
+        const t = setTimeout(resolve, ehLocal ? 250 : 900);
         pc.onicegatheringstatechange = () => {
           if (pc.iceGatheringState === 'complete') { clearTimeout(t); resolve(); }
         };
@@ -1510,7 +1510,7 @@
       await pc.setLocalDescription(offer);
       await new Promise(resolve => {
         if (pc.iceGatheringState === 'complete') return resolve();
-        const t = setTimeout(resolve, ehLocal ? 250 : 1200);
+        const t = setTimeout(resolve, ehLocal ? 250 : 900);
         pc.onicegatheringstatechange = () => {
           if (pc.iceGatheringState === 'complete') { clearTimeout(t); resolve(); }
         };

@@ -95,11 +95,15 @@
           this.online = true;
           this.emit('conexao', true);
         }
+        const estAnt = this.estado;
+        const estMudou = !estAnt || estAnt.estado !== d.estado.estado || estAnt.nome !== d.estado.nome || !!estAnt.pausado !== !!d.estado.pausado || estAnt.versao !== d.estado.versao;
         this.estado = d.estado;
-        this.emit('estado', this.estado);
+        if (estMudou) this.emit('estado', this.estado);
         if (d.esp && (!this.esp || !this.mqttOnline)) {
+          const espAnt = this.esp;
+          const espMudou = !espAnt || !!espAnt.online !== !!d.esp.online || !!espAnt.android !== !!d.esp.android || espAnt.led !== d.esp.led;
           this.esp = d.esp;
-          this.emit('esp', this.esp);
+          if (espMudou) this.emit('esp', this.esp);
         }
         if (decRes && decRes.resumo) {
           this.resumo = decRes.resumo;

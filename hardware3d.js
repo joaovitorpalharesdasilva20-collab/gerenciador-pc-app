@@ -3888,49 +3888,52 @@
         const ehHttpLocal = typeof location !== 'undefined' && location.protocol === 'http:' &&
           /^(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
 
-        // 1. Tenta HTTP local /api/telas_preview (instantâneo no PC/túnel)
-        if (!hostRemoto && typeof location !== 'undefined' && location.protocol.startsWith('http')) {
+        // 1. Tenta HTTP local /api/telas_preview (instantâneo no PC/túnel; lembra 404 para não repetir)
+        if (!hostRemoto && !window.__gpcTelasPreview404 && typeof location !== 'undefined' && location.protocol.startsWith('http')) {
           try {
             const ctrl = new AbortController();
-            const t = setTimeout(() => ctrl.abort(), 2400);
+            const t = setTimeout(() => ctrl.abort(), 1600);
             const r = await fetch('/api/telas_preview?largura=480&qualidade=50&t=' + Date.now(), { cache: 'no-store', signal: ctrl.signal });
             clearTimeout(t);
-            if (r.ok) res = await r.json();
+            if (r.status === 404) window.__gpcTelasPreview404 = true;
+            else if (r.ok) res = await r.json();
           } catch (_) {}
         }
 
         // 2. Tenta porta 8767 (serviço WebRTC rodando direto no WinSta0\Default)
-        if ((!res || !res.ok) && ehHttpLocal) {
+        if ((!res || !res.ok) && ehHttpLocal && (!window.__gpcTelas8767FalhaTs || Date.now() - window.__gpcTelas8767FalhaTs > 60000)) {
           try {
             const ctrl = new AbortController();
-            const t = setTimeout(() => ctrl.abort(), 2000);
+            const t = setTimeout(() => ctrl.abort(), 1600);
             const r = await fetch(`http://${host}:8767/telas_preview?largura=480&qualidade=50&t=${Date.now()}`, { cache: 'no-store', signal: ctrl.signal });
             clearTimeout(t);
             if (r.ok) res = await r.json();
-          } catch (_) {}
+            if (!res || !res.ok) window.__gpcTelas8767FalhaTs = Date.now();
+          } catch (_) { window.__gpcTelas8767FalhaTs = Date.now(); }
         }
 
         // 3. Via MQTT criptografado (funciona no iPhone 4G / URL fixa Cloudflare Pages!)
         if ((!res || !res.ok) && cxAtual && cxAtual.online && !cxAtual.demo) {
-          if (typeof cxAtual.pedirWebrtc === 'function') {
+          if (typeof cxAtual.pedirWebrtc === 'function' && (!window.__gpcTelasRtcFalhaTs || Date.now() - window.__gpcTelasRtcFalhaTs > 60000)) {
             try {
-              res = await cxAtual.pedirWebrtc('telas_preview', { largura: 420, qualidade: 46 }, { tempo: 4500 });
-            } catch (_) {}
+              res = await cxAtual.pedirWebrtc('telas_preview', { largura: 420, qualidade: 46 }, { tempo: 3500 });
+              if (!res || !res.ok) window.__gpcTelasRtcFalhaTs = Date.now();
+            } catch (_) { window.__gpcTelasRtcFalhaTs = Date.now(); }
           }
-          if (!res || !res.ok) {
+          if ((!res || !res.ok) && !window.__gpcTelasCmdFalha) {
             try {
-              res = await cxAtual.pedir('telas_preview', { largura: 420, qualidade: 46 }, { tempo: 4500 });
-            } catch (_) {}
+              res = await cxAtual.pedir('telas_preview', { largura: 420, qualidade: 46 }, { tempo: 3500 });
+              if (!res || !res.ok) window.__gpcTelasCmdFalha = true;
+            } catch (_) { window.__gpcTelasCmdFalha = true; }
           }
-          // 4. Fallback compatível com agente legado (captura monitor 1, 2 e 3 individualmente)
+          // 4. Fallback compatível com agente legado (captura monitores em paralelo)
           if (!res || !res.ok) {
-            const lista = [];
-            for (const mid of [1, 2, 3]) {
-              try {
-                const um = await cxAtual.pedir('tela', { monitor: mid, largura: 400, qualidade: 44 }, { tempo: 3500 });
-                if (um && um.jpeg) lista.push({ id: mid, jpeg: um.jpeg });
-              } catch (_) {}
-            }
+            const capturas = await Promise.all([1, 2, 3].map(mid =>
+              cxAtual.pedir('tela', { monitor: mid, largura: 400, qualidade: 44 }, { tempo: 3000 })
+                .then(um => (um && um.jpeg) ? { id: mid, jpeg: um.jpeg } : null)
+                .catch(() => null)
+            ));
+            const lista = capturas.filter(Boolean);
             if (lista.length) res = { ok: true, monitores: lista };
           }
         }
@@ -4058,7 +4061,14 @@
         }
         if (pecaSel) renderLiveHud(pecaSel);
         iniciarLoop();
-        if (telasReaisAtivo && aba === 'setup') buscarTelasReais();
+        if (telasReaisAtivo && aba === 'setup') {
+          iniciarTimerTelas();
+          buscarTelasReais();
+        }
+      },
+      pausar() {
+        if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+        if (timerTelas) { clearInterval(timerTelas); timerTelas = null; }
       },
       voarParaAba(novaAba) {
         pecaHover = null;
@@ -4134,6 +4144,16 @@
     if (inst && inst.aplicarTelasExternas) inst.aplicarTelasExternas(mapaFrames);
   }
 
+  function pausarTodas() {
+    Array.from(instancias.values()).forEach(inst => {
+      try { if (inst.pausar) inst.pausar(); } catch (_) { }
+    });
+  }
+
+  function temInstancia(containerId) {
+    return instancias.has(containerId);
+  }
+
   function destruirTodas() {
     Array.from(instancias.values()).forEach(inst => {
       try { inst.destruir(); } catch (_) { }
@@ -4147,6 +4167,8 @@
     atualizarTelemetria,
     capturarPng,
     aplicarTelas,
+    pausarTodas,
+    temInstancia,
     destruirTodas
   };
 })();

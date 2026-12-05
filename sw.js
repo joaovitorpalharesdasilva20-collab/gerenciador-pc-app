@@ -1,5 +1,5 @@
 /* Guarda o painel no aparelho para abrir rápido e funcionar mesmo com internet ruim */
-const VERSAO = 'gpc-1.15.0';
+const VERSAO = 'gpc-1.16.0';
 const ARQUIVOS = ['./', 'index.html', 'app.css', 'app.js', 'conexao.js', 'voz.js', 'trava.js', 'icones.js', 'tema.js', 'lib/paho-mqtt.js',
   'manifest.webmanifest', 'img/icone.svg', 'img/icone-192.png', 'img/apple-touch-icon.png', 'img/badge.png'];
 
@@ -12,11 +12,23 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/') || url.pathname.includes('/atualizacao/') || url.pathname.includes('/firmware/') || url.pathname.includes('/video/')) return;
-  // rede primeiro (pega atualizaÃ§Ãµes), cache se estiver sem internet
-  e.respondWith(fetch(e.request).then(r => {
-    if (r.ok) { const copia = r.clone(); caches.open(VERSAO).then(c => c.put(e.request, copia)); }
-    return r;
-  }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));
+  const ehNavegacao = e.request.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html');
+  if (ehNavegacao) {
+    // HTML: rede primeiro para sempre pegar novas versões ?v=..., cache se sem internet
+    e.respondWith(fetch(e.request).then(r => {
+      if (r.ok) { const copia = r.clone(); caches.open(VERSAO).then(c => c.put(e.request, copia)); }
+      return r;
+    }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));
+    return;
+  }
+  // Assets estáticos (.js, .css, imagens, fontes): stale-while-revalidate (abre instantâneo no 4G!)
+  e.respondWith(caches.open(VERSAO).then(cache => cache.match(e.request).then(cached => {
+    const rede = fetch(e.request).then(r => {
+      if (r.ok) cache.put(e.request, r.clone());
+      return r;
+    }).catch(() => cached || caches.match(e.request, { ignoreSearch: true }));
+    return cached || rede;
+  })));
 });
 
 /* Avisos no celular (Web Push), mesmo com o app fechado */
