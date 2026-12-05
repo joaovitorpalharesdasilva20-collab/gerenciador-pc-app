@@ -3698,6 +3698,290 @@ html[data-modo="claro"] #avisos .aviso.erro-persist {
   height: 24px;
 }
 
+/* ==========================================================================
+   Módulo Finanças Inteligentes — Mercado Pago (v1.15.0)
+   100% derivado dos tokens da paleta ativa (--f0..--f4, --tx, --ds, --sobre-ds)
+   ========================================================================== */
+.fin-num-tab {
+  font-variant-numeric: tabular-nums;
+}
+.fin-card-inicio {
+  cursor: pointer;
+  padding: 14px 16px;
+  transition: transform .15s ease, border-color .18s ease, background .18s ease;
+}
+.fin-card-inicio:hover {
+  border-color: rgba(var(--ds), 0.52);
+  background: var(--vidro-forte);
+}
+.fin-card-inicio:active {
+  transform: scale(0.985);
+}
+.fin-inicio-ico {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: rgba(var(--ds), 0.16);
+  border: 1px solid rgba(var(--ds), 0.36);
+  color: var(--destaque);
+  flex-shrink: 0;
+}
+.fin-toolbar-card {
+  padding: 12px 14px;
+}
+.fin-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.fin-seg {
+  display: inline-flex;
+  gap: 4px;
+}
+.fin-select {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 14px;
+  border: 1px solid var(--borda);
+  background: var(--surf-inset);
+  color: var(--branco);
+  font-size: 0.8438rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.fin-select option {
+  background: var(--marinho-2);
+  color: var(--branco);
+}
+.fin-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 900px) {
+  .fin-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+.fin-kpi {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.fin-kpi-val {
+  font-size: clamp(1.12rem, 2.6vw, 1.45rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fin-val-pos {
+  color: #34d399;
+}
+.fin-val-neg {
+  color: #fb7185;
+}
+html[data-modo="claro"] .fin-val-pos {
+  color: #047857;
+}
+html[data-modo="claro"] .fin-val-neg {
+  color: #be123c;
+}
+.fin-delta {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: max(11px, 0.7rem);
+  font-weight: 700;
+}
+.fin-delta-ok {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+}
+.fin-delta-bad {
+  background: rgba(244, 63, 94, 0.16);
+  color: #fb7185;
+}
+html[data-modo="claro"] .fin-delta-ok {
+  color: #065f46;
+}
+html[data-modo="claro"] .fin-delta-bad {
+  color: #9f1239;
+}
+.fin-banner-demo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-radius: var(--raio-m);
+  border: 1px solid rgba(var(--ds), 0.42);
+  background: linear-gradient(135deg, rgba(var(--ds), 0.15), var(--surf-1));
+}
+.fin-banner-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 220px;
+}
+.fin-vale-ok,
+.fin-vale-alerta {
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  margin-bottom: 10px;
+}
+.fin-vale-ok {
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.32);
+  color: var(--branco);
+}
+.fin-vale-alerta.aviso {
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(245, 158, 11, 0.40);
+  color: var(--branco);
+}
+.fin-vale-alerta.critico {
+  background: rgba(239, 68, 68, 0.18);
+  border: 1px solid rgba(239, 68, 68, 0.48);
+  color: var(--branco);
+}
+.fin-chart-box {
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--raio-p);
+  background: var(--surf-inset);
+  border: 1px solid var(--sep);
+  padding: 6px;
+}
+.fin-chart-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.fin-legenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+}
+.fin-legenda span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.fin-legenda i {
+  display: inline-block;
+  width: 12px;
+  height: 8px;
+  border-radius: 3px;
+}
+.fin-ia-box {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--raio-p);
+  background: var(--surf-2);
+  border: 1px solid rgba(var(--ds), 0.36);
+}
+.fin-ia-txt {
+  white-space: pre-wrap;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.fin-cat-row {
+  width: 100%;
+  border: 1px solid var(--sep);
+  background: var(--surf-1);
+  border-radius: 12px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--branco);
+  transition: border-color .15s ease, background .15s ease;
+}
+.fin-cat-row:hover {
+  border-color: rgba(var(--ds), 0.48);
+}
+.fin-cat-row.ativa {
+  border-color: var(--destaque);
+  background: rgba(var(--ds), 0.14);
+}
+.fin-tag,
+.fin-pill-mini {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: max(11px, 0.6875rem);
+  font-weight: 700;
+  background: var(--branco-08);
+  border: 1px solid var(--sep);
+  color: var(--branco-80);
+}
+.fin-tag.ok {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.38);
+  color: #34d399;
+}
+.fin-tag.aviso {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(245, 158, 11, 0.42);
+  color: #fbbf24;
+}
+.fin-tag.critico {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.44);
+  color: #fb7185;
+}
+html[data-modo="claro"] .fin-tag.ok { color: #065f46; }
+html[data-modo="claro"] .fin-tag.aviso { color: #78350f; }
+html[data-modo="claro"] .fin-tag.critico { color: #991b1b; }
+.fin-tx-val {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.fin-passo-box {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surf-1);
+  border: 1px solid var(--sep);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bt.fin-bt-txt {
+  width: auto !important;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  white-space: nowrap;
+  gap: 6px;
+  font-size: 0.8438rem;
+  font-weight: 700;
+}
+
+
 
 
 

@@ -29,6 +29,7 @@
     await carregarScript('hardware3d.js?v=9');
   }
   const garantirCapitulosAjuda = () => (window.GPC_CAPITULOS && window.GPC_CAPITULOS.length) ? Promise.resolve() : carregarScript('video/capitulos.js');
+  const garantirFinancas = () => window.GPCFinancas ? Promise.resolve() : carregarScript('financas.js?v=2');
   window.GPC_GARANTIR_3D = garantirHardware3D;
 
   /* ------------------------------------------------------------------ armazenamento local */
@@ -59,6 +60,7 @@
     { id: 'assistente', nome: 'Assistente IA', icone: 'assistente', desc: 'Conversa inteligente e comandos de voz' },
     { id: 'memoria', nome: 'Memória da IA', icone: 'memoria', desc: 'Lembranças e preferências que a IA aprendeu' },
     { id: 'controle', nome: 'Controles', icone: 'controle', desc: 'Atalhos rápidos, volume e energia' },
+    { id: 'financas', nome: 'Finanças', icone: 'financas', desc: 'Mercado Pago: saldo, gastos, lucros e projeção 30d' },
     { id: 'relatorio', nome: 'Relatório', icone: 'relatorio', desc: 'Exportação e resumo técnico da máquina' },
     { id: 'manual', nome: 'Manual / Ajuda', icone: 'manual', desc: 'Guia de uso e tutorial em vídeo' }
   ];
@@ -101,7 +103,7 @@
     } catch (_) { return false; }
   }
 
-  const PAGINAS = ['inicio', 'tela', 'mouse', 'webcam', 'saude', 'armazenamento', 'apps', 'assistente', 'memoria', 'controle', 'relatorio', 'manual', 'ajustes'];
+  const PAGINAS = ['inicio', 'tela', 'mouse', 'webcam', 'saude', 'armazenamento', 'apps', 'assistente', 'memoria', 'controle', 'financas', 'relatorio', 'manual', 'ajustes'];
   const iconePagina = p => p === 'webcam' ? 'camera' : p;
   const BARRA = ['inicio', 'tela', 'mouse', 'saude', 'menu'];
 
@@ -1636,6 +1638,66 @@
     }
   };
 
+  let resumoFinCache = null, resumoFinTs = 0, resumoFinBuscando = false;
+  function htmlCardFinancasInicio() {
+    if (!ferramentaVisivel('financas')) return '';
+    const disc = (() => { try { return localStorage.getItem('gpc_fin_discreto') === '1'; } catch (_) { return false; } })();
+    const fmt = (v, s) => {
+      if (disc) return 'R$ ••••';
+      if (v == null || isNaN(v)) return '—';
+      const n = Number(v);
+      const abs = Math.abs(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return (s ? (n >= 0 ? '+R$ ' : '-R$ ') : (n < 0 ? '-R$ ' : 'R$ ')) + abs;
+    };
+    const r = resumoFinCache;
+    const saldoTxt = r ? fmt(r.saldo_atual) : (disc ? 'R$ ••••' : 'Abrir');
+    const lucroTxt = r ? fmt(r.lucro_mes, true) : 'Mercado Pago';
+    const lucroCls = r ? (Number(r.lucro_mes || 0) >= 0 ? 'fin-val-pos' : 'fin-val-neg') : 'suave';
+    const tagDemo = r && r.modo_demo ? '<span class="fin-pill-mini">Demo</span>' : '';
+    return `<section class="cartao vidro c12 fin-card-inicio" data-ir="financas" role="button" tabindex="0" aria-label="Abrir Finanças Mercado Pago" data-dica="Abrir dashboard financeiro Mercado Pago">
+      <div class="linha sep" style="gap:10px;flex-wrap:wrap">
+        <div class="linha" style="gap:10px;min-width:0">
+          <div class="fin-inicio-ico">${I('financas')}</div>
+          <div class="col" style="gap:2px;min-width:0">
+            <span class="linha" style="gap:6px"><b>Finanças · Mercado Pago</b>${tagDemo}</span>
+            <span class="suave peq">${r ? `Projeção +30d: ${esc(fmt(r.saldo_dia_30))}` : 'Fluxo de caixa inteligente e projeção 30 dias'}</span>
+          </div>
+        </div>
+        <div class="col" style="align-items:flex-end;gap:2px">
+          <b class="fin-num-tab" style="font-size:1.05rem">${esc(saldoTxt)}</b>
+          <small class="fin-num-tab ${lucroCls}">${esc(lucroTxt)}</small>
+        </div>
+      </div>
+    </section>`;
+  }
+
+  function carregarResumoFinancasInicio() {
+    if (!ferramentaVisivel('financas') || resumoFinBuscando) return;
+    if (Date.now() - resumoFinTs < 60000 && resumoFinCache) return;
+    if (!cx || cx.demo || !cx.online || !cx.pedirWebrtc) return;
+    resumoFinBuscando = true;
+    cx.pedirWebrtc('financas_resumo', {}, { tempo: 4500 }).then(r => {
+      if (r && r.ok) {
+        resumoFinCache = r;
+        resumoFinTs = Date.now();
+        if (pagina === 'inicio') render();
+      }
+    }).catch(() => { }).finally(() => { resumoFinBuscando = false; });
+  }
+
+  PAG.financas = {
+    html() {
+      return `<div id="financas-raiz"><div class="cartao vidro"><div class="vazio" style="min-height:200px"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq">Carregando dashboard financeiro…</span></div></div></div>`;
+    },
+    montar() {
+      garantirFinancas().then(() => {
+        if (pagina !== 'financas') return;
+        const r = $('#financas-raiz');
+        if (r && window.GPCFinancas) window.GPCFinancas.montar(r, cx, { folha, fecharFolha, aviso, erro });
+      }).catch(e => erro(e));
+    }
+  };
+
   PAG.inicio = {
     html() {
       const est = estadoPC(), [rotulo, ic] = ESTADOS[est];
@@ -1726,6 +1788,7 @@
             <button type="button" class="atalho-pol icone-so" data-a="ir-setup-3d" data-dica="Setup 3D do PC" aria-label="Setup 3D do PC">${I('saude')}</button>
           </div>
         </section>
+        ${htmlCardFinancasInicio()}
         ${htmlCardPonteMotorola()}
         ${on ? htmlBannerSaudeTempoReal(rr, cache.saude) : ''}
         <section class="cartao vidro c12">
@@ -1745,6 +1808,7 @@
       if (pcLigado()) {
         montarControlesHardwareEventos();
         carregarHardwareControles();
+        carregarResumoFinancasInicio();
       }
       if (pcLigado() && Date.now() - ultimoHistorico > 300000) {
         ultimoHistorico = Date.now();
@@ -2858,6 +2922,7 @@
       if (pcLigado()) {
         montarControlesHardwareEventos();
         carregarHardwareControles();
+        carregarResumoFinancasInicio();
       }
       const r = $('#timer');
       r.addEventListener('input', () => { minutosTimer = +r.value; $('#timer-txt').textContent = duracao(minutosTimer * 60); });
