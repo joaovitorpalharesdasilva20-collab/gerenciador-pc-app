@@ -216,4 +216,73 @@
       }
     }
   };
+
+  /* ---------------------------------------------------------------- formato automático (PC vs Celular) */
+  const ouvintesFormato = [];
+  let formatoAtual = '';
+  let larguraAtual = '';
+  let rafFormato = 0;
+
+  function detectarFormato() {
+    if (typeof window === 'undefined') return { formato: 'pc', largura: 'ampla' };
+    const w = window.innerWidth || document.documentElement.clientWidth || 1024;
+    const h = window.innerHeight || document.documentElement.clientHeight || 768;
+    const ua = (navigator.userAgent || '').toLowerCase();
+    const ehMobileUA = /iphone|ipod|android.*mobile|windows phone|blackberry|iemobile|opera mini/.test(ua);
+    const ehIpad = /ipad/.test(ua) || (/macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1);
+    const mqToque = window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.matchMedia('(hover: none)').matches;
+    const menorLado = Math.min(w, h);
+
+    let formato = 'pc';
+    if (ehMobileUA || w < 860 || (mqToque && menorLado < 600 && !ehIpad)) {
+      formato = 'celular';
+    }
+    const largura = formato === 'celular' ? 'compacta' : (w >= 1120 ? 'ampla' : 'media');
+    return { formato, largura };
+  }
+
+  function aplicarFormato() {
+    const { formato, largura } = detectarFormato();
+    const mudou = formato !== formatoAtual || largura !== larguraAtual;
+    formatoAtual = formato;
+    larguraAtual = largura;
+    const root = document.documentElement;
+    if (root) {
+      root.dataset.formato = formato;
+      root.dataset.largura = largura;
+    }
+    if (mudou) {
+      for (let i = 0; i < ouvintesFormato.length; i++) {
+        try { ouvintesFormato[i](formato, largura); } catch (_) { }
+      }
+    }
+    return formato;
+  }
+
+  function agendarFormato() {
+    if (rafFormato) return;
+    rafFormato = (window.requestAnimationFrame || setTimeout)(() => {
+      rafFormato = 0;
+      aplicarFormato();
+    }, 16);
+  }
+
+  aplicarFormato();
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', agendarFormato, { passive: true });
+    window.addEventListener('orientationchange', agendarFormato, { passive: true });
+    const mqPtr = window.matchMedia && window.matchMedia('(pointer: coarse)');
+    if (mqPtr && mqPtr.addEventListener) mqPtr.addEventListener('change', agendarFormato);
+  }
+
+  window.GPCFormato = {
+    atual: () => formatoAtual || aplicarFormato(),
+    largura: () => larguraAtual,
+    ehPC: () => (formatoAtual || aplicarFormato()) === 'pc',
+    ehCelular: () => (formatoAtual || aplicarFormato()) === 'celular',
+    atualizar: aplicarFormato,
+    inscrever: fn => {
+      if (typeof fn === 'function' && !ouvintesFormato.includes(fn)) ouvintesFormato.push(fn);
+    }
+  };
 })();

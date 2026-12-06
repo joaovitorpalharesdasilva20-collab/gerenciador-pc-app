@@ -198,9 +198,11 @@
     return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`;
   };
   const ha = ts => { const s = (Date.now() - ts) / 1000; return s < 60 ? 'agora' : 'há ' + duracao(s); };
+  const ehFormatoPC = () => window.GPCFormato ? window.GPCFormato.ehPC() : window.innerWidth >= 860;
+  const ehFormatoCelular = () => !ehFormatoPC();
   const btn = (ic, dica, cls, attrs) => `<button class="bt ${cls || ''}" data-dica="${esc(dica)}" aria-label="${esc(dica)}" ${attrs || ''}>${I(ic)}</button>`;
-  const btnLbl = (ic, rotulo, dica, cls, attrs) => `<button type="button" class="bt bt-icone-so ${cls || ''}" data-dica="${esc(dica || rotulo)}" aria-label="${esc(dica || rotulo)}" ${attrs || ''}>${I(ic)}</button>`;
-  const btnRow = (ic, rotulo, dica, cls, attrs) => `<button type="button" class="bt bt-icone-so ${cls || ''}" data-dica="${esc(dica || rotulo)}" aria-label="${esc(dica || rotulo)}" ${attrs || ''}>${I(ic)}</button>`;
+  const btnLbl = (ic, rotulo, dica, cls, attrs) => `<button type="button" class="bt bt-icone-so bt-rot-pc ${cls || ''}" data-dica="${esc(dica || rotulo)}" aria-label="${esc(dica || rotulo)}" ${attrs || ''}>${I(ic)}<span class="pc-rotulo">${esc(rotulo || dica || '')}</span></button>`;
+  const btnRow = (ic, rotulo, dica, cls, attrs) => `<button type="button" class="bt bt-icone-so bt-row-pc ${cls || ''}" data-dica="${esc(dica || rotulo)}" aria-label="${esc(dica || rotulo)}" ${attrs || ''}>${I(ic)}<span class="pc-rotulo">${esc(rotulo || dica || '')}</span></button>`;
   const faixaNivel = (pct, warn, crit) => pct == null ? '' : (pct >= (crit || 85) ? 'nivel-critico' : (pct >= (warn || 65) ? 'nivel-aviso' : 'nivel-ok'));
   const barra = (pct, cls) => `<div class="barra ${cls || ''}"><i style="width:${Math.max(0, Math.min(100, pct || 0))}%"></i></div>`;
   const cab = (ic, dica, direita) => `<div class="cab"><div class="titulo" data-dica="${esc(dica)}" aria-hidden="true">${I(ic)}</div><h3 class="cab-txt">${esc(dica)}</h3><div class="esp"></div>${direita || ''}</div>`;
@@ -954,15 +956,21 @@
   }
 
   const ROTULOS_BARRA = { inicio: 'Início', tela: 'Tela', mouse: 'Mouse', saude: 'Saúde', menu: 'Menu' };
+  const ROTULOS_TRILHO = {
+    inicio: 'Início', tela: 'Tela 60 FPS', mouse: 'Mouse', webcam: 'Webcam',
+    saude: 'Saúde', armazenamento: 'Discos', apps: 'Apps', assistente: 'NEXUS IA',
+    memoria: 'Memória', controle: 'Controles', financas: 'Finanças',
+    relatorio: 'Relatório', manual: 'Manual', ajustes: 'Ajustes'
+  };
 
   function renderNav() {
-    const btTrilho = p => `<button class="nav ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}"${p === pagina ? ' aria-current="page"' : ''}>${I(iconePagina(p))}</button>`;
+    const btTrilho = p => `<button class="nav ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}"${p === pagina ? ' aria-current="page"' : ''}>${I(iconePagina(p))}<span class="pc-rotulo trilho-rotulo">${esc(ROTULOS_TRILHO[p] || nomePagina(p))}</span></button>`;
     const btBarra = p => `<button class="nav nav-tab ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}"${p === pagina ? ' aria-current="page"' : ''}>${I(iconePagina(p))}</button>`;
     const est = estadoPC();
     const pagsVisiveis = PAGINAS.filter(p => p !== 'ajustes' && ferramentaVisivel(p));
     const barraVisivel = BARRA.filter(p => p === 'menu' || p === 'inicio' || ferramentaVisivel(p));
     const foraDaBarra = !barraVisivel.includes(pagina);
-    $('#trilho').innerHTML = `<div style="margin-bottom:10px" data-dica="${esc(ESTADOS[est][0])}">${anel(est === 'ligado' ? 100 : est === 'ligando' ? 40 : 0, 46, 4)}</div>` +
+    $('#trilho').innerHTML = `<div class="trilho-topo" data-dica="${esc(ESTADOS[est][0])}">${anel(est === 'ligado' ? 100 : est === 'ligando' ? 40 : 0, 38, 3.5)}<div class="trilho-marca pc-rotulo"><b>Gerenciador PC</b><span>${esc(ESTADOS[est][0])}</span></div></div>` +
       pagsVisiveis.map(btTrilho).join('') + '<div class="esp"></div>' + btTrilho('ajustes');
     $('#barra').innerHTML = barraVisivel.map(p => p === 'menu'
       ? `<button class="nav nav-tab ${foraDaBarra ? 'ativo' : ''}" data-ir="menu" data-dica="Mais funções" aria-label="Mais funções">${I('menu')}</button>`
@@ -1526,7 +1534,7 @@
       bt.classList.toggle('ativo', !!sentinelaEst.ativo);
       bt.classList.toggle('cheio', !!sentinelaEst.ativo);
       const lblSent = sentinelaEst.ativo ? 'Sentinela: ATIVO (toque para desativar)' : 'Ativar Modo Sentinela';
-      bt.innerHTML = I('seguranca');
+      bt.innerHTML = `${I('seguranca')}<span class="pc-rotulo">${sentinelaEst.ativo ? 'Sentinela Ativo' : 'Ativar Sentinela'}</span>`;
       bt.dataset.dica = lblSent;
       bt.setAttribute('aria-label', lblSent);
     }
@@ -1627,7 +1635,7 @@
     if (camArrastouAgora) return;
     camAtiva = true;
     camAuto = true;
-    if (!camEhRemoto() && window.innerWidth >= 900) {
+    if (!camEhRemoto() && ehFormatoPC()) {
       camFullHD = true;
       camPerfil = 'fhd';
       prefs.camFullHD = true;
@@ -1797,16 +1805,16 @@
           </div>
         </div>
         <div class="cam-acoes-mobile">
-          <button type="button" class="bt bt-icone-so ${camAuto ? 'ativo cheio' : ''}" data-a="cam-auto" data-dica="${camAuto ? 'Pausar transmissão' : 'Retomar ao vivo'}" aria-label="${camAuto ? 'Pausar transmissão' : 'Retomar ao vivo'}">${I(camAuto ? 'pausar' : 'ao_vivo')}</button>
-          <button type="button" class="bt bt-icone-so ${camFlip ? 'ativo cheio' : ''}" data-a="cam-flip" data-dica="Espelhar horizontal" aria-label="Espelhar horizontal">${I('espelhar')}</button>
-          <button type="button" class="bt bt-icone-so ${camZoom > 1 ? 'ativo cheio' : ''}" data-a="cam-zoom" data-dica="Zoom ${camZoom}x (toque para alternar)" aria-label="Zoom ${camZoom}x">${I('zoom')}</button>
-          <button type="button" class="bt bt-icone-so" data-a="cam-tela-cheia" data-dica="Abrir em Tela Cheia" aria-label="Abrir em Tela Cheia">${I('expandir')}</button>
-          <button type="button" class="bt bt-icone-so" data-a="cam-snap" data-dica="Atualizar Foto" aria-label="Atualizar Foto">${I('recarregar')}</button>
-          <button type="button" class="bt bt-icone-so" data-a="cam-baixar" data-dica="Salvar Foto" aria-label="Salvar Foto">${I('baixar')}</button>
+          <button type="button" class="bt bt-icone-so ${camAuto ? 'ativo cheio' : ''}" data-a="cam-auto" data-dica="${camAuto ? 'Pausar transmissão' : 'Retomar ao vivo'}" aria-label="${camAuto ? 'Pausar transmissão' : 'Retomar ao vivo'}">${I(camAuto ? 'pausar' : 'ao_vivo')}<span class="pc-rotulo">${camAuto ? 'Pausar' : 'Ao vivo'}</span></button>
+          <button type="button" class="bt bt-icone-so ${camFlip ? 'ativo cheio' : ''}" data-a="cam-flip" data-dica="Espelhar horizontal" aria-label="Espelhar horizontal">${I('espelhar')}<span class="pc-rotulo">Espelhar</span></button>
+          <button type="button" class="bt bt-icone-so ${camZoom > 1 ? 'ativo cheio' : ''}" data-a="cam-zoom" data-dica="Zoom ${camZoom}x (toque para alternar)" aria-label="Zoom ${camZoom}x">${I('zoom')}<span class="pc-rotulo">Zoom ${camZoom}x</span></button>
+          <button type="button" class="bt bt-icone-so" data-a="cam-tela-cheia" data-dica="Abrir em Tela Cheia" aria-label="Abrir em Tela Cheia">${I('expandir')}<span class="pc-rotulo">Tela cheia</span></button>
+          <button type="button" class="bt bt-icone-so" data-a="cam-snap" data-dica="Atualizar Foto" aria-label="Atualizar Foto">${I('recarregar')}<span class="pc-rotulo">Foto</span></button>
+          <button type="button" class="bt bt-icone-so" data-a="cam-baixar" data-dica="Salvar Foto" aria-label="Salvar Foto">${I('baixar')}<span class="pc-rotulo">Salvar</span></button>
         </div>
         <div class="cam-sentinela-card ${sentinelaEst.ativo ? 'ativo' : ''}" id="cam-sentinela-card">
           <div class="sentinela-linha">
-            <button type="button" class="bt bt-icone-so ${sentinelaEst.ativo ? 'ativo cheio' : ''}" data-a="sentinela-toggle" data-dica="${sentinelaEst.ativo ? 'Sentinela: ATIVO (toque para desativar)' : 'Ativar Modo Sentinela'}" aria-label="${sentinelaEst.ativo ? 'Sentinela: ATIVO' : 'Ativar Modo Sentinela'}">${I('seguranca')}</button>
+            <button type="button" class="bt bt-icone-so ${sentinelaEst.ativo ? 'ativo cheio' : ''}" data-a="sentinela-toggle" data-dica="${sentinelaEst.ativo ? 'Sentinela: ATIVO (toque para desativar)' : 'Ativar Modo Sentinela'}" aria-label="${sentinelaEst.ativo ? 'Sentinela: ATIVO' : 'Ativar Modo Sentinela'}">${I('seguranca')}<span class="pc-rotulo">${sentinelaEst.ativo ? 'Sentinela Ativo' : 'Ativar Sentinela'}</span></button>
             <div class="segmentos" role="group" aria-label="Sensibilidade do Modo Sentinela">
               <button type="button" class="bt ${sentinelaEst.sensibilidade === 'baixa' ? 'ativo' : ''}" data-sentinela-sens="baixa"><b>Baixa</b></button>
               <button type="button" class="bt ${sentinelaEst.sensibilidade === 'media' ? 'ativo' : ''}" data-sentinela-sens="media"><b>Média</b></button>
@@ -2025,10 +2033,10 @@
         ${camAtiva ? camSecao : ''}
         <section class="cartao vidro c12 atalhos-polegar-box">
           <div class="atalhos-polegar">
-            <button type="button" class="atalho-pol icone-so" data-ir="tela" data-dica="Tela 60 FPS" aria-label="Tela 60 FPS">${I('tela')}</button>
-            <button type="button" class="atalho-pol icone-so" data-ir="mouse" data-dica="Mouse e Teclado" aria-label="Mouse e Teclado">${I('mouse')}</button>
-            <button type="button" class="atalho-pol icone-so" data-ir="webcam" data-dica="Webcam ao Vivo" aria-label="Webcam ao Vivo">${I('camera')}</button>
-            <button type="button" class="atalho-pol icone-so" data-a="ir-setup-3d" data-dica="Setup 3D do PC" aria-label="Setup 3D do PC">${I('saude')}</button>
+            <button type="button" class="atalho-pol icone-so" data-ir="tela" data-dica="Tela 60 FPS" aria-label="Tela 60 FPS">${I('tela')}<span class="pc-rotulo">Tela 60 FPS</span></button>
+            <button type="button" class="atalho-pol icone-so" data-ir="mouse" data-dica="Mouse e Teclado" aria-label="Mouse e Teclado">${I('mouse')}<span class="pc-rotulo">Mouse e Teclado</span></button>
+            <button type="button" class="atalho-pol icone-so" data-ir="webcam" data-dica="Webcam ao Vivo" aria-label="Webcam ao Vivo">${I('camera')}<span class="pc-rotulo">Webcam ao Vivo</span></button>
+            <button type="button" class="atalho-pol icone-so" data-a="ir-setup-3d" data-dica="Setup 3D do PC" aria-label="Setup 3D do PC">${I('saude')}<span class="pc-rotulo">Setup 3D</span></button>
           </div>
         </section>
         ${htmlCardFinancasInicio()}
@@ -2166,8 +2174,8 @@
           <div class="suave peq" style="margin-top:4px">${esc(ev.resumo)}</div>
         </div>
         <div class="linha" style="gap:8px;flex-wrap:wrap">
-          <button type="button" class="bt bt-icone-so cheio" data-a="otimizar-rapido" data-dica="Otimizar Agora (liberar RAM e temporários)" aria-label="Otimizar Agora">${I('limpar')}</button>
-          <button type="button" class="bt bt-icone-so" data-a="diagnostico-recursos" data-dica="Ver Processos e Consumo" aria-label="Ver Processos">${I('ram')}</button>
+          <button type="button" class="bt bt-icone-so cheio" data-a="otimizar-rapido" data-dica="Otimizar Agora (liberar RAM e temporários)" aria-label="Otimizar Agora">${I('limpar')}<span class="pc-rotulo">Otimizar</span></button>
+          <button type="button" class="bt bt-icone-so" data-a="diagnostico-recursos" data-dica="Ver Processos e Consumo" aria-label="Ver Processos">${I('ram')}<span class="pc-rotulo">Processos</span></button>
         </div>
       </div>
       <ul class="saude-rec-lista">${ev.recs.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
@@ -2311,7 +2319,8 @@
       if (!pcLigado()) return offline();
       const a = cache.arm;
       if (!a) return skeleton('arm');
-      const parts = a.particoes.map(p => `<section class="cartao vidro c6">${cab('disco', 'Unidade ' + p.unidade, `<b style="font-size:22px">${esc(p.unidade.replace(/\\$/, ''))}</b>`)}
+      const clsPart = a.particoes.length === 1 ? 'c12' : 'c6';
+      const parts = a.particoes.map(p => `<section class="cartao vidro ${clsPart}">${cab('disco', 'Unidade ' + p.unidade, `<b style="font-size:22px">${esc(p.unidade.replace(/\\$/, ''))}</b>`)}
         <div class="linha sep"><div class="num">${n1(p.pct)}<small>%</small></div><span class="suave">${bytes(p.livre)} livres de ${bytes(p.total)}</span></div>
         <div style="margin-top:10px">${barra(p.pct)}</div>${p.pct >= 85 ? `<div class="linha peq" style="margin-top:10px">${I('alerta', 'p')}Pouco espaço livre</div>` : ''}</section>`).join('');
       const pd = pastaDados;
@@ -2468,7 +2477,7 @@
   PAG.tela = {
     html() {
       if (!pcLigado()) return offline();
-      if (!telaMonitorEscolhido && window.innerWidth <= 780 && window.innerHeight > window.innerWidth) {
+      if (!telaMonitorEscolhido && ehFormatoCelular() && window.innerHeight > window.innerWidth) {
         telaMonitor = 1; // Celular na vertical: foca no Monitor Principal legível em vez de esmagar 3 monitores em 88px
       }
       const t = telaUltima;
@@ -2608,7 +2617,7 @@
   async function capturarTela() {
     telaBuscando = true;
     try {
-      const larg = telaMonitor === 0 ? 2048 : (window.innerWidth > 900 ? 1280 : 960);
+      const larg = telaMonitor === 0 ? 2048 : (ehFormatoPC() ? 1280 : 960);
       telaUltima = await cx.pedir('tela', { monitor: telaMonitor, largura: larg, qualidade: telaAuto ? 50 : 62 }, { tempo: 10000 });
       const imgEl = $('#img-tela');
       if (imgEl && telaUltima && telaUltima.jpeg) {
@@ -3664,7 +3673,7 @@
     html() {
       if (!pcLigado() && !relatorio) return offline();
       if (!relatorio) return `<section class="cartao vidro"><div class="vazio">${I('relatorio', 'gg')}<span>Relatório completo da saúde, discos e programas.</span>${btn('relatorio', 'Gerar relatório', 'g cheio r', 'data-a="gerar-relatorio"')}</div></section>`;
-      return `<div class="linha nao-imprimir" style="justify-content:flex-end;margin-bottom:12px">${btn('recarregar', 'Gerar de novo', '', 'data-a="gerar-relatorio"')}${btn('imprimir', 'Imprimir / PDF', '', 'data-a="imprimir"')}${btn('baixar', 'Baixar relatório', 'cheio', 'data-a="baixar-relatorio"')}</div>
+      return `<div class="linha nao-imprimir relatorio-acoes" style="justify-content:flex-end;margin-bottom:12px">${btn('recarregar', 'Gerar de novo', '', 'data-a="gerar-relatorio"')}${btn('imprimir', 'Imprimir / PDF', '', 'data-a="imprimir"')}${btn('baixar', 'Baixar relatório', 'cheio', 'data-a="baixar-relatorio"')}</div>
         <section class="cartao vidro relatorio" id="relatorio">${htmlRelatorio(relatorio)}</section>`;
     }
   };
@@ -4816,7 +4825,7 @@
   let atualizacao = null;
   function cartaoAtualizacao() {
     const a = atualizacao, i = infoPC;
-    return `<section class="cartao vidro c6">${cab('atualizar_agente', 'Atualização')}
+    return `<section class="cartao vidro c12">${cab('atualizar_agente', 'Atualização')}
       <div class="col"><div class="linha sep"><span class="suave">Painel</span><b>${VERSAO}</b></div>
       <div class="linha sep"><span class="suave">Agente do PC</span><b>${esc(i && i.versao_agente || '—')}${i && i.exe ? ' · .exe' : ''}</b></div>
       ${a ? `<div class="linha sep"><span class="suave">Publicada</span><b>${esc(a.disponivel || '—')}</b></div>
@@ -5488,7 +5497,7 @@
       if (!raizSwipe) return;
       let sx = 0, sy = 0, st = 0, ignorar = false;
       raizSwipe.addEventListener('touchstart', e => {
-        if (window.innerWidth >= 900 || e.touches.length !== 1 || $('#fundo.on')) { ignorar = true; return; }
+        if (ehFormatoPC() || e.touches.length !== 1 || $('#fundo.on')) { ignorar = true; return; }
         const alvo = e.target;
         if (alvo && alvo.closest('.trackpad-area, .visor, .hw3d-stage, .tela-controles-bar, .hw3d-topbar-acoes, input, textarea, select, [data-sem-swipe]')) {
           ignorar = true; return;

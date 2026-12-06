@@ -4179,6 +4179,523 @@ html[data-modo="claro"] .fin-tag.critico { color: #991b1b; }
   .nx-orb-wrap, .nx-orb-halo { animation: none !important; transition: none !important; }
 }
 
+/* ==========================================================================
+   Padrão Oficial de Formatos: Identificação Automática PC vs Celular (v2.0.3)
+   Define contratos exclusivos para html[data-formato="pc"] e
+   html[data-formato="celular"] aplicados antes do 1º frame em tema.js.
+   ========================================================================== */
+.pc-rotulo {
+  display: none;
+}
+
+/* --- CONTRATO CELULAR: preserva integralmente o visual mobile aprovado --- */
+html[data-formato="celular"] #trilho {
+  display: none !important;
+}
+html[data-formato="celular"] body:not(.modo-crd) #barra {
+  display: flex;
+}
+html[data-formato="celular"] #topo .luz.ocultar-mobile {
+  display: none;
+}
+html[data-formato="celular"] .pc-rotulo {
+  display: none !important;
+}
+html[data-formato="celular"] .grade > .c6,
+html[data-formato="celular"] .grade > .c4,
+html[data-formato="celular"] .grade > .c3,
+html[data-formato="celular"] .grade > .c8 {
+  grid-column: span 12;
+}
+html[data-formato="celular"] .heroi {
+  grid-template-columns: 1fr;
+  justify-items: center;
+}
+html[data-formato="celular"] .heroi .info-heroi {
+  align-items: center;
+  text-align: center;
+}
+html[data-formato="celular"] .botoes-heroi {
+  justify-content: center;
+}
+html[data-formato="celular"] .acoes-energia {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 100%;
+}
+html[data-formato="celular"] .atalhos-polegar-box {
+  display: block;
+}
+html[data-formato="celular"] .atalhos-polegar {
+  max-width: 100%;
+  width: 100%;
+}
+html[data-formato="celular"] .metricas {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+html[data-formato="celular"] .cam-acoes-mobile {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 420px) {
+  html[data-formato="celular"] .cam-acoes-mobile {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* --- CONTRATO PC: alinhamento simétrico desktop (macOS / Apple HIG) --- */
+html[data-formato="pc"] #barra {
+  display: none !important;
+}
+html[data-formato="pc"] #topo .luz.ocultar-mobile {
+  display: grid;
+}
+html[data-formato="pc"] body:not(.modo-crd) #app {
+  max-width: 1420px;
+  margin: 0 auto;
+  width: 100%;
+  padding: 16px 24px 36px;
+  gap: 20px;
+  align-items: flex-start;
+}
+html[data-formato="pc"] body:not(.modo-crd) #trilho {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  position: sticky;
+  top: 16px;
+  height: calc(100dvh - 32px);
+  margin: 0;
+  padding: 14px 10px;
+  width: 212px;
+  flex: 0 0 212px;
+  border-radius: 26px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+html[data-formato="pc"] body:not(.modo-crd) #trilho::-webkit-scrollbar {
+  display: none;
+}
+html[data-formato="pc"] #trilho .trilho-topo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 6px 12px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid rgba(var(--tx), 0.09);
+  flex-shrink: 0;
+}
+html[data-formato="pc"] #trilho .trilho-marca {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+html[data-formato="pc"] #trilho .trilho-marca b {
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--branco);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-formato="pc"] #trilho .trilho-marca span {
+  font-size: 0.75rem;
+  color: var(--branco-60);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-formato="pc"] #trilho .nav {
+  width: 100%;
+  height: 39px;
+  min-height: 39px;
+  padding: 0 12px;
+  border-radius: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 11px;
+  flex-shrink: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--branco-60);
+}
+html[data-formato="pc"] #trilho .nav .ic {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+}
+html[data-formato="pc"] #trilho .nav .trilho-rotulo {
+  display: inline;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-formato="pc"] #trilho .nav:hover {
+  color: var(--branco);
+  background: var(--branco-08);
+}
+html[data-formato="pc"] #trilho .nav.ativo {
+  background: rgba(var(--ds), 0.16);
+  color: var(--branco);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(var(--ds), 0.38);
+}
+html[data-formato="pc"] #trilho .nav.ativo .ic {
+  color: var(--destaque);
+}
+html[data-formato="pc"] #trilho .esp {
+  flex: 1;
+  min-height: 8px;
+}
+
+/* Janela PC média (860px–1119px): recolhe sidebar para trilho compacto */
+html[data-formato="pc"][data-largura="media"] body:not(.modo-crd) #app {
+  padding: 16px 18px 32px;
+  gap: 16px;
+}
+html[data-formato="pc"][data-largura="media"] body:not(.modo-crd) #trilho {
+  width: 70px;
+  flex: 0 0 70px;
+  align-items: center;
+  padding: 12px 8px;
+}
+html[data-formato="pc"][data-largura="media"] #trilho .trilho-topo {
+  justify-content: center;
+  padding: 2px 0 10px;
+}
+html[data-formato="pc"][data-largura="media"] #trilho .trilho-marca,
+html[data-formato="pc"][data-largura="media"] #trilho .trilho-rotulo {
+  display: none !important;
+}
+html[data-formato="pc"][data-largura="media"] #trilho .nav {
+  width: 46px;
+  height: 42px;
+  min-height: 42px;
+  padding: 0;
+  justify-content: center;
+}
+
+/* Coluna principal + Topo alinhados ao topo do trilho */
+html[data-formato="pc"] body:not(.modo-crd) #conteudo {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+html[data-formato="pc"] body:not(.modo-crd) #topo {
+  position: relative;
+  top: 0;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border-radius: 22px;
+}
+
+/* Grade Bento 12 colunas e cartões padronizados no PC */
+html[data-formato="pc"] .grade {
+  gap: 16px;
+  align-items: stretch;
+}
+html[data-formato="pc"] .cartao {
+  padding: 20px;
+}
+html[data-formato="pc"] .grade > .c6 {
+  grid-column: span 6;
+}
+html[data-formato="pc"] .grade > .c4 {
+  grid-column: span 4;
+}
+html[data-formato="pc"] .grade > .c8 {
+  grid-column: span 8;
+}
+html[data-formato="pc"] .grade > .c3 {
+  grid-column: span 3;
+}
+html[data-formato="pc"][data-largura="media"] .grade > .c4 {
+  grid-column: span 6;
+}
+html[data-formato="pc"][data-largura="media"] .grade > .c8 {
+  grid-column: span 12;
+}
+html[data-formato="pc"][data-largura="media"] .grade > .c3 {
+  grid-column: span 6;
+}
+
+/* Rótulos legíveis em botões desktop (ocultos automaticamente no Celular) */
+html[data-formato="pc"] .bt-rot-pc .pc-rotulo,
+html[data-formato="pc"] .bt-row-pc .pc-rotulo,
+html[data-formato="pc"] .atalho-pol .pc-rotulo,
+html[data-formato="pc"] .saude-banner-rt .bt .pc-rotulo,
+html[data-formato="pc"] .cam-acoes-mobile .bt .pc-rotulo,
+html[data-formato="pc"] .cam-sentinela-card .bt .pc-rotulo {
+  display: inline;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-formato="pc"] .bt.bt-row-pc,
+html[data-formato="pc"] .saude-banner-rt .bt.bt-icone-so {
+  padding: 0 16px;
+  gap: 8px;
+  height: 44px;
+  min-height: 44px;
+}
+html[data-formato="pc"] .bt.bt-rot-pc {
+  padding: 0 12px;
+  gap: 8px;
+}
+html[data-formato="pc"] .bt.bt-rot-pc .ic,
+html[data-formato="pc"] .bt.bt-row-pc .ic,
+html[data-formato="pc"] .saude-banner-rt .bt .ic {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+/* Início no PC: Hero equilibrado + Atalhos 100% + Bento Finanças & Ponte lado a lado */
+html[data-formato="pc"] .heroi {
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-items: start;
+  align-items: center;
+  gap: 28px;
+  padding: 24px 28px;
+}
+html[data-formato="pc"] .heroi .orbe {
+  width: 176px;
+  height: 176px;
+}
+html[data-formato="pc"] .heroi .orbe .miolo {
+  width: 126px;
+  height: 126px;
+}
+html[data-formato="pc"] .heroi .orbe .miolo .ic {
+  width: 50px;
+  height: 50px;
+}
+html[data-formato="pc"] .heroi .info-heroi {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "estado chips"
+    "uptime chips"
+    "acoes acoes";
+  align-items: center;
+  gap: 4px 16px;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+html[data-formato="pc"] .heroi .estado-txt {
+  grid-area: estado;
+}
+html[data-formato="pc"] .heroi [data-live="uptime"] {
+  grid-area: uptime;
+}
+html[data-formato="pc"] .heroi .chips {
+  grid-area: chips;
+  justify-content: flex-end;
+  align-self: center;
+}
+html[data-formato="pc"] .heroi .botoes-heroi {
+  grid-area: acoes;
+  margin-top: 14px;
+  width: 100%;
+  justify-content: flex-start;
+}
+html[data-formato="pc"] .acoes-energia {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  max-width: none;
+  width: 100%;
+  gap: 10px;
+}
+html[data-formato="pc"] .acoes-energia .bt {
+  height: 48px;
+  min-height: 48px;
+  border-radius: 15px;
+  padding: 0 10px;
+  gap: 7px;
+}
+html[data-formato="pc"][data-largura="media"] .acoes-energia {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+html[data-formato="pc"] .atalhos-polegar-box {
+  display: block;
+  padding: 12px 14px !important;
+}
+html[data-formato="pc"] .atalhos-polegar {
+  max-width: none;
+  width: 100%;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+html[data-formato="pc"] .atalho-pol.icone-so {
+  flex-direction: row;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 14px;
+  border-radius: 15px;
+  justify-content: center;
+}
+html[data-formato="pc"] .atalho-pol.icone-so .ic {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+html[data-formato="pc"] .grade > .fin-card-inicio {
+  grid-column: span 6;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 18px 20px;
+}
+html[data-formato="pc"] .grade > .card-ponte-bat {
+  grid-column: span 6;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 18px 20px !important;
+}
+html[data-formato="pc"] .grade > .card-ponte-bat:not(.fin-card-inicio + .card-ponte-bat) {
+  grid-column: span 12;
+}
+html[data-formato="pc"] .saude-banner-rt .saude-rt-topo {
+  align-items: center;
+  gap: 16px;
+}
+html[data-formato="pc"] .metricas {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+html[data-formato="pc"][data-largura="media"] .metricas {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* Webcam no PC: vídeo proporcional + barra única de 6 ações + Sentinela em linha */
+html[data-formato="pc"] .painel-cam {
+  max-height: min(60vh, 540px);
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  margin: 0 auto;
+  background: #05070c;
+}
+html[data-formato="pc"] .painel-cam img,
+html[data-formato="pc"] .painel-cam video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+html[data-formato="pc"] .cam-acoes-mobile {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+html[data-formato="pc"] .cam-acoes-mobile .bt {
+  height: 46px;
+  min-height: 46px;
+  gap: 7px;
+  padding: 0 10px;
+}
+html[data-formato="pc"] .cam-acoes-mobile .bt .ic {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+html[data-formato="pc"] .cam-sentinela-card .sentinela-linha {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+html[data-formato="pc"] .cam-sentinela-card [data-a="sentinela-toggle"] {
+  width: auto;
+  min-width: 180px;
+  padding: 0 18px;
+  gap: 8px;
+}
+html[data-formato="pc"] .cam-sentinela-card .segmentos {
+  width: auto;
+  min-width: 280px;
+}
+
+/* Controles, Mouse, Assistente, Apps, Relatório, Manual e Finanças no PC */
+html[data-formato="pc"] .grade > .cartao:not(.heroi) {
+  display: flex;
+  flex-direction: column;
+}
+html[data-formato="pc"] .grupo-bt {
+  gap: 10px;
+}
+html[data-formato="pc"] .grupo-bt .bt {
+  height: 54px;
+  border-radius: 16px;
+}
+html[data-formato="pc"] #pagina > section.cartao:has(#trackpad) {
+  width: 100%;
+  padding: 22px 24px;
+}
+html[data-formato="pc"] .trackpad-area {
+  height: clamp(270px, 42vh, 380px);
+}
+html[data-formato="pc"] .teclado-acoes-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+html[data-formato="pc"] .chat-card-mob {
+  width: 100%;
+  min-height: calc(100dvh - 144px);
+  display: flex;
+  flex-direction: column;
+  padding: 20px 24px;
+}
+html[data-formato="pc"] .chat-card-mob .chat {
+  flex: 1;
+  max-height: calc(100dvh - 280px);
+  padding: 8px 12px;
+}
+html[data-formato="pc"] .balao {
+  max-width: min(68%, 680px);
+}
+html[data-formato="pc"] #apps-corpo .lista {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+html[data-formato="pc"] .atalhos {
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 10px;
+}
+html[data-formato="pc"] .relatorio-acoes {
+  width: 100%;
+  margin: 0 0 12px;
+}
+html[data-formato="pc"] .relatorio {
+  width: 100%;
+  padding: 26px 28px;
+}
+html[data-formato="pc"] .manual {
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+}
+html[data-formato="pc"] .fin-kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+html[data-modo="claro"][data-formato="pc"] #trilho .trilho-topo {
+  border-bottom-color: rgba(var(--tx), 0.12);
+}
+html[data-modo="claro"][data-formato="pc"] #trilho .nav.ativo {
+  background: rgba(var(--ds), 0.14);
+  color: var(--branco);
+  box-shadow: inset 0 0 0 1px rgba(var(--ds), 0.34);
+}
+
+
 
 
 
