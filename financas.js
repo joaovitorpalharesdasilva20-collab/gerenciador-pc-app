@@ -419,9 +419,12 @@
 
       <section class="c12 fin-kpis">
         <div class="cartao vidro fin-kpi">
-          <span class="suave peq">Saldo Mercado Pago</span>
-          <b class="fin-kpi-val fin-num-tab">${esc(fmtBRL(k.saldo_atual))}</b>
-          <small class="suave">Projeção +30d: <b class="fin-num-tab">${esc(fmtBRL(proj.saldo_dia_30))}</b></small>
+          <span class="suave peq">Saldo Mercado Pago ${k.saldo_origem === 'manual_atualizado' ? '<span class="fin-pill-mini" title="Atualizado automaticamente após o saldo base informado">Auto</span>' : ''}</span>
+          ${k.saldo_origem === 'indisponivel_403'
+            ? `<button type="button" class="bt fin-bt-txt cheio" style="margin:6px 0;justify-content:center" data-fin-acao="config-saldo">Informar saldo atual</button>
+               <small class="suave">API MP bloqueia saldo (403) · informe 1× p/ acompanhar automático</small>`
+            : `<b class="fin-kpi-val fin-num-tab">${esc(fmtBRL(k.saldo_atual))}</b>
+               <small class="suave">Projeção +30d: <b class="fin-num-tab">${esc(fmtBRL(proj.saldo_dia_30))}</b></small>`}
         </div>
         <div class="cartao vidro fin-kpi">
           <span class="suave peq">Receitas Líquidas ${fmtDelta(k.delta_receitas_pct, false)}</span>
@@ -493,7 +496,7 @@
   }
 
   /* ------------------------------------------------------------------ Folhas / Modais */
-  function abrirConfigMP() {
+  function abrirConfigMP(focarSaldo) {
     const api = state._api;
     const cfg = (state.dados && state.dados.config) || {};
     api.folha(`
@@ -518,8 +521,9 @@
             <div class="campo"><input id="mp-reserva-inp" type="number" step="50" min="0" value="${Number(cfg.reserva_minima || 500)}" aria-label="Reserva mínima"></div>
           </label>
           <label class="col c6" style="gap:4px">
-            <span>Saldo inicial manual (opcional)</span>
-            <div class="campo"><input id="mp-saldo-inp" type="number" step="0.01" placeholder="Automático do MP" value="${cfg.saldo_manual != null ? cfg.saldo_manual : ''}" aria-label="Saldo manual"></div>
+            <span>Saldo atual em conta (R$)</span>
+            <div class="campo"><input id="mp-saldo-inp" type="number" step="0.01" placeholder="Ex.: 1250.00 (acompanha automático)" value="${cfg.saldo_manual != null ? cfg.saldo_manual : ''}" aria-label="Saldo atual em conta"></div>
+            <small class="suave">Tokens <code>APP_USR</code> recebem 403 no saldo da API MP; informe 1× e o painel atualiza a cada PIX/compra.</small>
           </label>
         </div>
         <div class="linha sep" style="padding:4px 0"><span>Alertas de Pix/vendas &amp; vencimentos no Telegram</span><button type="button" class="chave ${cfg.alertas_telegram !== false ? 'on' : ''}" id="mp-chk-tg" role="switch" aria-checked="${cfg.alertas_telegram !== false}"></button></div>
@@ -530,6 +534,10 @@
           <button type="button" class="bt fin-bt-txt cheio" id="mp-bt-salvar">Salvar &amp; Sincronizar</button>
         </div>
       </div>`, raizF => {
+      if (focarSaldo) {
+        const inpS = raizF.querySelector('#mp-saldo-inp');
+        if (inpS) setTimeout(() => { inpS.focus(); inpS.select && inpS.select(); }, 60);
+      }
       raizF.querySelectorAll('.chave').forEach(ch => ch.addEventListener('click', () => {
         const on = !ch.classList.contains('on');
         ch.classList.toggle('on', on);
@@ -794,7 +802,8 @@
           if (state.discreto) localStorage.removeItem(CHAVE_SNAP);
         } catch (_) { }
         desenhar();
-      } else if (a === 'config-mp') abrirConfigMP();
+      } else if (a === 'config-mp') abrirConfigMP(false);
+      else if (a === 'config-saldo') abrirConfigMP(true);
       else if (a === 'novo-lancamento') abrirNovoLancamento();
       else if (a === 'nova-recorrente') abrirNovaRecorrente();
       else if (a === 'importar') abrirImportarArquivo();
@@ -807,8 +816,11 @@
         if (!state.dados || !state.dados.config || !state.dados.config.tem_token) return abrirConfigMP();
         state.sincronizando = true; desenhar();
         try {
-          const r = await pedir('financas_sincronizar', { dias: 30 }, 25000);
-          api.aviso('ok', `Mercado Pago sincronizado: ${r.novos || 0} novos lançamentos`);
+          const r = await pedir('financas_sincronizar', { dias: 180 }, 35000);
+          const repTxt = r.reparados ? `, ${r.reparados} corrigidos` : '';
+          const balTxt = r.saldo_bloqueado_api && (!state.dados || !state.dados.config || state.dados.config.saldo_manual == null)
+            ? ' · Informe seu saldo atual em Ajustes (API MP retornou 403 no saldo).' : '';
+          api.aviso('ok', `Mercado Pago sincronizado: ${r.novos || 0} novos${repTxt} (${r.total_entradas || 0} entradas, ${r.total_saidas || 0} saídas)${balTxt}`, 5000);
           await recarregar(true);
         } catch (e) { api.erro(e); }
         finally { state.sincronizando = false; desenhar(); }

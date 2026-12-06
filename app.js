@@ -29,7 +29,7 @@
     await carregarScript('hardware3d.js?v=10');
   }
   const garantirCapitulosAjuda = () => (window.GPC_CAPITULOS && window.GPC_CAPITULOS.length) ? Promise.resolve() : carregarScript('video/capitulos.js');
-  const garantirFinancas = () => window.GPCFinancas ? Promise.resolve() : carregarScript('financas.js?v=5');
+  const garantirFinancas = () => window.GPCFinancas ? Promise.resolve() : carregarScript('financas.js?v=6');
   const garantirNexus = () => window.GPCNexus ? Promise.resolve() : carregarScript('nexus.js?v=1');
   window.GPC_GARANTIR_3D = garantirHardware3D;
 
@@ -1898,9 +1898,11 @@
       return (s ? (n >= 0 ? '+R$ ' : '-R$ ') : (n < 0 ? '-R$ ' : 'R$ ')) + abs;
     };
     const r = resumoFinCache;
-    const saldoTxt = r ? fmt(r.saldo_atual) : (disc ? 'R$ ••••' : 'Abrir');
-    const lucroTxt = r ? fmt(r.lucro_mes, true) : 'Mercado Pago';
-    const lucroCls = r ? (Number(r.lucro_mes || 0) >= 0 ? 'fin-val-pos' : 'fin-val-neg') : 'suave';
+    const semSaldoBase = !!(r && r.saldo_origem === 'indisponivel_403');
+    const saldoTxt = r ? (semSaldoBase ? fmt(r.lucro_mes, true) : fmt(r.saldo_atual)) : (disc ? 'R$ ••••' : 'Abrir');
+    const lucroTxt = r ? (semSaldoBase ? 'Saldo pendente (403)' : fmt(r.lucro_mes, true)) : 'Mercado Pago';
+    const lucroCls = r ? (semSaldoBase ? 'suave' : (Number(r.lucro_mes || 0) >= 0 ? 'fin-val-pos' : 'fin-val-neg')) : 'suave';
+    const subFin = r ? (semSaldoBase ? `Mês · Entradas ${fmt(r.receitas_mes)} · Saídas ${fmt(r.despesas_mes)}` : `Projeção +30d: ${fmt(r.saldo_dia_30)}`) : 'Fluxo de caixa inteligente e projeção 30 dias';
     const tagDemo = r && r.modo_demo ? '<span class="fin-pill-mini">Demo</span>' : '';
     return `<section class="cartao vidro c12 fin-card-inicio" data-ir="financas" role="button" tabindex="0" aria-label="Abrir Finanças Mercado Pago" data-dica="Abrir dashboard financeiro Mercado Pago">
       <div class="linha sep" style="gap:10px;flex-wrap:wrap">
@@ -1908,7 +1910,7 @@
           <div class="fin-inicio-ico">${I('financas')}</div>
           <div class="col" style="gap:2px;min-width:0">
             <span class="linha" style="gap:6px"><b>Finanças · Mercado Pago</b>${tagDemo}</span>
-            <span class="suave peq">${r ? `Projeção +30d: ${esc(fmt(r.saldo_dia_30))}` : 'Fluxo de caixa inteligente e projeção 30 dias'}</span>
+            <span class="suave peq">${esc(subFin)}</span>
           </div>
         </div>
         <div class="col" style="align-items:flex-end;gap:2px">
