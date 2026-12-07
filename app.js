@@ -2780,7 +2780,7 @@
           </div>
           <div class="mouse-cab-acoes">
             <button class="bt bt-icone-so cheio" data-ir="tela" type="button" data-dica="Abrir Tela Remota" aria-label="Abrir Tela Remota">${I('tela')}</button>
-            <button class="bt bt-icone-so" id="btn-visao" type="button" data-dica="Controle por Webcam (Olhos e Mãos)" aria-label="Controle por Webcam">${I('camera')}</button>
+            <button class="bt bt-icone-so" id="btn-visao" type="button" data-dica="Gestos Espaciais Tony Stark (Webcam 21 pontos)" aria-label="Gestos Espaciais Tony Stark">${I('camera')}</button>
             <label class="mouse-sens-box" for="mouse-sens" data-dica="Sensibilidade do cursor">
               ${I('mouse', 'p')}
               <select id="mouse-sens" aria-label="Sensibilidade do cursor">
@@ -3110,26 +3110,18 @@
         enviarMouse('rolar', 0, 0, delta);
       }, { passive: false });
 
-      // Botão de alternar controle por Câmera (Webcam)
+      // Botão Central Gestos Espaciais Tony Stark (MediaPipe 21 pontos via Frame Bus compartilhado)
       const btnVisao = $('#btn-visao');
       if (btnVisao) {
-        cx.pedir('visao_situacao').then(r => {
-          if (r && r.ativo) btnVisao.classList.add('ativo');
-        }).catch(() => {});
+        const checarVisao = () => (cx && cx.pedirWebrtc ? cx.pedirWebrtc('gestos_status', {}, { tempo: 4000 }) : cx.pedir('visao_situacao'))
+          .then(r => {
+            const st = (r && r.status) || r || {};
+            btnVisao.classList.toggle('ativo', !!st.ativo);
+          }).catch(() => {});
+        checarVisao();
 
-        btnVisao.addEventListener('click', async () => {
-          try {
-            const r = await cx.pedir('visao_alternar');
-            if (r.ativo) {
-              btnVisao.classList.add('ativo');
-              aviso('ok', 'Controle por Câmera ativado (olhos e mãos)');
-            } else {
-              btnVisao.classList.remove('ativo');
-              aviso('info', 'Controle por Câmera desativado');
-            }
-          } catch (err) {
-            erro(err);
-          }
+        btnVisao.addEventListener('click', () => {
+          folhaGestosStark(ativo => btnVisao.classList.toggle('ativo', !!ativo));
         });
       }
 
@@ -3571,6 +3563,149 @@
         ` : ''}
       </section>
     `;
+  }
+
+  /* ------------------------------------------------------------------ Central Gestos Espaciais Tony Stark (MediaPipe 21 pontos) */
+  async function folhaGestosStark(aoMudarEstado) {
+    if (!cx || !pcLigado()) return erro('O PC precisa estar ligado para usar os Gestos Espaciais.');
+    const pedirG = (acao, args, tempo = 8000) => cx.pedirWebrtc ? cx.pedirWebrtc(acao, args || {}, { tempo }) : cx.pedir(acao, args || {});
+    let dados = null;
+    try {
+      dados = await pedirG('gestos_status', {}, 5000);
+    } catch (e) {
+      return erro('Serviço WebRTC/Gestos indisponível: ' + (e.message || e));
+    }
+    let st = (dados && dados.status) || {};
+    let cfg = (dados && dados.config) || { gestos: {} };
+    let previewAtivo = false;
+    let timerPreview = null;
+
+    const limparTimer = () => {
+      if (timerPreview) { clearInterval(timerPreview); timerPreview = null; }
+    };
+
+    const htmlGestos = () => {
+      const listaG = Object.entries(cfg.gestos || {}).map(([gid, g]) => `
+        <div class="linha sep" style="padding:7px 0;border-bottom:1px solid rgba(var(--tx),0.06)">
+          <div class="col" style="gap:1px;min-width:0">
+            <b class="peq">${esc(g.rotulo || gid)}</b>
+            <span class="suave" style="font-size:12px">${esc(gid.replace(/_/g, ' '))}</span>
+          </div>
+          <button type="button" class="chave ${g.ativo !== false ? 'on' : ''}" data-gst-item="${esc(gid)}" role="switch" aria-checked="${g.ativo !== false}" aria-label="${esc(g.rotulo || gid)}"></button>
+        </div>`).join('');
+
+      return `
+        <div class="linha sep" style="margin-bottom:12px">
+          <span class="linha" style="gap:8px">${I('camera', 'g')}<div class="col" style="gap:1px"><h3 style="margin:0">Gestos Espaciais · Stark</h3><span class="suave peq">MediaPipe 21 pontos · 2 mãos · Ctrl+Alt+G</span></div></span>
+          <button type="button" class="bt p r" data-folha="nao" aria-label="Fechar">✕</button>
+        </div>
+        <div class="col" style="gap:10px">
+          <div class="linha sep" style="padding:12px;border-radius:16px;background:var(--branco-05);border:1px solid var(--borda);flex-wrap:wrap;gap:10px">
+            <div class="col" style="gap:4px">
+              <div class="linha" style="gap:6px;flex-wrap:wrap">
+                <span class="chip ${st.ativo ? 'on' : ''}" id="gst-chip-est">${st.ativo ? esc(String(st.estado || 'armado').toUpperCase()) : 'DESLIGADO'}</span>
+                <span class="chip" id="gst-chip-fps">${st.ativo ? `${st.fps || 0} FPS · ${st.maos || 0} mão(s)` : 'Câmera livre'}</span>
+              </div>
+              <span class="suave peq" id="gst-txt-ultimo">${esc(st.ultimo_gesto || 'Ative para comandar abas, janelas, volume e mídia no ar')}</span>
+            </div>
+            <div class="linha" style="gap:8px">
+              <button type="button" class="bt ${st.ativo ? 'perigo' : 'cheio'}" id="gst-bt-toggle" style="padding:0 16px">${I(st.ativo ? 'pausar' : 'play', 'p')}<span>${st.ativo ? 'Desligar' : 'Ativar Gestos'}</span></button>
+              <button type="button" class="bt ${previewAtivo ? 'ativo cheio' : ''}" id="gst-bt-lab" style="padding:0 14px" ${st.ativo ? '' : 'disabled'}>${I('ver_tela', 'p')}<span>Lab 21 pts</span></button>
+            </div>
+          </div>
+
+          <div id="gst-preview-box" style="display:${previewAtivo ? 'block' : 'none'};border-radius:16px;overflow:hidden;border:1px solid var(--borda);background:#05070c">
+            <img id="gst-preview-img" alt="Laboratório Esqueleto 21 pontos" style="width:100%;display:block;max-height:300px;object-fit:contain">
+          </div>
+
+          <div class="col" style="padding:8px 12px;border-radius:16px;background:var(--branco-05);border:1px solid var(--borda)">
+            <div class="linha sep" style="padding:6px 0"><span>HUD flutuante holográfico (click-through)</span><button type="button" class="chave ${cfg.hud_ativo !== false ? 'on' : ''}" data-gst-cfg="hud_ativo" role="switch" aria-checked="${cfg.hud_ativo !== false}"></button></div>
+            <div class="linha sep" style="padding:6px 0"><span>Modo Air Mouse (1 dedo move · pinça clica)</span><button type="button" class="chave ${cfg.air_mouse ? 'on' : ''}" data-gst-cfg="air_mouse" role="switch" aria-checked="${!!cfg.air_mouse}"></button></div>
+            <div class="linha sep" style="padding:6px 0"><span>Adaptação inteligente por app (Chrome, Slides, 3 Telas)</span><button type="button" class="chave ${cfg.contexto_por_app !== false ? 'on' : ''}" data-gst-cfg="contexto_por_app" role="switch" aria-checked="${cfg.contexto_por_app !== false}"></button></div>
+          </div>
+
+          <details class="gpc-disclosure">
+            <summary>Personalizar gestos ativos (gestos.json)</summary>
+            <div class="col" style="padding:6px 4px">${listaG}</div>
+          </details>
+        </div>`;
+    };
+
+    folha(htmlGestos(), raizF => {
+      const atualizarUI = () => {
+        const chipE = raizF.querySelector('#gst-chip-est');
+        const chipF = raizF.querySelector('#gst-chip-fps');
+        const txtU = raizF.querySelector('#gst-txt-ultimo');
+        const btT = raizF.querySelector('#gst-bt-toggle');
+        const btL = raizF.querySelector('#gst-bt-lab');
+        if (chipE) { chipE.textContent = st.ativo ? String(st.estado || 'armado').toUpperCase() : 'DESLIGADO'; chipE.classList.toggle('on', !!st.ativo); }
+        if (chipF) chipF.textContent = st.ativo ? `${st.fps || 0} FPS · ${st.maos || 0} mão(s)` : 'Câmera livre';
+        if (txtU) txtU.textContent = st.erro || st.ultimo_gesto || 'Pronto';
+        if (btT) {
+          btT.className = 'bt ' + (st.ativo ? 'perigo' : 'cheio');
+          btT.innerHTML = `${I(st.ativo ? 'pausar' : 'play', 'p')}<span>${st.ativo ? 'Desligar' : 'Ativar Gestos'}</span>`;
+        }
+        if (btL) { btL.disabled = !st.ativo; btL.classList.toggle('ativo', previewAtivo); btL.classList.toggle('cheio', previewAtivo); }
+        if (typeof aoMudarEstado === 'function') aoMudarEstado(!!st.ativo);
+      };
+
+      const iniciarPollPreview = () => {
+        limparTimer();
+        timerPreview = setInterval(async () => {
+          if (!document.body.contains(raizF) || !previewAtivo || !st.ativo) { limparTimer(); return; }
+          try {
+            const p = await pedirG('gestos_preview', {}, 3500);
+            if (p && p.status) { st = p.status; atualizarUI(); }
+            const img = raizF.querySelector('#gst-preview-img');
+            if (img && p && p.jpeg) img.src = 'data:image/jpeg;base64,' + p.jpeg;
+          } catch (_) {}
+        }, 160);
+      };
+
+      const btToggle = raizF.querySelector('#gst-bt-toggle');
+      if (btToggle) btToggle.addEventListener('click', async () => {
+        btToggle.disabled = true;
+        try {
+          const r = await pedirG('gestos_alternar', { ativo: !st.ativo }, 12000);
+          st = (r && r.status) || r || {};
+          if (!st.ativo) { previewAtivo = false; limparTimer(); const pb = raizF.querySelector('#gst-preview-box'); if (pb) pb.style.display = 'none'; }
+          atualizarUI();
+          aviso(st.ativo ? 'ok' : 'info', st.ativo ? 'Gestos Tony Stark ativados! Erga a mão frente à câmera.' : 'Gestos Espaciais desativados.');
+        } catch (e) { erro(e); } finally { btToggle.disabled = false; }
+      });
+
+      const btLab = raizF.querySelector('#gst-bt-lab');
+      if (btLab) btLab.addEventListener('click', () => {
+        previewAtivo = !previewAtivo;
+        const pb = raizF.querySelector('#gst-preview-box');
+        if (pb) pb.style.display = previewAtivo ? 'block' : 'none';
+        atualizarUI();
+        if (previewAtivo) iniciarPollPreview(); else limparTimer();
+      });
+
+      raizF.querySelectorAll('[data-gst-cfg]').forEach(ch => ch.addEventListener('click', async () => {
+        const k = ch.dataset.gstCfg;
+        const val = !ch.classList.contains('on');
+        ch.classList.toggle('on', val);
+        ch.setAttribute('aria-checked', val);
+        cfg[k] = val;
+        try {
+          const r = await pedirG('gestos_salvar_config', { config: { [k]: val } }, 5000);
+          if (r && r.status) { st = r.status; atualizarUI(); }
+        } catch (e) { erro(e); }
+      }));
+
+      raizF.querySelectorAll('[data-gst-item]').forEach(ch => ch.addEventListener('click', async () => {
+        const gid = ch.dataset.gstItem;
+        const val = !ch.classList.contains('on');
+        ch.classList.toggle('on', val);
+        ch.setAttribute('aria-checked', val);
+        if (cfg.gestos && cfg.gestos[gid]) cfg.gestos[gid].ativo = val;
+        try {
+          await pedirG('gestos_salvar_config', { config: { gestos: { [gid]: { ativo: val } } } }, 5000);
+        } catch (e) { erro(e); }
+      }));
+    });
   }
 
   function montarControlesHardwareEventos() {
