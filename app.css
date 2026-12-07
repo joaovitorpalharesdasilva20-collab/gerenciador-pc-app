@@ -4205,7 +4205,61 @@ html[data-formato="celular"] #topo .luz.ocultar-mobile {
   display: none;
 }
 html[data-formato="celular"] .pc-rotulo {
-  display: none !important;
+  display: inline;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-formato="celular"] .acoes-energia .bt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 58px;
+  min-height: 58px;
+  padding: 6px 6px;
+}
+html[data-formato="celular"] .acoes-energia .bt .ic {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+html[data-formato="celular"] .atalho-pol {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 60px;
+  padding: 8px 4px;
+}
+html[data-formato="celular"] .cam-acoes-mobile .bt,
+html[data-formato="celular"] .cam-sentinela-card .bt,
+html[data-formato="celular"] .saude-banner-rt .bt {
+  gap: 6px;
+  padding: 0 12px;
+}
+/* Performance Safari iOS: remove blur pesado repetido em cartões/chips mantendo fluidez 60 FPS */
+html[data-formato="celular"] .cartao.vidro,
+html[data-formato="celular"] .item,
+html[data-formato="celular"] .chip,
+html[data-formato="celular"] .cam-tag,
+html[data-formato="celular"] .alerta,
+html[data-formato="celular"] .boas-vindas.vidro {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(var(--f1), 0.94);
+}
+html[data-formato="celular"] #barra.vidro,
+html[data-formato="celular"] #folha.vidro {
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 html[data-formato="celular"] .grade > .c6,
 html[data-formato="celular"] .grade > .c4,

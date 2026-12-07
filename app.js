@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.1.0';
+  const VERSAO = '2.2.0';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
@@ -644,12 +644,30 @@
   }
   const pcLigado = () => estadoPC() === 'ligado';
   const URL_PWA_FIXA = 'https://joaovitorpalharesdasilva20-collab.github.io/gerenciador-pc-app';
+  const KEY_LINK_FIXO = 'gpc_link_fixo';
+  function obterLinkFixoSalvo() {
+    try {
+      const salvo = (localStorage.getItem(KEY_LINK_FIXO) || '').trim();
+      if (/^https?:\/\/.+/i.test(salvo)) return salvo.replace(/\/+$/, '');
+    } catch (_) { }
+    if (location.protocol.startsWith('http') && !/trycloudflare\.com$/i.test(location.hostname) && !/^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) {
+      return (location.origin + location.pathname).replace(/\/+$/, '');
+    }
+    return URL_PWA_FIXA;
+  }
+  function salvarLinkFixo(raw) {
+    const limpo = String(raw || '').trim().replace(/\/+$/, '');
+    if (!/^https?:\/\/.+/i.test(limpo)) throw new Error('Informe um endereço válido começando com https://');
+    localStorage.setItem(KEY_LINK_FIXO, limpo);
+    return limpo;
+  }
   function linkPwaPermanente() {
     try {
+      const base = obterLinkFixoSalvo();
       const cod = par && window.Conexao && typeof window.Conexao.gerarCodigo === 'function'
         ? window.Conexao.gerarCodigo(par)
         : (location.hash && location.hash.startsWith('#par=') ? location.hash.slice(5) : '');
-      return cod ? `${URL_PWA_FIXA}/#par=${cod}` : `${URL_PWA_FIXA}/`;
+      return cod ? `${base}/#par=${cod}` : `${base}/`;
     } catch (_) { return `${URL_PWA_FIXA}/`; }
   }
   const espOnline = () => {
@@ -898,30 +916,31 @@
       ${bp.alertaBaixa ? `<div class="ponte-bat-alerta" style="margin-top:12px">⚠️ Bateria crítica (${bp.nivel}%). ${bp.pontesTotal > 1 ? `Cluster ${bp.pontesOnline}/${bp.pontesTotal} pronto para assumir!` : `Conecte o ${esc(bp.modelo)} na tomada!`}</div>` : ''}
       <div id="wol-teste-res" class="wol-teste-res" hidden></div>
       <div class="acoes" style="margin-top:16px">
-        ${online ? `<button type="button" class="bt bt-icone-so" data-a="testar-wol-cluster" data-dica="Testar Wake-on-LAN" aria-label="Testar Wake-on-LAN">${I('wol')}</button>` : ''}
-        ${!pcLigado() ? `<button type="button" class="bt bt-icone-so cheio" data-a="ligar" data-dica="Ligar PC à distância" aria-label="Ligar PC à distância">${I('ligar')}</button>` : ''}
+        ${online ? `<button type="button" class="bt" data-a="testar-wol-cluster" data-dica="Testar Wake-on-LAN" aria-label="Testar Wake-on-LAN">${I('wol')}<span>Testar WoL</span></button>` : ''}
+        ${!pcLigado() ? `<button type="button" class="bt cheio" data-a="ligar" data-dica="Ligar PC à distância" aria-label="Ligar PC à distância">${I('ligar')}<span>Ligar PC</span></button>` : ''}
         <button type="button" class="bt" data-folha="nao">Fechar</button>
       </div>`);
   }
 
   function folhaGuiaIphone() {
-    const urlAtual = location.origin + location.pathname;
+    const urlFixa = obterLinkFixoSalvo();
     const ehTemp = /trycloudflare\.com$/i.test(location.hostname);
     folha(`<div class="grande">
         <div class="ico">${I('qrcode')}</div>
         <h3>Instalar como App no iPhone</h3>
         <p class="suave" style="margin:6px 0 0">Tenha o ícone do Gerenciador PC na Tela de Início sem barras do navegador.</p>
       </div>
-      ${ehTemp ? `<div class="ponte-bat-alerta" style="margin:12px 0">⚠️ Este é um link temporário <b>trycloudflare.com</b> (pode dar "servidor não existe" no Safari e muda ao reiniciar). Use sempre o seu link fixo permanente!</div>` : ''}
+      ${ehTemp ? `<div class="ponte-bat-alerta" style="margin:12px 0">⚠️ Você abriu pelo túnel temporário <b>trycloudflare.com</b> (ele cai quando o PC desliga). Use o <b>link fixo permanente</b> abaixo no Safari!</div>` : ''}
       <ol class="guia-iphone-passos">
-        <li>Abra o <b>link fixo</b> no <b>Safari</b> (ou no <b>Chrome</b> no iOS 16.4+).</li>
+        <li>Abra o <b>link fixo permanente</b> abaixo no <b>Safari</b> (ou Chrome no iOS 16.4+).</li>
         <li>Toque no botão <b>Compartilhar</b> (quadrado com seta para cima ⬆️).</li>
         <li>Role e toque em <b>Adicionar à Tela de Início</b> → <b>Adicionar</b>.</li>
         <li>Abra pelo novo ícone <b>PC</b> na sua tela principal e cole o código de pareamento uma única vez.</li>
       </ol>
-      <div class="campo" style="margin-top:10px"><input type="text" id="url-app-fixo" value="${esc(urlAtual)}" readonly aria-label="Endereço do aplicativo"></div>
-      <div class="acoes" style="margin-top:14px">
-        <button type="button" class="bt bt-icone-so cheio" data-a="copiar-url-app" data-dica="Copiar Link do App" aria-label="Copiar Link do App">${I('copiar')}</button>
+      <div class="campo" style="margin-top:10px"><input type="url" id="url-app-fixo" value="${esc(urlFixa)}" placeholder="https://..." aria-label="Endereço fixo do aplicativo"></div>
+      <div class="acoes" style="margin-top:14px;flex-wrap:wrap">
+        <button type="button" class="bt" data-a="salvar-link-fixo" aria-label="Salvar link fixo">${I('ok', 'p')}<span>Salvar link fixo</span></button>
+        <button type="button" class="bt cheio" data-a="copiar-url-app" aria-label="Copiar Link Fixo">${I('copiar', 'p')}<span>Copiar link</span></button>
         <button type="button" class="bt" data-folha="nao">Fechar</button>
       </div>`);
   }
@@ -1076,7 +1095,11 @@
   }
 
   let estadoDesenhado = null;  // estado do PC quando a página foi desenhada
+  let ultimaPaginaRenderizada = null;
   function render() {
+    const mesmaPagina = pagina === ultimaPaginaRenderizada;
+    const scrollAnterior = mesmaPagina ? window.scrollY : 0;
+    ultimaPaginaRenderizada = pagina;
     estadoDesenhado = estadoPC();
     renderNav();
     const pareado = !!(par || (cx && cx.demo));
@@ -1152,6 +1175,9 @@
       }
     }
     pg.montar && pg.montar();
+    if (mesmaPagina && scrollAnterior > 0) {
+      requestAnimationFrame(() => { if (pagina === ultimaPaginaRenderizada) window.scrollTo(0, scrollAnterior); });
+    }
     // Auto-indexação silenciosa de botões do painel na memória do NEXUS
     if (cx && !cx.demo && cx.online && pcLigado()) {
       garantirNexus().then(() => window.GPCNexus && window.GPCNexus.sincronizarBotoesPainel(cx, pagina)).catch(() => { });
@@ -1180,6 +1206,11 @@
         return;
       }
     }
+    if (pagina === 'webcam' || pagina === 'tela') {
+      renderNav();
+      renderTopo();
+      return;
+    }
     if (ps.includes(pagina) && !usuarioEditando()) return render();
     renderNav();
     renderTopo();
@@ -1194,8 +1225,8 @@
       falarSe('A ponte de ligação não enviou sinal recente, mas posso tentar acordar o PC mesmo assim.');
       const resp = await folha(`<div class="grande"><div class="ico">${I('ponte')}</div><h3>Ponte sem sinal recente</h3>
         <div class="suave">Os celulares ponte (Moto G10 / Realme) podem estar em repouso de tela (Doze). Você pode tentar enviar o pacote Wake-on-LAN agora mesmo via MQTT.</div></div>
-        <div class="acoes">${btn('cancelar', 'Cancelar', 'g r', 'data-folha="nao"')}${btn('ligar', 'Tentar ligar agora', 'g r cheio', 'data-folha="forcar"')}</div>`);
-      if (resp !== 'forcar') return;
+        <div class="acoes">${btn('cancelar', 'Cancelar', 'g r', 'data-folha="nao"')}${btn('ligar', 'Tentar ligar agora', 'g r cheio', 'data-folha="ok"')}</div>`);
+      if (!resp) return;
     }
     try {
       await cx.comandoEsp('ligar');
@@ -1466,12 +1497,14 @@
     const sx = camFlip ? -camZoom : camZoom;
     const sy = camZoom;
     const tr = `translate(${camPanX}px, ${camPanY}px) scale(${sx}, ${sy})`;
-    ['#img-cam', '#rtc-video-cam', '#img-cam-fs', '#rtc-video-cam-fs'].forEach(sel => {
+    ['#img-cam', '#img-cam-inicio', '#rtc-video-cam', '#img-cam-fs', '#rtc-video-cam-fs'].forEach(sel => {
       const el = $(sel);
       if (el) el.style.transform = tr;
     });
-    const box = $('#box-cam');
-    if (box) box.classList.toggle('zoom-ativo', camZoom > 1);
+    ['#box-cam', '#box-cam-inicio'].forEach(sel => {
+      const box = $(sel);
+      if (box) box.classList.toggle('zoom-ativo', camZoom > 1);
+    });
   }
 
   function ligarPanZoomCam(containerEl) {
@@ -1578,29 +1611,28 @@
   }
 
   function atualizarEstadoCamDOM(erroMsg) {
-    const imgEl = $('#img-cam');
-    const loadEl = $('#cam-loading');
-    const errEl = $('#cam-erro-box');
+    const imgs = ['#img-cam', '#img-cam-inicio'].map(s => $(s)).filter(Boolean);
+    const loads = ['#cam-loading', '#cam-loading-inicio'].map(s => $(s)).filter(Boolean);
+    const errs = ['#cam-erro-box', '#cam-erro-box-inicio'].map(s => $(s)).filter(Boolean);
     const imgFs = $('#img-cam-fs');
     if (erroMsg) {
       camErroTxt = erroMsg;
-      if (loadEl) loadEl.style.display = 'none';
-      if (errEl) { errEl.style.display = 'flex'; const sp = errEl.querySelector('span'); if (sp) sp.textContent = erroMsg; }
+      loads.forEach(el => { el.style.display = 'none'; });
+      errs.forEach(el => { el.style.display = 'flex'; const sp = el.querySelector('span'); if (sp) sp.textContent = erroMsg; });
       return;
     }
     camErroTxt = '';
     if (camUltima && camUltima.jpeg) {
       const src = 'data:image/jpeg;base64,' + camUltima.jpeg;
       const usandoRtc = camModoFluxo === 'webrtc' && window.WebcamWebRTC && window.WebcamWebRTC.conectado();
-      if (imgEl && !usandoRtc) { imgEl.src = src; imgEl.style.display = 'block'; }
+      imgs.forEach(imgEl => { if (!usandoRtc || imgEl.id === 'img-cam-inicio') { imgEl.src = src; imgEl.style.display = 'block'; } });
       if (imgFs && !usandoRtc) { imgFs.src = src; imgFs.style.display = 'block'; }
-      if (loadEl) loadEl.style.display = 'none';
-      if (errEl) errEl.style.display = 'none';
+      loads.forEach(el => { el.style.display = 'none'; });
+      errs.forEach(el => { el.style.display = 'none'; });
       aplicarTransformCam();
       const resTxt = camUltima.largura ? `${camUltima.largura}x${camUltima.altura} · ` : '';
       const horaTxt = new Date().toLocaleTimeString('pt-BR');
-      const tsEl = $('#cam-ts');
-      if (tsEl) tsEl.textContent = resTxt + horaTxt;
+      ['#cam-ts', '#cam-ts-inicio'].forEach(s => { const tsEl = $(s); if (tsEl) tsEl.textContent = resTxt + horaTxt; });
       const tsFs = $('#cam-fs-ts');
       if (tsFs) tsFs.textContent = resTxt + horaTxt;
     }
@@ -1805,7 +1837,7 @@
             </div>
           </div>
         </div>
-        <div class="painel-cam ${camZoom > 1 ? 'zoom-ativo' : ''}" id="box-cam" data-a="cam-tela-cheia" style="cursor:pointer" title="Toque para abrir em tela cheia">
+        <div class="painel-cam ${camZoom > 1 ? 'zoom-ativo' : ''}" id="box-cam" data-a="cam-tela-cheia" style="cursor:pointer" aria-label="Toque para abrir a webcam em tela cheia">
           <video id="rtc-video-cam" class="cam-video-rtc" autoplay playsinline muted style="display:none"></video>
           <img id="img-cam" alt="Transmissão da Webcam" src="${temImg ? 'data:image/jpeg;base64,' + camUltima.jpeg : ''}" style="display:${temImg ? 'block' : 'none'}">
           <div class="vazio" id="cam-loading" style="padding:48px 16px;display:${temImg || camErroTxt ? 'none' : 'flex'}">
@@ -2019,17 +2051,17 @@
               <button type="button" class="bt bt-icone-so" data-a="cam-fechar" data-dica="Ocultar webcam" aria-label="Ocultar webcam">${I('cancelar')}</button>
             </div>
           </div>
-          <div class="painel-cam" id="box-cam" data-a="cam-tela-cheia" style="cursor:pointer" title="Toque para abrir em tela cheia">
-            <img id="img-cam" alt="Transmissão da Webcam" src="${camUltima && camUltima.jpeg ? 'data:image/jpeg;base64,' + camUltima.jpeg : ''}" style="display:${camUltima && camUltima.jpeg ? 'block' : 'none'}">
-            <div class="vazio" id="cam-loading" style="padding: 36px 0; display:${camUltima && camUltima.jpeg ? 'none' : 'flex'}"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq" style="margin-top:10px">Conectando à câmera…</span></div>
-            <div class="vazio cam-erro-box" id="cam-erro-box" style="padding: 28px 12px; display:none"><span class="suave"></span><button type="button" class="bt cheio" data-a="cam-snap" style="margin-top:8px">${I('recarregar', 'p')}<span>Tentar novamente</span></button></div>
+          <div class="painel-cam" id="box-cam-inicio" data-a="cam-tela-cheia" style="cursor:pointer" aria-label="Toque para abrir a webcam em tela cheia">
+            <img id="img-cam-inicio" alt="Transmissão da Webcam" src="${camUltima && camUltima.jpeg ? 'data:image/jpeg;base64,' + camUltima.jpeg : ''}" style="display:${camUltima && camUltima.jpeg ? 'block' : 'none'}">
+            <div class="vazio" id="cam-loading-inicio" style="padding: 36px 0; display:${camUltima && camUltima.jpeg ? 'none' : 'flex'}"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq" style="margin-top:10px">Conectando à câmera…</span></div>
+            <div class="vazio cam-erro-box" id="cam-erro-box-inicio" style="padding: 28px 12px; display:none"><span class="suave"></span><button type="button" class="bt cheio" data-a="cam-snap" style="margin-top:8px">${I('recarregar', 'p')}<span>Tentar novamente</span></button></div>
             <div class="cam-overlay">
               <div class="linha" style="justify-content: space-between; width: 100%;">
                 <div class="cam-tag">
                   <span class="${camAuto ? 'ponto-vivo' : ''}"></span>
                   <span>${camAuto ? (camFullHD ? 'AO VIVO · FULL HD' : 'AO VIVO') : 'WEBCAM PC'}</span>
                 </div>
-                <div class="cam-tag" id="cam-ts">
+                <div class="cam-tag" id="cam-ts-inicio">
                   ${camUltima ? (camUltima.largura ? `${camUltima.largura}x${camUltima.altura} · ` : '') + new Date((camUltima.ts || Date.now() / 1000) * 1000).toLocaleTimeString('pt-BR') : 'Conectando'}
                 </div>
               </div>
@@ -2068,8 +2100,8 @@
         <section class="cartao vidro c12 atalhos-polegar-box">
           <div class="atalhos-polegar">
             <button type="button" class="atalho-pol icone-so" data-ir="tela" data-dica="Tela 60 FPS" aria-label="Tela 60 FPS">${I('tela')}<span class="pc-rotulo">Tela 60 FPS</span></button>
-            <button type="button" class="atalho-pol icone-so" data-ir="mouse" data-dica="Mouse e Teclado" aria-label="Mouse e Teclado">${I('mouse')}<span class="pc-rotulo">Mouse e Teclado</span></button>
-            <button type="button" class="atalho-pol icone-so" data-ir="webcam" data-dica="Webcam ao Vivo" aria-label="Webcam ao Vivo">${I('camera')}<span class="pc-rotulo">Webcam ao Vivo</span></button>
+            <button type="button" class="atalho-pol icone-so" data-ir="mouse" data-dica="Mouse e Teclado" aria-label="Mouse e Teclado">${I('mouse')}<span class="pc-rotulo">Mouse</span></button>
+            <button type="button" class="atalho-pol icone-so" data-ir="webcam" data-dica="Webcam ao Vivo" aria-label="Webcam ao Vivo">${I('camera')}<span class="pc-rotulo">Webcam</span></button>
             <button type="button" class="atalho-pol icone-so" data-a="ir-setup-3d" data-dica="Setup 3D do PC" aria-label="Setup 3D do PC">${I('saude')}<span class="pc-rotulo">Setup 3D</span></button>
           </div>
         </section>
@@ -2516,9 +2548,10 @@
       }
       const t = telaUltima;
       const ehDemo = !!(cx && cx.demo);
+      const temFotoTela = !!(t && t.jpeg);
       const midiaInicial = ehDemo
         ? telaDemo(telaMonitor)
-        : (t && t.jpeg ? `<img id="img-tela" alt="Tela do PC" src="data:image/jpeg;base64,${t.jpeg}">` : `<img id="img-tela" alt="Tela do PC" style="display:none">${carregando()}`);
+        : `<img id="img-tela" alt="Tela do PC" ${temFotoTela ? `src="data:image/jpeg;base64,${t.jpeg}"` : 'style="display:none"'}>${temFotoTela ? '' : carregando()}`;
       const numMons = Math.max((t && t.monitores) || 0, 3);
       const perf = (window.TelaWebRTC && window.TelaWebRTC.obterPerfil()) || 'equilibrado';
       const modo = (window.TelaWebRTC && window.TelaWebRTC.obterModoControle()) || 'toque';
@@ -5142,10 +5175,12 @@
       <textarea class="campo" id="codigo-par" placeholder="Cole o código de pareamento aqui…" aria-label="Código de pareamento"></textarea>
       <div class="linha" style="width:100%;justify-content:center;flex-wrap:wrap;gap:10px">
         <button type="button" class="bt cheio texto" data-a="parear-codigo" style="padding:0 26px;border-radius:999px">${I('parear')}<span>Conectar PC</span></button>
+        <button type="button" class="bt texto" data-a="ligar-boas-vindas" style="padding:0 20px;border-radius:999px">${I('ligar')}<span>Ligar PC</span></button>
         <button type="button" class="bt texto" data-a="demo" style="padding:0 20px;border-radius:999px">${I('demo')}<span>Modo Demo</span></button>
       </div>
       <div class="bv-dica-pwa">
-        <b>Dica para iPhone (Tela Cheia):</b> abra esta URL fixa no Safari, toque em <b>Compartilhar</b> e escolha <b>Adicionar à Tela de Início</b>. O app abre como nativo e salva seu pareamento para sempre.
+        <b>Dica para iPhone (24h · Liga/Desliga):</b> use sempre o <b>link fixo permanente</b> no Safari (Compartilhar → Adicionar à Tela de Início) para salvar o pareamento e ligar o PC mesmo desligado.
+        <div style="margin-top:8px"><button type="button" class="bt p" data-a="guia-iphone">${I('qrcode', 'p')}<span>Ver / Salvar link fixo</span></button></div>
       </div>`}
     </section>`;
   }
@@ -5596,10 +5631,37 @@
         return;
       }
       case 'guia-iphone': return folhaGuiaIphone();
+      case 'salvar-link-fixo': {
+        const inp = $('#url-app-fixo');
+        try {
+          const salvo = salvarLinkFixo(inp ? inp.value : '');
+          if (inp) inp.value = salvo;
+          aviso('ok', 'Link fixo salvo com sucesso!');
+        } catch (err) { erro(err); }
+        return;
+      }
       case 'copiar-url-app': {
-        const u = location.origin + location.pathname;
+        const inp = $('#url-app-fixo');
+        const u = (inp && /^https?:\/\//i.test(inp.value.trim()) ? inp.value.trim() : obterLinkFixoSalvo());
         try { await navigator.clipboard.writeText(u); aviso('ok', 'Link fixo copiado! Abra no Safari.'); }
-        catch (_) { const inp = $('#url-app-fixo'); if (inp) { inp.select(); document.execCommand('copy'); aviso('ok', 'Link copiado!'); } }
+        catch (_) { if (inp) { inp.select(); document.execCommand('copy'); aviso('ok', 'Link fixo copiado!'); } }
+        return;
+      }
+      case 'ligar-boas-vindas': {
+        const campo = $('#codigo-par');
+        const cod = campo && campo.value ? campo.value.trim() : '';
+        if (cod) {
+          await parearCom(cod);
+          if (cx && !pcLigado()) setTimeout(() => ligar(), 800);
+          return;
+        }
+        if (cx && (par || cx.demo)) return ligar();
+        folha(`<div class="grande"><div class="ico">${I('ligar')}</div><h3>Ligar PC à distância</h3>
+          <div class="suave">Para enviar o sinal Wake-on-LAN pelo navegador, o app precisa do seu <b>código de pareamento</b> salvo uma única vez (ou abra o <b>App Permanente</b> já pareado enviado pelo bot do Telegram).</div></div>
+          <div class="acoes" style="margin-top:14px;flex-wrap:wrap">
+            <button type="button" class="bt cheio" data-a="guia-iphone">${I('qrcode', 'p')}<span>Ver / Salvar link fixo</span></button>
+            <button type="button" class="bt" data-folha="nao">Voltar e colar código</button>
+          </div>`);
         return;
       }
       case 'diagnostico-recursos': return folhaDiagnosticoRecursos();
@@ -5760,7 +5822,39 @@
   }
 
   /* ------------------------------------------------------------------ início */
+  function ativarJanelaUnicaLocal() {
+    if (typeof BroadcastChannel !== 'function') return;
+    if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname || '')) return;
+    if (location.pathname !== '/' && location.pathname !== '/index.html') return;
+    if (new URLSearchParams(location.search).has('demo')) return;
+    try {
+      const ch = new BroadcastChannel('gpc_janela_unica');
+      const meuId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const nascidoEm = Date.now();
+      ch.onmessage = ev => {
+        const d = ev && ev.data;
+        if (!d || d.id === meuId) return;
+        if (d.tipo === 'ping') {
+          ch.postMessage({ tipo: 'ja_aberta', id: meuId, nascidoEm });
+          try { window.focus(); } catch (_) { }
+        } else if (d.tipo === 'ja_aberta' && (Date.now() - nascidoEm) < 2500 && (d.nascidoEm || 0) <= nascidoEm) {
+          try { ch.close(); } catch (_) { }
+          try { window.close(); } catch (_) { }
+        }
+      };
+      ch.postMessage({ tipo: 'ping', id: meuId, nascidoEm });
+      window.addEventListener('beforeunload', () => { try { ch.close(); } catch (_) { } });
+    } catch (_) { }
+  }
+
   async function iniciar() {
+    // Limpa eventuais chaves residuais de log Paho/MQTT em localStorage
+    try {
+      Object.keys(localStorage).forEach(k => {
+        if (/^(Sent:|Received:|Paho)/i.test(k)) localStorage.removeItem(k);
+      });
+    } catch (_) { }
+    ativarJanelaUnicaLocal();
     if (prefs.vozNome) Voz.escolherVoz(prefs.vozNome);
     if (Trava.ativa()) await mostrarTrava();
     try { par = await Trava.ler('par'); chat = (await Trava.ler('chat')) || []; } catch (e) { par = null; chat = []; }
