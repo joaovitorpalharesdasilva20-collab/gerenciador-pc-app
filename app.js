@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.0.0';
+  const VERSAO = '2.1.0';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
@@ -20,7 +20,7 @@
     _scriptsCarregados.set(src, p);
     return p;
   }
-  const garantirTelaWebRTC = () => (window.TelaWebRTC && window.WebcamWebRTC) ? Promise.resolve() : carregarScript('tela_webrtc.js?v=10');
+  const garantirTelaWebRTC = () => (window.TelaWebRTC && window.WebcamWebRTC) ? Promise.resolve() : carregarScript('tela_webrtc.js?v=11');
   const garantirHardware2D = () => window.Hardware2D ? Promise.resolve() : carregarScript('hardware2d.js?v=7');
   async function garantirHardware3D() {
     if (window.Hardware3D) return;
@@ -643,11 +643,35 @@
     return ESTADOS[e.estado] ? e.estado : 'sem_sinal';
   }
   const pcLigado = () => estadoPC() === 'ligado';
+  const URL_PWA_FIXA = 'https://joaovitorpalharesdasilva20-collab.github.io/gerenciador-pc-app';
+  function linkPwaPermanente() {
+    try {
+      const cod = par && window.Conexao && typeof window.Conexao.gerarCodigo === 'function'
+        ? window.Conexao.gerarCodigo(par)
+        : (location.hash && location.hash.startsWith('#par=') ? location.hash.slice(5) : '');
+      return cod ? `${URL_PWA_FIXA}/#par=${cod}` : `${URL_PWA_FIXA}/`;
+    } catch (_) { return `${URL_PWA_FIXA}/`; }
+  }
   const espOnline = () => {
     if (!cx) return false;
+    if (cx.demo) return true;
     const agoraS = Date.now() / 1000;
-    if (cx.esp && cx.esp.online && (cx.demo || agoraS - (cx.esp.ts || 0) < 180)) return true;
-    if (cx.espNos && Object.values(cx.espNos).some(n => n && n.online && (cx.demo || agoraS - Number(n.ts || 0) < 180))) return true;
+    const normTs = v => { const n = Number(v || 0); return n > 1e12 ? n / 1000 : n; };
+    if (cx.esp && cx.esp.online) {
+      const ts = normTs(cx.esp.ts || cx.esp.bateria_ts || 0);
+      if (ts === 0 || (agoraS - ts) < 600) return true;
+    }
+    if (cx.espNos && Object.values(cx.espNos).some(n => {
+      if (!n || !n.online) return false;
+      const ts = normTs(n.ts || n.bateria_ts || 0);
+      return ts === 0 || (agoraS - ts) < 600;
+    })) return true;
+    const pb = (cx.resumo && cx.resumo.ponte_bateria) || (cx.estado && cx.estado.ponte_bateria);
+    if (pb) {
+      const tsPb = normTs(pb.ts || pb.timestamp || 0);
+      if (tsPb > 0 && (agoraS - tsPb) < 600) return true;
+      if (Array.isArray(pb.pontes) && pb.pontes.some(p => p && p.online)) return true;
+    }
     return false;
   };
 
@@ -1167,19 +1191,19 @@
     const e = estadoPC();
     if (e === 'ligado') { aviso('ok', 'O PC já está ligado'); falarSe('O PC já está ligado.'); return; }
     if (!espOnline()) {
-      falarSe('A ponte de ligação está offline, então não consigo ligar o PC à distância.');
-      await folha(`<div class="grande"><div class="ico">${I('ponte')}</div><h3>Ponte de ligação offline</h3>
-        <div class="suave">Para ligar o PC desligado ou hibernado é preciso a placa ESP32 instalada nele (veja o guia em LEIA-ME, parte 4). Ela precisa estar na tomada e conectada ao Wi-Fi.</div></div>
-        <div class="acoes">${btn('manual', 'Manual', 'g r', 'data-ir="manual"')}${btn('ok', 'Entendi', 'g r cheio', 'data-folha="ok"')}</div>`);
-      return;
+      falarSe('A ponte de ligação não enviou sinal recente, mas posso tentar acordar o PC mesmo assim.');
+      const resp = await folha(`<div class="grande"><div class="ico">${I('ponte')}</div><h3>Ponte sem sinal recente</h3>
+        <div class="suave">Os celulares ponte (Moto G10 / Realme) podem estar em repouso de tela (Doze). Você pode tentar enviar o pacote Wake-on-LAN agora mesmo via MQTT.</div></div>
+        <div class="acoes">${btn('cancelar', 'Cancelar', 'g r', 'data-folha="nao"')}${btn('ligar', 'Tentar ligar agora', 'g r cheio', 'data-folha="forcar"')}</div>`);
+      if (resp !== 'forcar') return;
     }
     try {
       await cx.comandoEsp('ligar');
       ligandoAte = Date.now() + 180000;
-      aviso('ligar', 'Ligando o PC…');
+      aviso('ligar', 'Ligando o PC (Wake-on-LAN enviado)…');
       falarSe('Ligando a máquina.');
       render();
-      const fim = setTimeout(() => { if (ligandoAte) { ligandoAte = 0; aviso('alerta', 'O PC não respondeu em 3 minutos. Confira a ponte e a energia.', 7000); render(); } }, 180000);
+      const fim = setTimeout(() => { if (ligandoAte) { ligandoAte = 0; aviso('alerta', 'O PC não respondeu em 3 minutos. Confira o Wi-Fi da ponte e a energia.', 7000); render(); } }, 180000);
       const sair = cx.on('estado', st => {
         if (st.estado === 'ligado') { ligandoAte = 0; clearTimeout(fim); sair(); aviso('ok', 'PC ligado'); falarSe('Máquina ligada.'); render(); }
       });
@@ -2033,6 +2057,14 @@
           </div>
         </section>
         ${camAtiva ? camSecao : ''}
+        ${/trycloudflare\.com$/i.test(location.hostname || '') ? `
+        <section class="cartao vidro c12 banner-pwa-fixo" role="note">
+          <div style="flex:1;min-width:200px">
+            <div style="font-weight:700;font-size:0.9rem">⚡ Você está no túnel temporário</div>
+            <div class="peq suave" style="margin-top:2px">Este endereço cai quando o PC desliga. Use o <b>App Permanente</b> no Safari para conseguir <b>Ligar</b> o PC 24h!</div>
+          </div>
+          <a class="bt p cheio" href="${esc(linkPwaPermanente())}" style="text-decoration:none;flex-shrink:0">🌐 Abrir App 24h</a>
+        </section>` : ''}
         <section class="cartao vidro c12 atalhos-polegar-box">
           <div class="atalhos-polegar">
             <button type="button" class="atalho-pol icone-so" data-ir="tela" data-dica="Tela 60 FPS" aria-label="Tela 60 FPS">${I('tela')}<span class="pc-rotulo">Tela 60 FPS</span></button>
@@ -2590,6 +2622,8 @@
         }
         if (window.TelaWebRTC && cx && !cx.demo) {
           telaAuto = true;
+          // Primeiro frame instantâneo (<1s) enquanto o handshake WebRTC negocia em paralelo
+          if (!telaUltima && !telaBuscando) capturarTela();
           window.TelaWebRTC.conectar(cx, vAtual, {
             monitor: telaMonitor,
             perfil: window.TelaWebRTC.obterPerfil(),
@@ -2619,14 +2653,16 @@
   async function capturarTela() {
     telaBuscando = true;
     try {
-      const larg = telaMonitor === 0 ? 2048 : (ehFormatoPC() ? 1280 : 960);
-      telaUltima = await cx.pedir('tela', { monitor: telaMonitor, largura: larg, qualidade: telaAuto ? 50 : 62 }, { tempo: 10000 });
+      const larg = telaMonitor === 0 ? 2400 : (ehFormatoPC() ? 1600 : 1440);
+      const qual = telaMonitor === 0 ? 72 : (ehFormatoPC() ? 76 : 74);
+      telaUltima = await cx.pedir('tela', { monitor: telaMonitor, largura: larg, qualidade: qual }, { tempo: 10000 });
       const imgEl = $('#img-tela');
+      const vRtc = document.querySelector('#rtc-video-tela');
+      const rtcPintando = Boolean(vRtc && !vRtc.classList.contains('rtc-carregando') && vRtc.videoWidth > 0);
       if (imgEl && telaUltima && telaUltima.jpeg) {
         imgEl.src = `data:image/jpeg;base64,${telaUltima.jpeg}`;
-        imgEl.style.display = 'block';
-        const carr = document.querySelector('#visor .carregando');
-        if (carr) carr.remove();
+        if (!rtcPintando) imgEl.style.display = 'block';
+        document.querySelectorAll('#visor .carregando').forEach(el => el.remove());
       } else if (pagina === 'tela' && cx && cx.demo) {
         const palco = $('#crd-palco');
         if (palco) palco.innerHTML = telaDemo(telaMonitor);
@@ -4787,29 +4823,29 @@
           </div>
         </div>
 
-        <div class="lista" style="max-height:54vh; overflow-y:auto; padding-right:4px;">
+        <div class="lista proc-diag-lista">
           ${procs.map((p) => {
             const badgeClass = p.categoria === 'sistema' ? 'badge-sistema' : p.categoria === 'atencao' ? 'badge-atencao' : 'badge-seguro';
             const sugestaoClass = p.categoria;
             const ehSeguro = p.pode_encerrar;
 
             return `
-              <div class="item" style="flex-direction:column; align-items:stretch; gap:6px; padding:12px 14px;">
-                <div class="linha sep" style="width:100%;">
-                  <div class="meio">
-                    <div class="linha" style="gap:8px; flex-wrap:wrap;">
-                      <b>${esc(p.nome)}</b>
-                      <span class="${badgeClass}">${esc(p.badge)}</span>
-                      <span class="peq suave">(${esc(p.nome_exe)}${p.pids.length > 1 ? ` · ${p.pids.length} instâncias` : ''})</span>
+              <div class="item proc-diag-item">
+                <div class="proc-diag-topo">
+                  <div class="proc-diag-cab">
+                    <div class="proc-diag-titulo-linha">
+                      <b class="proc-diag-nome">${esc(p.nome)}</b>
+                      <span class="${badgeClass} proc-diag-badge">${esc(p.badge)}</span>
                     </div>
+                    <span class="proc-diag-exe">(${esc(p.nome_exe)}${p.pids.length > 1 ? ` · ${p.pids.length} instâncias` : ''})</span>
                   </div>
-                  <div class="linha" style="gap:10px;">
-                    <div style="text-align:right;">
+                  <div class="proc-diag-met">
+                    <div class="proc-diag-nums">
                       <div style="font-weight:700; font-size:14px;">${bytes(p.mem)}</div>
                       <div class="peq suave">${p.mem_pct}% RAM · ${p.cpu}% CPU</div>
                     </div>
                     ${ehSeguro ? `
-                      <button class="bt p" data-encerrar-nome="${esc(p.nome_exe)}" data-encerrar-titulo="${esc(p.nome)}" data-pids="${p.pids.join(',')}" style="color:var(--alerta); border-color:rgba(239,68,68,0.3);">
+                      <button class="bt p" data-encerrar-nome="${esc(p.nome_exe)}" data-encerrar-titulo="${esc(p.nome)}" data-pids="${p.pids.join(',')}" style="color:var(--alerta); border-color:rgba(239,68,68,0.3); flex-shrink:0;">
                         ${I('cancelar', 'p')}<span>Encerrar</span>
                       </button>
                     ` : ''}

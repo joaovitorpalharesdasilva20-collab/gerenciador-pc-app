@@ -323,7 +323,7 @@
     const v = estado.videoEl;
     const visor = estado.visor;
     if (!v || !visor) return;
-    if (!estado.roiAtivo || estado.monitor !== 0) {
+    if (!estado.roiAtivo) {
       v.style.position = '';
       v.style.left = '';
       v.style.top = '';
@@ -344,14 +344,17 @@
 
   function agendarAtualizacaoRoi() {
     clearTimeout(estado.roiTimer);
-    if (!estado.conectado || estado.monitor !== 0 || !estado.visor) return;
+    if (!estado.conectado || !estado.visor) return;
     estado.roiTimer = setTimeout(() => {
-      if (!estado.conectado || estado.monitor !== 0 || !estado.visor) return;
-      if (vp.scale < 2.2) {
+      if (!estado.conectado || !estado.visor) return;
+      const ehPano = estado.monitor === 0;
+      const limReset = ehPano ? 1.85 : 1.35;
+      const limAtivar = ehPano ? 2.2 : 1.55;
+      if (vp.scale < limReset) {
         if (estado.roiAtivo) enviarControle({ t: 'roi', reset: true });
         return;
       }
-      if (vp.scale < 2.6) return;
+      if (vp.scale < limAtivar) return;
       const { vw, vh, baseW, baseH, baseOffX, baseOffY } = obterDimensoesBase(estado.visor);
       const visX0 = ((-vp.tx) / vp.scale - baseOffX) / baseW;
       const visY0 = ((-vp.ty) / vp.scale - baseOffY) / baseH;
@@ -369,7 +372,7 @@
         return; // janela atual ainda está totalmente coberta pelo recorte HD ativo
       }
       enviarControle({ t: 'roi', x0: +x0.toFixed(4), y0: +y0.toFixed(4), x1: +x1.toFixed(4), y1: +y1.toFixed(4) });
-    }, 280);
+    }, 240);
   }
 
   async function colarDoCelularNoPC(textoOpcional) {
@@ -1036,7 +1039,17 @@
     video.muted = !estado.audioAtivo;
     video.tabIndex = 0;
     video.setAttribute('aria-label', 'Transmissão ao vivo WebRTC da tela do PC');
+    const limparCarregando = () => {
+      visor.querySelectorAll('.carregando').forEach(el => el.remove());
+      const imgAnt = visor.querySelector('#img-tela');
+      if (imgAnt) imgAnt.style.display = 'none';
+      video.classList.remove('rtc-carregando');
+      aplicarTransformViewport(false);
+    };
+    video.classList.add('rtc-carregando');
     video.addEventListener('loadedmetadata', () => aplicarTransformViewport(false));
+    video.addEventListener('loadeddata', limparCarregando);
+    video.addEventListener('playing', limparCarregando);
 
     palco.prepend(video);
     estado.videoEl = video;
@@ -1101,8 +1114,7 @@
     visor.classList.add('rtc-modo');
     atualizarBadge('⚡ Conectando…', 'conectando');
 
-    const imgAntiga = visor.querySelector('#img-tela');
-    if (imgAntiga) imgAntiga.style.display = 'none';
+    // Mantém #img-tela visível durante o handshake WebRTC (primeiro frame instantâneo) e oculta ao pintar o vídeo ao vivo!
 
     const { iceServers, turnLocal: turn, ehLocal } = await montarIceServers(cx);
     if (!estado.conectando) return false;
@@ -1153,7 +1165,7 @@
         if (d.t === 'pong' && d.ts) {
           estado.ultimoRtt = Math.max(1, Math.round(performance.now() - d.ts));
         } else if (d.t === 'roi_ack') {
-          if (d.ativo && d.x1 > d.x0 && d.y1 > d.y0) {
+          if (!d.reset && (d.ativo !== false) && d.x1 > d.x0 && d.y1 > d.y0) {
             estado.roiAtivo = { x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1 };
           } else {
             estado.roiAtivo = null;

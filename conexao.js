@@ -371,12 +371,41 @@
       throw new Error('Tempo esgotado');
     }
 
+    async _garantirMqtt(tempoMs) {
+      const limite = tempoMs || 6000;
+      if (this.mqttOnline && this.cliente && typeof this.cliente.isConnected === 'function' && this.cliente.isConnected()) {
+        return true;
+      }
+      if (!this.cliente) {
+        await this.conectar();
+      } else {
+        try {
+          if (typeof this.cliente.isConnected === 'function' && !this.cliente.isConnected()) {
+            const p = this.par;
+            this.cliente.connect({
+              useSSL: p.t !== false, userName: p.u, password: p.s,
+              keepAliveInterval: 30, timeout: 20, cleanSession: true, reconnect: true
+            });
+          }
+        } catch (_) { }
+      }
+      const inicio = Date.now();
+      while (Date.now() - inicio < limite) {
+        if (this.mqttOnline && this.cliente && typeof this.cliente.isConnected === 'function' && this.cliente.isConnected()) {
+          return true;
+        }
+        await new Promise(r => setTimeout(r, 180));
+      }
+      return Boolean(this.mqttOnline && this.cliente && typeof this.cliente.isConnected === 'function' && this.cliente.isConnected());
+    }
+
     async comandoEsp(acao, extra) {
-      if (!this.online) throw new Error('Sem conexão com o servidor');
+      const mqttOk = await this._garantirMqtt(6000);
+      if (!mqttOk) throw new Error('Sem conexão MQTT com a ponte de ligação. Verifique a internet ou use o App Permanente.');
       const p = JSON.stringify(Object.assign({}, extra || {}, { acao, ts: Math.floor(Date.now() / 1000), id: aleatorio(6) }));
       const s = Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', this.chaveEsp, enc.encode(p))), x => x.toString(16).padStart(2, '0')).join('');
       const msg = new Paho.Message(JSON.stringify({ p, s }));
-      msg.destinationName = this.t('esp/cmd'); msg.qos = 0;
+      msg.destinationName = this.t('esp/cmd'); msg.qos = 1;
       this.cliente.send(msg);
     }
 

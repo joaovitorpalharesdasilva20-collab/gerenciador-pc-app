@@ -242,6 +242,7 @@ input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border-radius: 
 
 /* ------------------------------------------------------------ listas */
 .lista { display: flex; flex-direction: column; gap: 8px; }
+.lista > .item { flex-shrink: 0; }
 .item { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; border-radius: var(--raio-m); background: var(--branco-05); border: 1px solid var(--borda); min-height: 62px; }
 .item .meio { flex: 1; min-width: 0; }
 .item .meio b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
@@ -2388,6 +2389,11 @@ body.modo-crd #pagina {
   border-radius: 0 !important;
   background: transparent !important;
   pointer-events: none;
+}
+.crd-palco > .rtc-video.rtc-carregando {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
 }
 .crd-pop {
   position: absolute;
@@ -4693,6 +4699,113 @@ html[data-modo="claro"][data-formato="pc"] #trilho .nav.ativo {
   background: rgba(var(--ds), 0.14);
   color: var(--branco);
   box-shadow: inset 0 0 0 1px rgba(var(--ds), 0.34);
+}
+
+/* ------------------------------------------------------------ modal diagnóstico recursos (zero sobreposição iOS Safari) */
+.proc-diag-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 54vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 4px;
+}
+.proc-diag-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 12px 14px;
+  min-height: auto;
+  flex-shrink: 0;
+}
+.proc-diag-topo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.proc-diag-cab {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.proc-diag-titulo-linha {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.proc-diag-item .proc-diag-nome {
+  display: inline;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  word-break: break-word;
+  font-weight: 700;
+  font-size: 0.96rem;
+  line-height: 1.25;
+}
+.proc-diag-item .proc-diag-badge {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.proc-diag-item .proc-diag-exe {
+  display: block;
+  white-space: normal;
+  word-break: break-all;
+  font-size: 0.78rem;
+  color: var(--branco-60);
+  line-height: 1.25;
+}
+.proc-diag-met {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: 1 1 100%;
+  padding-top: 6px;
+  border-top: 1px solid var(--borda);
+}
+@media (min-width: 640px) {
+  .proc-diag-met {
+    flex: 0 0 auto;
+    justify-content: flex-end;
+    padding-top: 0;
+    border-top: 0;
+  }
+}
+.proc-diag-nums {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+@media (min-width: 640px) {
+  .proc-diag-nums { text-align: right; }
+}
+.proc-diag-item .sugestao-box {
+  margin-top: 0;
+  line-height: 1.4;
+  white-space: normal;
+  word-break: break-word;
+}
+.banner-pwa-fixo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: var(--raio-m);
+  border: 1px solid rgba(var(--ds), 0.35);
+  background: rgba(var(--ds), 0.09);
 }
 
 
