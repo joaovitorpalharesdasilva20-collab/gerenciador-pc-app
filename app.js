@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.2.0';
+  const VERSAO = '2.3.0';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
@@ -2304,7 +2304,8 @@
         ${htmlBannerSaudeTempoReal(cx && cx.resumo, s)}
         <section class="cartao vidro c4">${cab('pontuacao', 'Pontuação de saúde')}
           <div class="col" style="align-items:center" data-sl="saude-anel">${anel(s.pontuacao, 150, 12, s.pontuacao)}</div>
-          <div class="col" style="margin-top:14px">${alertas}</div></section>
+          <div class="col" style="margin-top:14px">${alertas}</div>
+          <div style="margin-top:12px"><button type="button" class="bt p cheio" style="width:100%" data-a="abrir-setup-links">${I('parear', 'p')}<span>Compartilhar Meu Setup (PDF / Links)</span></button></div></section>
         <section class="cartao vidro c8">${cab('cpu', 'Processador', `<span class="suave peq">${esc(s.processador || '')}</span>`)}
           <div class="linha sep" style="align-items:flex-end">
             <div class="num g"><span data-sl="cpu-uso">${n1(s.cpu.uso)}</span><small>%</small></div>
@@ -3999,12 +4000,358 @@
   }
 
   let relatorio = null;
+  let relatorioAba = 'setup'; // 'setup' | 'saude'
+  let setupDados = null;
+  let setupBuscando = false;
+  let setupAlterado = false;
+
+  const SETUP_CATS = [
+    ['hardware', 'Hardware do PC'],
+    ['monitores', 'Monitores'],
+    ['perifericos', 'Periféricos & Áudio'],
+    ['setup_fisico', 'Gabinete, Fonte & Setup Físico']
+  ];
+  const SETUP_LOJAS = [
+    ['', 'Usar loja padrão'],
+    ['shopee', 'Shopee'],
+    ['mercadolivre', 'Mercado Livre'],
+    ['amazon', 'Amazon'],
+    ['kabum', 'KaBuM!'],
+    ['magalu', 'Magalu'],
+    ['aliexpress', 'AliExpress']
+  ];
+
+  async function pedirSetup(acao, args) {
+    if (!cx) throw new Error('Sem conexão com o PC');
+    if (cx.demo) {
+      if (cx.pedirWebrtc) return cx.pedirWebrtc(acao, args || {});
+      return cx.pedir(acao, args || {});
+    }
+    // Tenta primeiro via servico_webrtc (porta 8767 + MQTT criptografado — funciona imediato sem precisar reiniciar EXE)
+    if (cx.pedirWebrtc) {
+      try {
+        const r = await cx.pedirWebrtc(acao, args || {}, { tempo: 22000 });
+        if (r && !r.erro) return r;
+      } catch (_) { }
+    }
+    return cx.pedir(acao, args || {}, { tempo: 22000 });
+  }
+
+  async function carregarSetupPC(forcarRescan) {
+    if (!cx || setupBuscando) return;
+    if (!pcLigado() && !cx.demo) return;
+    setupBuscando = true;
+    try {
+      const r = await pedirSetup(forcarRescan ? 'setup_redetectar' : 'setup_obter', { rescan: !!forcarRescan });
+      if (r && r.ok) {
+        setupDados = r;
+        setupAlterado = false;
+        if (forcarRescan) aviso('ok', `Hardware escaneado: ${r.total_pecas || (r.pecas || []).length} peça(s) encontradas!`);
+      } else if (r && r.erro) {
+        erro(r.erro);
+      }
+    } catch (e) { erro(e); }
+    finally {
+      setupBuscando = false;
+      if (pagina === 'relatorio') render();
+    }
+  }
+
+  function lerConfigSetupDoDOM() {
+    if (!setupDados) return;
+    const g = id => { const el = $(id); return el ? el.value : null; };
+    const tit = g('#setup-titulo'); if (tit !== null) setupDados.titulo_setup = tit;
+    const aut = g('#setup-autor'); if (aut !== null) setupDados.autor = aut;
+    const lp = g('#setup-loja-padrao'); if (lp !== null) setupDados.loja_padrao = lp;
+    const av = $('#setup-aviso-af'); if (av) setupDados.mostrar_aviso_afiliado = !!av.checked;
+    setupDados.afiliados = Object.assign({}, setupDados.afiliados || {}, {
+      shopee_id: g('#setup-shopee-id') ?? (setupDados.afiliados && setupDados.afiliados.shopee_id) ?? '',
+      shopee_sub_id: g('#setup-shopee-sub') ?? (setupDados.afiliados && setupDados.afiliados.shopee_sub_id) ?? 'setup_pc',
+      amazon_tag: g('#setup-amazon-tag') ?? (setupDados.afiliados && setupDados.afiliados.amazon_tag) ?? '',
+      ml_tag: g('#setup-ml-tag') ?? (setupDados.afiliados && setupDados.afiliados.ml_tag) ?? ''
+    });
+  }
+
+  async function salvarSetupPC(silencioso) {
+    if (!setupDados) return false;
+    lerConfigSetupDoDOM();
+    try {
+      const r = await pedirSetup('setup_salvar', { dados: setupDados });
+      if (r && r.ok) {
+        setupDados = r;
+        setupAlterado = false;
+        if (!silencioso) aviso('ok', 'Setup e links de afiliado salvos!');
+        if (pagina === 'relatorio') render();
+        return true;
+      }
+      erro((r && r.erro) || 'Não foi possível salvar o setup.');
+      return false;
+    } catch (e) { erro(e); return false; }
+  }
+
+  async function exportarPdfSetup(tema) {
+    if (setupAlterado) await salvarSetupPC(true);
+    aviso('relatorio', `Gerando PDF clicável (${tema === 'escuro' ? 'Dark Tech' : 'Claro'})…`);
+    try {
+      const r = await pedirSetup('setup_pdf', { tema: tema || 'claro' });
+      if (!r || !r.pdf_b64) throw new Error((r && r.erro) || 'Falha ao gerar PDF do setup');
+      const bin = atob(r.pdf_b64);
+      const bytesArr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytesArr[i] = bin.charCodeAt(i);
+      const blob = new Blob([bytesArr], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = r.nome_arquivo || `Meu_Setup_${tema || 'claro'}.pdf`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      aviso('ok', `PDF pronto com ${r.total_links || 0} botões clicáveis!`);
+    } catch (e) { erro(e); }
+  }
+
+  async function copiarTextoSetup(formato) {
+    if (setupAlterado) await salvarSetupPC(true);
+    try {
+      const r = await pedirSetup('setup_texto', { formato: formato || 'whatsapp' });
+      if (!r || !r.texto) throw new Error((r && r.erro) || 'Falha ao gerar texto');
+      let copiou = false;
+      try {
+        await navigator.clipboard.writeText(r.texto);
+        copiou = true;
+      } catch (_) { }
+      if (copiou) {
+        aviso('ok', `Texto (${formato === 'social' ? 'YouTube / TikTok' : 'WhatsApp'}) copiado! Cole onde quiser.`);
+      } else {
+        await folha(`<div class="grande"><div class="ico">${I('copiar')}</div><h3>Texto pronto do seu Setup</h3></div>
+          <textarea class="campo" id="setup-txt-copia" style="min-height:220px;margin-top:10px;font-family:monospace;font-size:12px" readonly>${esc(r.texto)}</textarea>
+          <div class="acoes" style="margin-top:12px"><button type="button" class="bt cheio" data-folha="ok">Fechar</button></div>`, rEl => {
+          const tx = rEl.querySelector('#setup-txt-copia');
+          if (tx) tx.select();
+        });
+      }
+    } catch (e) { erro(e); }
+  }
+
+  async function folhaAdicionarItemSetup() {
+    const presets = ['Gabinete', 'Fonte (PSU)', 'Water Cooler', 'Air Cooler', 'Teclado', 'Mouse', 'Headset', 'Microfone', 'Cadeira', 'Mesa', 'Deskpad', 'Iluminação'];
+    const ok = await folha(`<div class="grande"><div class="ico">${I('parear')}</div><h3>Adicionar item do Setup</h3>
+      <p class="suave peq" style="margin:4px 0 0">Cadastre peças físicas sem chip USB (gabinete, fonte, cooler, cadeira, periféricos) e o link de afiliado.</p></div>
+      <div class="chips" style="margin:12px 0;gap:6px">${presets.map(pr => `<button type="button" class="bt p" data-setup-preset="${esc(pr)}">${esc(pr)}</button>`).join('')}</div>
+      <div class="col" style="gap:10px">
+        <input type="text" class="campo" id="setup-novo-tipo" placeholder="Tipo (ex.: Gabinete, Fonte, Cadeira)" value="Gabinete">
+        <input type="text" class="campo" id="setup-novo-nome" placeholder="Nome / Modelo exato (ex.: Fonte Corsair CX650 650W)">
+        <input type="text" class="campo" id="setup-novo-det" placeholder="Detalhe opcional (ex.: 80 Plus Bronze · PFC Ativo)">
+        <select class="campo" id="setup-novo-loja">${SETUP_LOJAS.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select>
+        <input type="url" class="campo" id="setup-novo-link" placeholder="Cole seu link de afiliado exato (opcional — vazio usa fallback)">
+      </div>
+      <div class="acoes" style="margin-top:14px">${btn('cancelar', 'Cancelar', 'g r', 'data-folha="nao"')}${btn('ok', 'Adicionar ao Setup', 'g r cheio', 'data-folha="sim"')}</div>`, raiz => {
+      raiz.querySelectorAll('[data-setup-preset]').forEach(b => {
+        b.addEventListener('click', () => {
+          const inpT = raiz.querySelector('#setup-novo-tipo');
+          if (inpT) inpT.value = b.dataset.setupPreset || '';
+          const inpN = raiz.querySelector('#setup-novo-nome');
+          if (inpN) inpN.focus();
+        });
+      });
+    });
+    if (!ok) return;
+    const tipo = ($('#setup-novo-tipo') && $('#setup-novo-tipo').value.trim()) || 'Item do Setup';
+    const nome = ($('#setup-novo-nome') && $('#setup-novo-nome').value.trim()) || '';
+    if (!nome) return erro('Informe o nome/modelo do item.');
+    const detalhe = ($('#setup-novo-det') && $('#setup-novo-det').value.trim()) || '';
+    const loja = ($('#setup-novo-loja') && $('#setup-novo-loja').value) || '';
+    const link_manual = ($('#setup-novo-link') && $('#setup-novo-link').value.trim()) || '';
+    if (!setupDados) setupDados = { pecas: [] };
+    setupDados.pecas = setupDados.pecas || [];
+    setupDados.pecas.push({
+      id: 'man_' + Date.now(),
+      categoria: 'setup_fisico',
+      tipo,
+      nome,
+      detalhe,
+      origem: 'manual',
+      incluir: true,
+      loja,
+      link_manual
+    });
+    await salvarSetupPC(false);
+  }
+
+  function htmlMeuSetupLinks() {
+    if (setupBuscando && !setupDados) return `<section class="cartao vidro">${carregando()}</section>`;
+    if (!setupDados) {
+      return `<section class="cartao vidro"><div class="vazio">${I('saude', 'gg')}<span>Escaneando configuração do seu PC…</span><button type="button" class="bt cheio" data-a="setup-rescan">${I('recarregar', 'p')}<span>Detectar agora</span></button></div></section>`;
+    }
+    const d = setupDados;
+    const pecas = d.pecas || [];
+    const af = d.afiliados || {};
+    const ativas = pecas.filter(p => p.incluir !== false).length;
+    const curadas = pecas.filter(p => p.link_resolvido && p.link_resolvido.curado).length;
+
+    const blocosCat = SETUP_CATS.map(([catKey, catNome]) => {
+      const itens = pecas.map((p, idx) => ({ p, idx })).filter(x => (x.p.categoria || 'setup_fisico') === catKey);
+      if (!itens.length && catKey !== 'setup_fisico') return '';
+      return `<div class="setup-cat-bloco">
+        <div class="linha sep" style="margin-bottom:8px">
+          <b class="setup-cat-tit">${esc(catNome)} (${itens.length})</b>
+          ${catKey === 'setup_fisico' ? `<button type="button" class="bt p cheio" data-a="setup-add-item">${I('ok', 'p')}<span>+ Adicionar item</span></button>` : ''}
+        </div>
+        ${itens.length ? `<div class="lista">${itens.map(({ p, idx }) => {
+          const lk = p.link_resolvido || { url: '#', loja_nome: 'Shopee', botao: 'Ver na Shopee', curado: false };
+          const inc = p.incluir !== false;
+          return `<div class="item setup-item ${inc ? '' : 'setup-item-off'}">
+            <div class="setup-item-topo">
+              <label class="setup-chk-lbl" title="Incluir na exportação">
+                <input type="checkbox" class="setup-chk-incluir" data-idx="${idx}" ${inc ? 'checked' : ''}>
+                <span class="setup-tipo-tag">${esc(p.tipo || 'Item')}</span>
+              </label>
+              <div class="linha" style="gap:6px;flex-wrap:wrap">
+                <span class="chip setup-badge-link ${lk.curado ? 'on' : ''}">${lk.curado ? '✅ Link curado' : '⚡ Auto · ' + esc(lk.loja_nome)}</span>
+                <a class="bt p" href="${esc(lk.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">${I('abrir', 'p')}<span>Abrir</span></a>
+                ${p.origem === 'manual' ? `<button type="button" class="bt p setup-bt-del" data-idx="${idx}" style="color:var(--alerta)" aria-label="Remover item">${I('cancelar', 'p')}</button>` : ''}
+              </div>
+            </div>
+            <input type="text" class="campo setup-inp-nome" data-idx="${idx}" value="${esc(p.nome || '')}" placeholder="Nome da peça" aria-label="Nome da peça">
+            ${p.detalhe ? `<div class="peq suave">${esc(p.detalhe)}</div>` : ''}
+            <div class="setup-link-row">
+              <select class="campo setup-sel-loja" data-idx="${idx}" aria-label="Loja de afiliado">
+                ${SETUP_LOJAS.map(([v, l]) => `<option value="${v}" ${(p.loja || '') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}
+              </select>
+              <input type="url" class="campo setup-inp-link" data-idx="${idx}" value="${esc(p.link_manual || '')}" placeholder="Cole seu link de afiliado exato (Shopee, ML /sec/, Amazon) — vazio usa fallback" aria-label="Link de afiliado da peça">
+            </div>
+          </div>`;
+        }).join('')}</div>` : `<div class="suave peq" style="padding:10px 4px">Nenhum item físico cadastrado ainda. Toque em <b>+ Adicionar item</b> para incluir Gabinete, Fonte, Water Cooler, Mesa ou Cadeira.</div>`}
+      </div>`;
+    }).join('');
+
+    return `<div class="col" style="gap:12px">
+      <section class="cartao vidro">
+        <div class="linha sep" style="flex-wrap:wrap;gap:10px;margin-bottom:12px">
+          <div>
+            <h3 style="margin:0;font-size:1.15rem">${esc(d.titulo_setup || 'Meu Setup PC')}</h3>
+            <div class="peq suave" style="margin-top:2px">${ativas} peça(s) ativas · ${curadas} link(s) curado(s) · Fallback: <b>${esc((d.loja_padrao || 'shopee').toUpperCase())}</b></div>
+          </div>
+          <div class="linha" style="gap:8px;flex-wrap:wrap">
+            <button type="button" class="bt p" data-a="setup-rescan">${I('recarregar', 'p')}<span>Re-escanear PC</span></button>
+            <button type="button" class="bt p" data-a="setup-add-item">${I('ok', 'p')}<span>+ Item físico</span></button>
+          </div>
+        </div>
+        <div class="setup-export-grid">
+          <button type="button" class="bt cheio" data-a="setup-pdf-claro">${I('relatorio', 'p')}<span>PDF Claro (Clicável)</span></button>
+          <button type="button" class="bt" data-a="setup-pdf-escuro">${I('relatorio', 'p')}<span>PDF Dark Tech</span></button>
+          <button type="button" class="bt" data-a="setup-txt-wa">${I('copiar', 'p')}<span>Texto WhatsApp</span></button>
+          <button type="button" class="bt" data-a="setup-txt-social">${I('copiar', 'p')}<span>YouTube / TikTok</span></button>
+        </div>
+        <details class="setup-cfg-det" style="margin-top:12px">
+          <summary>⚙️ Configurar Afiliação (Shopee, Mercado Livre, Amazon) e Cabeçalho do PDF</summary>
+          <div class="setup-cfg-grid" style="margin-top:10px">
+            <label class="col" style="gap:4px"><span class="peq suave">Título do Setup</span><input type="text" class="campo" id="setup-titulo" value="${esc(d.titulo_setup || 'Meu Setup PC')}"></label>
+            <label class="col" style="gap:4px"><span class="peq suave">Seu Nome ou @Arroba</span><input type="text" class="campo" id="setup-autor" value="${esc(d.autor || '')}" placeholder="Ex.: @joaovitor"></label>
+            <label class="col" style="gap:4px"><span class="peq suave">Loja padrão (fallback automático)</span>
+              <select class="campo" id="setup-loja-padrao">
+                <option value="shopee" ${(d.loja_padrao || 'shopee') === 'shopee' ? 'selected' : ''}>Shopee (Recomendado)</option>
+                <option value="mercadolivre" ${d.loja_padrao === 'mercadolivre' ? 'selected' : ''}>Mercado Livre</option>
+                <option value="amazon" ${d.loja_padrao === 'amazon' ? 'selected' : ''}>Amazon</option>
+                <option value="kabum" ${d.loja_padrao === 'kabum' ? 'selected' : ''}>KaBuM!</option>
+              </select>
+            </label>
+            <label class="col" style="gap:4px"><span class="peq suave">Shopee Affiliate ID (opcional)</span><input type="text" class="campo" id="setup-shopee-id" value="${esc(af.shopee_id || '')}" placeholder="Ex.: 18392010442"></label>
+            <label class="col" style="gap:4px"><span class="peq suave">Shopee Sub-ID</span><input type="text" class="campo" id="setup-shopee-sub" value="${esc(af.shopee_sub_id || 'setup_pc')}" placeholder="setup_pc"></label>
+            <label class="col" style="gap:4px"><span class="peq suave">Amazon Associate Tag (opcional)</span><input type="text" class="campo" id="setup-amazon-tag" value="${esc(af.amazon_tag || '')}" placeholder="Ex.: meucanal-20"></label>
+            <label class="col" style="gap:4px"><span class="peq suave">Mercado Livre Matt Tool (opcional)</span><input type="text" class="campo" id="setup-ml-tag" value="${esc(af.ml_tag || '')}" placeholder="Opcional (ou cole links /sec/ por peça)"></label>
+            <label class="linha" style="gap:8px;align-items:center;padding-top:16px"><input type="checkbox" id="setup-aviso-af" ${d.mostrar_aviso_afiliado !== false ? 'checked' : ''}><span class="peq">Mostrar aviso de link de afiliado no PDF/texto</span></label>
+          </div>
+          <div class="linha" style="justify-content:flex-end;margin-top:10px">
+            <button type="button" class="bt cheio" data-a="setup-salvar">${I('ok', 'p')}<span>Salvar configurações e links</span></button>
+          </div>
+        </details>
+      </section>
+      <section class="cartao vidro">
+        <div class="linha sep" style="margin-bottom:10px;flex-wrap:wrap;gap:8px">
+          <span class="peq suave">Cole seu link exato em cada peça ou deixe em branco para usar o fallback automático da loja selecionada.</span>
+          <button type="button" class="bt p cheio" id="bt-setup-salvar-top" data-a="setup-salvar">${I('ok', 'p')}<span>Salvar alterações</span></button>
+        </div>
+        ${blocosCat}
+      </section>
+    </div>`;
+  }
+
   PAG.relatorio = {
     html() {
-      if (!pcLigado() && !relatorio) return offline();
-      if (!relatorio) return `<section class="cartao vidro"><div class="vazio">${I('relatorio', 'gg')}<span>Relatório completo da saúde, discos e programas.</span>${btn('relatorio', 'Gerar relatório', 'g cheio r', 'data-a="gerar-relatorio"')}</div></section>`;
-      return `<div class="linha nao-imprimir relatorio-acoes" style="justify-content:flex-end;margin-bottom:12px">${btn('recarregar', 'Gerar de novo', '', 'data-a="gerar-relatorio"')}${btn('imprimir', 'Imprimir / PDF', '', 'data-a="imprimir"')}${btn('baixar', 'Baixar relatório', 'cheio', 'data-a="baixar-relatorio"')}</div>
+      if (!pcLigado() && !relatorio && !(cx && cx.demo)) return offline();
+      const seg = `<div class="segmentos nao-imprimir" style="margin-bottom:12px" role="tablist">
+        <button type="button" class="bt ${relatorioAba === 'setup' ? 'ativo' : ''}" data-rel-aba="setup"><b>🖥️ Meu Setup & Links</b></button>
+        <button type="button" class="bt ${relatorioAba === 'saude' ? 'ativo' : ''}" data-rel-aba="saude"><b>📊 Relatório de Saúde</b></button>
+      </div>`;
+      if (relatorioAba === 'setup') return seg + htmlMeuSetupLinks();
+      if (!relatorio) return seg + `<section class="cartao vidro"><div class="vazio">${I('relatorio', 'gg')}<span>Relatório completo da saúde, discos e programas.</span>${btn('relatorio', 'Gerar relatório', 'g cheio r', 'data-a="gerar-relatorio"')}</div></section>`;
+      return seg + `<div class="linha nao-imprimir relatorio-acoes" style="justify-content:flex-end;margin-bottom:12px">${btn('recarregar', 'Gerar de novo', '', 'data-a="gerar-relatorio"')}${btn('imprimir', 'Imprimir / PDF', '', 'data-a="imprimir"')}${btn('baixar', 'Baixar relatório', 'cheio', 'data-a="baixar-relatorio"')}</div>
         <section class="cartao vidro relatorio" id="relatorio">${htmlRelatorio(relatorio)}</section>`;
+    },
+    montar() {
+      const raiz = $('#pagina');
+      if (!raiz) return;
+      raiz.querySelectorAll('[data-rel-aba]').forEach(b => {
+        b.addEventListener('click', () => {
+          relatorioAba = b.dataset.relAba || 'setup';
+          render();
+        });
+      });
+      if (relatorioAba === 'setup') {
+        if (!setupDados && !setupBuscando) carregarSetupPC(false);
+        raiz.querySelectorAll('.setup-chk-incluir').forEach(ch => {
+          ch.addEventListener('change', () => {
+            const idx = Number(ch.dataset.idx);
+            if (setupDados && setupDados.pecas && setupDados.pecas[idx]) {
+              setupDados.pecas[idx].incluir = ch.checked;
+              setupAlterado = true;
+              const card = ch.closest('.setup-item');
+              if (card) card.classList.toggle('setup-item-off', !ch.checked);
+            }
+          });
+        });
+        raiz.querySelectorAll('.setup-inp-nome').forEach(inp => {
+          inp.addEventListener('input', () => {
+            const idx = Number(inp.dataset.idx);
+            if (setupDados && setupDados.pecas && setupDados.pecas[idx]) {
+              setupDados.pecas[idx].nome = inp.value;
+              setupDados.pecas[idx].nome_editado = true;
+              setupAlterado = true;
+            }
+          });
+        });
+        raiz.querySelectorAll('.setup-sel-loja').forEach(sel => {
+          sel.addEventListener('change', () => {
+            const idx = Number(sel.dataset.idx);
+            if (setupDados && setupDados.pecas && setupDados.pecas[idx]) {
+              setupDados.pecas[idx].loja = sel.value;
+              setupAlterado = true;
+            }
+          });
+        });
+        raiz.querySelectorAll('.setup-inp-link').forEach(inp => {
+          inp.addEventListener('input', () => {
+            const idx = Number(inp.dataset.idx);
+            if (setupDados && setupDados.pecas && setupDados.pecas[idx]) {
+              setupDados.pecas[idx].link_manual = inp.value.trim();
+              setupAlterado = true;
+            }
+          });
+        });
+        raiz.querySelectorAll('.setup-bt-del').forEach(bt => {
+          bt.addEventListener('click', async () => {
+            const idx = Number(bt.dataset.idx);
+            if (setupDados && setupDados.pecas && setupDados.pecas[idx]) {
+              setupDados.pecas.splice(idx, 1);
+              await salvarSetupPC(false);
+            }
+          });
+        });
+        ['#setup-titulo', '#setup-autor', '#setup-loja-padrao', '#setup-shopee-id', '#setup-shopee-sub', '#setup-amazon-tag', '#setup-ml-tag', '#setup-aviso-af'].forEach(sel => {
+          const el = raiz.querySelector(sel);
+          if (el) el.addEventListener('change', () => { setupAlterado = true; });
+        });
+      }
     }
   };
   async function gerarRelatorio() {
@@ -5519,7 +5866,15 @@
         try { ultimaFoiVoz = true; const t = await Voz.ouvir(p => { const m = $('#msg'); if (m) m.value = p; }); if (t) { $('#msg').value = ''; const r = await executarFrase(t); if (r) Voz.falar(r); } } catch (err) { erro(err); }
         return;
       case 'agendar': return energia('agendar', minutosTimer);
-      case 'gerar-relatorio': return gerarRelatorio();
+      case 'gerar-relatorio': relatorioAba = 'saude'; return gerarRelatorio();
+      case 'abrir-setup-links': relatorioAba = 'setup'; return irPara('relatorio');
+      case 'setup-rescan': return carregarSetupPC(true);
+      case 'setup-salvar': return salvarSetupPC(false);
+      case 'setup-add-item': return folhaAdicionarItemSetup();
+      case 'setup-pdf-claro': return exportarPdfSetup('claro');
+      case 'setup-pdf-escuro': return exportarPdfSetup('escuro');
+      case 'setup-txt-wa': return copiarTextoSetup('whatsapp');
+      case 'setup-txt-social': return copiarTextoSetup('social');
       case 'imprimir': return window.print();
       case 'baixar-relatorio': return baixarRelatorio();
       case 'testar-voz': return Voz.falarNavegador('Olá! Eu sou o assistente do seu computador.');

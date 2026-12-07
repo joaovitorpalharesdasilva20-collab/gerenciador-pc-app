@@ -4862,6 +4862,94 @@ html[data-modo="claro"][data-formato="pc"] #trilho .nav.ativo {
   background: rgba(var(--ds), 0.09);
 }
 
+/* ------------------------------------------------------------ Meu Setup & Links de Afiliado */
+.setup-export-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 720px) {
+  .setup-export-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.setup-cfg-det {
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-m);
+  padding: 10px 12px;
+  background: var(--branco-05);
+}
+.setup-cfg-det > summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+  list-style: none;
+}
+.setup-cfg-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+@media (min-width: 720px) {
+  .setup-cfg-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.setup-cat-bloco {
+  margin-top: 14px;
+}
+.setup-cat-tit {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--destaque);
+}
+.setup-item {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 12px;
+  min-height: auto;
+}
+.setup-item-off {
+  opacity: 0.52;
+}
+.setup-item-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.setup-chk-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.setup-tipo-tag {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--branco-60);
+}
+.setup-badge-link {
+  height: 26px;
+  font-size: 0.76rem;
+  padding: 0 9px;
+}
+.setup-link-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+@media (min-width: 680px) {
+  .setup-link-row {
+    grid-template-columns: 170px 1fr;
+  }
+}
+
 
 
 
