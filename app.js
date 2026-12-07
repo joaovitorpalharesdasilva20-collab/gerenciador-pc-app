@@ -3577,26 +3577,76 @@
     }
     let st = (dados && dados.status) || {};
     let cfg = (dados && dados.config) || { gestos: {} };
+    const catalogo = (dados && dados.catalogo_acoes) || [
+      { id: 'aba_proxima', nome: 'Próxima aba / Slide →' },
+      { id: 'aba_anterior', nome: 'Aba anterior / Slide ←' },
+      { id: 'scroll_vertical', nome: 'Rolagem suave (Scroll)' },
+      { id: 'monitor_esq', nome: 'Mover janela p/ monitor ←' },
+      { id: 'monitor_dir', nome: 'Mover janela p/ monitor →' },
+      { id: 'alt_tab', nome: 'Alternar janela (Alt+Tab)' },
+      { id: 'volume_continuo', nome: 'Volume Master contínuo' },
+      { id: 'brilho_continuo', nome: 'Brilho dos monitores' },
+      { id: 'midia_play_pause', nome: 'Play / Pause mídia' },
+      { id: 'midia_proxima', nome: 'Próxima música / faixa →' },
+      { id: 'midia_anterior', nome: '← Música / faixa anterior' },
+      { id: 'zoom_continuo', nome: 'Zoom In / Zoom Out' },
+      { id: 'visao_tarefas', nome: 'Visão de Tarefas (Win+Tab)' },
+      { id: 'area_trabalho', nome: 'Área de Trabalho (Win+D)' },
+      { id: 'fechar_aba', nome: 'Fechar aba (Ctrl+W)' },
+      { id: 'nova_aba', nome: 'Nova aba (Ctrl+T)' },
+      { id: 'bloquear_tela', nome: 'Bloquear Windows (Win+L)' },
+      { id: 'chamar_nexus', nome: 'Chamar NEXUS IA (Voz)' },
+      { id: 'abrir_spotify', nome: 'Abrir Spotify' },
+      { id: 'abrir_chrome', nome: 'Abrir Google Chrome' },
+      { id: 'alternar_air_mouse', nome: 'Alternar Air Mouse' },
+      { id: 'dormir_acordar', nome: 'Dormir / Acordar gestos' },
+    ];
+    const NOMES_GESTOS = {
+      dois_dedos_esq: '2 dedos + deslizar → ←',
+      dois_dedos_dir: '2 dedos + deslizar ← →',
+      dois_dedos_scroll: '2 dedos + mover ↑ ↓',
+      tres_dedos_esq: '3 dedos + deslizar → ←',
+      tres_dedos_dir: '3 dedos + deslizar ← →',
+      pinca_dir_vert: 'Pinça mão direita ↑ ↓',
+      pinca_esq_vert: 'Pinça mão esquerda ↑ ↓',
+      palma_parada: 'Palma aberta parada (0,55s)',
+      duas_maos_zoom: '2 mãos afastando / juntando',
+      duas_maos_abrir: '2 mãos abrindo rápido',
+      duas_maos_abaixar: '2 mãos empurrando p/ baixo',
+      hang_loose: 'Sinal 🤙 segurado (0,6s)',
+      punho_pausa: 'Punho fechado (0,8s)',
+    };
     let previewAtivo = false;
     let timerPreview = null;
+    let timerSlider = null;
 
     const limparTimer = () => {
       if (timerPreview) { clearInterval(timerPreview); timerPreview = null; }
+      if (timerSlider) { clearTimeout(timerSlider); timerSlider = null; }
     };
 
     const htmlGestos = () => {
-      const listaG = Object.entries(cfg.gestos || {}).map(([gid, g]) => `
-        <div class="linha sep" style="padding:7px 0;border-bottom:1px solid rgba(var(--tx),0.06)">
-          <div class="col" style="gap:1px;min-width:0">
-            <b class="peq">${esc(g.rotulo || gid)}</b>
-            <span class="suave" style="font-size:12px">${esc(gid.replace(/_/g, ' '))}</span>
+      const listaG = Object.entries(cfg.gestos || {}).map(([gid, g]) => {
+        const opts = catalogo.map(a => `<option value="${esc(a.id)}" ${g.acao === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('');
+        return `
+        <div class="col" style="gap:6px;padding:8px 0;border-bottom:1px solid rgba(var(--tx),0.06)">
+          <div class="linha sep" style="gap:8px">
+            <b class="peq" style="min-width:0">${esc(NOMES_GESTOS[gid] || gid.replace(/_/g, ' '))}</b>
+            <button type="button" class="chave ${g.ativo !== false ? 'on' : ''}" data-gst-item="${esc(gid)}" role="switch" aria-checked="${g.ativo !== false}" aria-label="${esc(NOMES_GESTOS[gid] || gid)}"></button>
           </div>
-          <button type="button" class="chave ${g.ativo !== false ? 'on' : ''}" data-gst-item="${esc(gid)}" role="switch" aria-checked="${g.ativo !== false}" aria-label="${esc(g.rotulo || gid)}"></button>
-        </div>`).join('');
+          <div class="campo" style="height:40px;padding:0 10px">
+            <select data-gst-acao="${esc(gid)}" aria-label="Ação de ${esc(NOMES_GESTOS[gid] || gid)}" style="font-size:0.84rem">${opts}</select>
+          </div>
+        </div>`;
+      }).join('');
+
+      const sensSwipe = Number(cfg.sensibilidade_swipe || 1.0);
+      const zonaPct = Math.round(Number(cfg.zona_ativa_y_max || 0.86) * 100);
+      const sensVol = Number(cfg.sensibilidade_volume || 1.0);
 
       return `
         <div class="linha sep" style="margin-bottom:12px">
-          <span class="linha" style="gap:8px">${I('camera', 'g')}<div class="col" style="gap:1px"><h3 style="margin:0">Gestos Espaciais · Stark</h3><span class="suave peq">MediaPipe 21 pontos · 2 mãos · Ctrl+Alt+G</span></div></span>
+          <span class="linha" style="gap:8px">${I('camera', 'g')}<div class="col" style="gap:1px"><h3 style="margin:0">Gestos Espaciais · Stark</h3><span class="suave peq">LIVE_STREAM · 2 mãos · 12 FPS repouso · Ctrl+Alt+G</span></div></span>
           <button type="button" class="bt p r" data-folha="nao" aria-label="Fechar">✕</button>
         </div>
         <div class="col" style="gap:10px">
@@ -3604,7 +3654,8 @@
             <div class="col" style="gap:4px">
               <div class="linha" style="gap:6px;flex-wrap:wrap">
                 <span class="chip ${st.ativo ? 'on' : ''}" id="gst-chip-est">${st.ativo ? esc(String(st.estado || 'armado').toUpperCase()) : 'DESLIGADO'}</span>
-                <span class="chip" id="gst-chip-fps">${st.ativo ? `${st.fps || 0} FPS · ${st.maos || 0} mão(s)` : 'Câmera livre'}</span>
+                <span class="chip" id="gst-chip-fps">${st.ativo ? `${st.fps || 0}/${st.fps_alvo || 30} FPS · ${st.maos || 0} mão(s)` : 'Câmera livre'}</span>
+                <span class="chip" id="gst-chip-call" style="display:${st.call_ativa_app ? 'inline-flex' : 'none'};border-color:rgba(245,158,11,0.55);color:#facc15">${st.call_ativa_app ? `Call: ${esc(st.call_ativa_app)}` : ''}</span>
               </div>
               <span class="suave peq" id="gst-txt-ultimo">${esc(st.ultimo_gesto || 'Ative para comandar abas, janelas, volume e mídia no ar')}</span>
             </div>
@@ -3622,10 +3673,26 @@
             <div class="linha sep" style="padding:6px 0"><span>HUD flutuante holográfico (click-through)</span><button type="button" class="chave ${cfg.hud_ativo !== false ? 'on' : ''}" data-gst-cfg="hud_ativo" role="switch" aria-checked="${cfg.hud_ativo !== false}"></button></div>
             <div class="linha sep" style="padding:6px 0"><span>Modo Air Mouse (1 dedo move · pinça clica)</span><button type="button" class="chave ${cfg.air_mouse ? 'on' : ''}" data-gst-cfg="air_mouse" role="switch" aria-checked="${!!cfg.air_mouse}"></button></div>
             <div class="linha sep" style="padding:6px 0"><span>Adaptação inteligente por app (Chrome, Slides, 3 Telas)</span><button type="button" class="chave ${cfg.contexto_por_app !== false ? 'on' : ''}" data-gst-cfg="contexto_por_app" role="switch" aria-checked="${cfg.contexto_por_app !== false}"></button></div>
+            <div class="linha sep" style="padding:6px 0"><span>Auto-pausa em calls (Zoom, Discord, Teams, Meet, OBS)</span><button type="button" class="chave ${cfg.auto_pausa_calls !== false ? 'on' : ''}" data-gst-cfg="auto_pausa_calls" role="switch" aria-checked="${cfg.auto_pausa_calls !== false}"></button></div>
+          </div>
+
+          <div class="col" style="padding:10px 12px;border-radius:16px;background:var(--branco-05);border:1px solid var(--borda);gap:10px">
+            <div class="col" style="gap:4px">
+              <div class="linha sep peq"><span>Sensibilidade de Swipe</span><b id="gst-val-swipe">${sensSwipe.toFixed(1).replace('.', ',')}×</b></div>
+              <input type="range" id="gst-sl-swipe" min="0.5" max="2.0" step="0.1" value="${sensSwipe}" aria-label="Sensibilidade de Swipe">
+            </div>
+            <div class="col" style="gap:4px">
+              <div class="linha sep peq"><span>Altura da Zona Ativa (linha guia)</span><b id="gst-val-zona">${zonaPct}%</b></div>
+              <input type="range" id="gst-sl-zona" min="60" max="95" step="1" value="${zonaPct}" aria-label="Altura da Zona Ativa">
+            </div>
+            <div class="col" style="gap:4px">
+              <div class="linha sep peq"><span>Sensibilidade de Volume e Scroll</span><b id="gst-val-vol">${sensVol.toFixed(1).replace('.', ',')}×</b></div>
+              <input type="range" id="gst-sl-vol" min="0.5" max="2.0" step="0.1" value="${sensVol}" aria-label="Sensibilidade de Volume e Scroll">
+            </div>
           </div>
 
           <details class="gpc-disclosure">
-            <summary>Personalizar gestos ativos (gestos.json)</summary>
+            <summary>Editor visual de gestos e ações (gestos.json)</summary>
             <div class="col" style="padding:6px 4px">${listaG}</div>
           </details>
         </div>`;
@@ -3635,11 +3702,16 @@
       const atualizarUI = () => {
         const chipE = raizF.querySelector('#gst-chip-est');
         const chipF = raizF.querySelector('#gst-chip-fps');
+        const chipC = raizF.querySelector('#gst-chip-call');
         const txtU = raizF.querySelector('#gst-txt-ultimo');
         const btT = raizF.querySelector('#gst-bt-toggle');
         const btL = raizF.querySelector('#gst-bt-lab');
         if (chipE) { chipE.textContent = st.ativo ? String(st.estado || 'armado').toUpperCase() : 'DESLIGADO'; chipE.classList.toggle('on', !!st.ativo); }
-        if (chipF) chipF.textContent = st.ativo ? `${st.fps || 0} FPS · ${st.maos || 0} mão(s)` : 'Câmera livre';
+        if (chipF) chipF.textContent = st.ativo ? `${st.fps || 0}/${st.fps_alvo || 30} FPS · ${st.maos || 0} mão(s)` : 'Câmera livre';
+        if (chipC) {
+          chipC.style.display = st.call_ativa_app ? 'inline-flex' : 'none';
+          chipC.textContent = st.call_ativa_app ? `Call: ${st.call_ativa_app}` : '';
+        }
         if (txtU) txtU.textContent = st.erro || st.ultimo_gesto || 'Pronto';
         if (btT) {
           btT.className = 'bt ' + (st.ativo ? 'perigo' : 'cheio');
@@ -3648,6 +3720,43 @@
         if (btL) { btL.disabled = !st.ativo; btL.classList.toggle('ativo', previewAtivo); btL.classList.toggle('cheio', previewAtivo); }
         if (typeof aoMudarEstado === 'function') aoMudarEstado(!!st.ativo);
       };
+
+      const salvarParcial = patch => {
+        if (timerSlider) clearTimeout(timerSlider);
+        timerSlider = setTimeout(async () => {
+          try {
+            const r = await pedirG('gestos_salvar_config', { config: patch }, 5000);
+            if (r && r.status) { st = r.status; atualizarUI(); }
+          } catch (e) { erro(e); }
+        }, 160);
+      };
+
+      const slSwipe = raizF.querySelector('#gst-sl-swipe');
+      const slZona = raizF.querySelector('#gst-sl-zona');
+      const slVol = raizF.querySelector('#gst-sl-vol');
+      if (slSwipe) slSwipe.addEventListener('input', () => {
+        const v = Number(slSwipe.value);
+        cfg.sensibilidade_swipe = v;
+        const lbl = raizF.querySelector('#gst-val-swipe');
+        if (lbl) lbl.textContent = `${v.toFixed(1).replace('.', ',')}×`;
+        salvarParcial({ sensibilidade_swipe: v });
+      });
+      if (slZona) slZona.addEventListener('input', () => {
+        const pct = Number(slZona.value);
+        const yMax = +(pct / 100).toFixed(2);
+        cfg.zona_ativa_y_max = yMax;
+        const lbl = raizF.querySelector('#gst-val-zona');
+        if (lbl) lbl.textContent = `${pct}%`;
+        salvarParcial({ zona_ativa_y_max: yMax });
+      });
+      if (slVol) slVol.addEventListener('input', () => {
+        const v = Number(slVol.value);
+        cfg.sensibilidade_volume = v;
+        cfg.sensibilidade_scroll = v;
+        const lbl = raizF.querySelector('#gst-val-vol');
+        if (lbl) lbl.textContent = `${v.toFixed(1).replace('.', ',')}×`;
+        salvarParcial({ sensibilidade_volume: v, sensibilidade_scroll: v });
+      });
 
       const iniciarPollPreview = () => {
         limparTimer();
@@ -3703,6 +3812,21 @@
         if (cfg.gestos && cfg.gestos[gid]) cfg.gestos[gid].ativo = val;
         try {
           await pedirG('gestos_salvar_config', { config: { gestos: { [gid]: { ativo: val } } } }, 5000);
+        } catch (e) { erro(e); }
+      }));
+
+      raizF.querySelectorAll('[data-gst-acao]').forEach(sel => sel.addEventListener('change', async () => {
+        const gid = sel.dataset.gstAcao;
+        const novaAcao = sel.value;
+        const itemCat = catalogo.find(a => a.id === novaAcao);
+        const novoRotulo = itemCat ? itemCat.nome : novaAcao;
+        if (cfg.gestos && cfg.gestos[gid]) {
+          cfg.gestos[gid].acao = novaAcao;
+          cfg.gestos[gid].rotulo = novoRotulo;
+        }
+        try {
+          await pedirG('gestos_salvar_config', { config: { gestos: { [gid]: { acao: novaAcao, rotulo: novoRotulo } } } }, 5000);
+          aviso('ok', `${NOMES_GESTOS[gid] || gid} → ${novoRotulo}`, 2200);
         } catch (e) { erro(e); }
       }));
     });
