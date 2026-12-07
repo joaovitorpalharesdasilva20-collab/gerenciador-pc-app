@@ -3677,8 +3677,8 @@
       dois_dedos_scroll: '2 dedos + mover ↑ ↓',
       tres_dedos_esq: '3 dedos + deslizar → ←',
       tres_dedos_dir: '3 dedos + deslizar ← →',
-      pinca_dir_vert: 'Pinça mão direita ↑ ↓',
-      pinca_esq_vert: 'Pinça mão esquerda ↑ ↓',
+      pinca_dir_vert: 'Pinça ↑ ↓ (qualquer mão em 1 mão)',
+      pinca_esq_vert: 'Pinça mão esquerda ↑ ↓ (2 mãos)',
       palma_parada: 'Palma aberta parada (0,55s)',
       duas_maos_zoom: '2 mãos afastando / juntando',
       duas_maos_abrir: '2 mãos abrindo rápido',
@@ -3686,6 +3686,51 @@
       hang_loose: 'Sinal 🤙 segurado (0,6s)',
       punho_pausa: 'Punho fechado (0,8s)',
     };
+    const GESTOS_SO_2MAOS = new Set(['pinca_esq_vert', 'duas_maos_zoom', 'duas_maos_abrir', 'duas_maos_abaixar']);
+    const GUIA_GESTOS_1MAO = [
+      {
+        icone: '✊',
+        titulo: 'Acordar ou Pausar',
+        como: 'Feche a mão em punho firme de frente para a câmera e segure parada por 0,8s.',
+        acao: 'Destrava o modo DORMINDO ou pausa os gestos.',
+      },
+      {
+        icone: '✌️',
+        titulo: 'Trocar Aba / Slide',
+        como: 'Erga 2 dedos juntos (indicador + médio) e faça um deslize rápido ← ou →.',
+        acao: 'Próxima aba / aba anterior (ou slides).',
+      },
+      {
+        icone: '✌️↕️',
+        titulo: 'Rolagem Suave (Scroll)',
+        como: 'Com os mesmos 2 dedos levantados, mova a mão para cima ↑ ou para baixo ↓ sem correr.',
+        acao: 'Rola a página verticalmente com precisão.',
+      },
+      {
+        icone: '🤟',
+        titulo: 'Mover Janela de Monitor',
+        como: 'Erga 3 dedos (indicador + médio + anelar) e deslize rápido para ← ou →.',
+        acao: 'Envia a janela atual p/ monitor esquerdo ou direito.',
+      },
+      {
+        icone: '🤏',
+        titulo: 'Volume Contínuo',
+        como: 'Encoste as pontas do polegar + indicador (pinça) e suba ↑ ou desça ↓ a mão.',
+        acao: 'Ajusta o volume do Windows em tempo real (qualquer mão).',
+      },
+      {
+        icone: '✋',
+        titulo: 'Play / Pause Mídia',
+        como: 'Abra a palma inteira (5 dedos abertos, sinal de "pare") e segure parada 0,55s.',
+        acao: 'Pausa ou dá play no vídeo ou música atual.',
+      },
+      {
+        icone: '🤙',
+        titulo: 'Modo Air Mouse',
+        como: 'Faça o sinal Hang Loose (polegar + mindinho) por 0,6s para ligar/sair. Nele: 1 dedo move · pinça clica.',
+        acao: 'Controla o cursor do mouse direto no ar.',
+      },
+    ];
     let previewAtivo = false;
     let timerPreview = null;
     let timerSlider = null;
@@ -3695,11 +3740,16 @@
       if (timerSlider) { clearTimeout(timerSlider); timerSlider = null; }
     };
 
+    const ehModo1Mao = () => Number(cfg.max_maos ?? st.max_maos ?? 1) <= 1;
+
     const htmlGestos = () => {
+      const modo1 = ehModo1Mao();
+      const dormindo = st.ativo && st.estado === 'dormindo';
       const listaG = Object.entries(cfg.gestos || {}).map(([gid, g]) => {
         const opts = catalogo.map(a => `<option value="${esc(a.id)}" ${g.acao === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('');
+        const so2 = GESTOS_SO_2MAOS.has(gid);
         return `
-        <div class="col" style="gap:6px;padding:8px 0;border-bottom:1px solid rgba(var(--tx),0.06)">
+        <div class="col" ${so2 ? 'data-gst-2maos="1"' : ''} style="gap:6px;padding:8px 0;border-bottom:1px solid rgba(var(--tx),0.06);${so2 && modo1 ? 'display:none' : ''}">
           <div class="linha sep" style="gap:8px">
             <b class="peq" style="min-width:0">${esc(NOMES_GESTOS[gid] || gid.replace(/_/g, ' '))}</b>
             <button type="button" class="chave ${g.ativo !== false ? 'on' : ''}" data-gst-item="${esc(gid)}" role="switch" aria-checked="${g.ativo !== false}" aria-label="${esc(NOMES_GESTOS[gid] || gid)}"></button>
@@ -3710,38 +3760,64 @@
         </div>`;
       }).join('');
 
+      const cardsGuia = GUIA_GESTOS_1MAO.map(g => `
+        <div class="gst-guia-card">
+          <div class="gst-guia-topo"><span class="gst-guia-ico" aria-hidden="true">${g.icone}</span><b>${esc(g.titulo)}</b></div>
+          <p class="gst-guia-como">${esc(g.como)}</p>
+          <span class="gst-guia-acao">→ ${esc(g.acao)}</span>
+        </div>`).join('');
+
       const sensSwipe = Number(cfg.sensibilidade_swipe || 1.0);
-      const zonaPct = Math.round(Number(cfg.zona_ativa_y_max || 0.86) * 100);
+      const zonaPct = Math.round(Number(cfg.zona_ativa_y_max || 0.88) * 100);
       const sensVol = Number(cfg.sensibilidade_volume || 1.0);
 
       return `
         <div class="linha sep" style="margin-bottom:12px">
-          <span class="linha" style="gap:8px">${I('camera', 'g')}<div class="col" style="gap:1px"><h3 style="margin:0">Gestos Espaciais · Stark</h3><span class="suave peq">LIVE_STREAM · 2 mãos · 12 FPS repouso · Ctrl+Alt+G</span></div></span>
+          <span class="linha" style="gap:8px">${I('camera', 'g')}<div class="col" style="gap:1px"><h3 style="margin:0">Gestos Espaciais · Stark</h3><span class="suave peq" id="gst-subtitulo">LIVE_STREAM · ${modo1 ? '1 mão (alta precisão)' : '2 mãos'} · Baixa luz · Ctrl+Alt+G</span></div></span>
           <button type="button" class="bt p r" data-folha="nao" aria-label="Fechar">✕</button>
         </div>
         <div class="col" style="gap:10px">
           <div class="linha sep" style="padding:12px;border-radius:16px;background:var(--branco-05);border:1px solid var(--borda);flex-wrap:wrap;gap:10px">
-            <div class="col" style="gap:4px">
+            <div class="col" style="gap:4px;min-width:0;flex:1 1 220px">
               <div class="linha" style="gap:6px;flex-wrap:wrap">
                 <span class="chip ${st.ativo ? 'on' : ''}" id="gst-chip-est">${st.ativo ? esc(String(st.estado || 'armado').toUpperCase()) : 'DESLIGADO'}</span>
-                <span class="chip" id="gst-chip-fps">${st.ativo ? `${st.fps || 0}/${st.fps_alvo || 30} FPS · ${st.maos || 0} mão(s)` : 'Câmera livre'}</span>
+                <span class="chip" id="gst-chip-fps">${st.ativo ? `${st.fps || 0}/${st.fps_alvo || 30} FPS · ${st.maos || 0}/${modo1 ? 1 : 2} mão` : 'Câmera livre'}</span>
+                <span class="chip" id="gst-chip-luz" style="display:${st.baixa_luz_ativa ? 'inline-flex' : 'none'};border-color:rgba(56,189,248,0.45);color:#7dd3fc">🌙 Baixa luz+</span>
                 <span class="chip" id="gst-chip-call" style="display:${st.call_ativa_app ? 'inline-flex' : 'none'};border-color:rgba(245,158,11,0.55);color:#facc15">${st.call_ativa_app ? `Call: ${esc(st.call_ativa_app)}` : ''}</span>
               </div>
-              <span class="suave peq" id="gst-txt-ultimo">${esc(st.ultimo_gesto || 'Ative para comandar abas, janelas, volume e mídia no ar')}</span>
+              <span class="suave peq" id="gst-txt-ultimo">${esc(st.ultimo_gesto || 'Ative para comandar abas, janelas, volume e mídia com 1 mão')}</span>
+              <span class="peq gst-dica-live" id="gst-txt-dica" style="display:${st.ativo && st.dica ? 'block' : 'none'}">${esc(st.dica || '')}</span>
             </div>
-            <div class="linha" style="gap:8px">
-              <button type="button" class="bt ${st.ativo ? 'perigo' : 'cheio'}" id="gst-bt-toggle" style="padding:0 16px">${I(st.ativo ? 'pausar' : 'play', 'p')}<span>${st.ativo ? 'Desligar' : 'Ativar Gestos'}</span></button>
-              <button type="button" class="bt ${previewAtivo ? 'ativo cheio' : ''}" id="gst-bt-lab" style="padding:0 14px" ${st.ativo ? '' : 'disabled'}>${I('ver_tela', 'p')}<span>Lab 21 pts</span></button>
+            <div class="linha" style="gap:8px;flex-wrap:wrap">
+              <button type="button" class="bt ${st.ativo ? 'perigo' : 'cheio'}" id="gst-bt-toggle" style="padding:0 14px">${I(st.ativo ? 'pausar' : 'play', 'p')}<span>${st.ativo ? 'Desligar' : 'Ativar Gestos'}</span></button>
+              <button type="button" class="bt ${dormindo ? 'cheio' : ''}" id="gst-bt-dormir" style="padding:0 13px" ${st.ativo ? '' : 'disabled'}><span>${dormindo ? '☀️ Acordar' : '🌙 Pausar'}</span></button>
+              <button type="button" class="bt ${previewAtivo ? 'ativo cheio' : ''}" id="gst-bt-lab" style="padding:0 13px" ${st.ativo ? '' : 'disabled'}>${I('ver_tela', 'p')}<span>Lab 21 pts</span></button>
             </div>
           </div>
 
           <div id="gst-preview-box" style="display:${previewAtivo ? 'block' : 'none'};border-radius:16px;overflow:hidden;border:1px solid var(--borda);background:#05070c">
-            <img id="gst-preview-img" alt="Laboratório Esqueleto 21 pontos" style="width:100%;display:block;max-height:300px;object-fit:contain">
+            <img id="gst-preview-img" alt="Laboratório Esqueleto 21 pontos" style="width:100%;display:block;max-height:320px;object-fit:contain">
           </div>
 
+          <details class="gpc-disclosure gst-guia" open>
+            <summary>📖 Como fazer cada gesto passo a passo (1 mão)</summary>
+            <div class="col" style="gap:10px;padding:8px 2px 4px">
+              <div class="gst-dicas-ouro">
+                <b>Dicas de ouro para reconhecer sua mão de primeira:</b>
+                <span>1) Use <b>apenas 1 mão</b> (qualquer uma) entre <b>40 cm e 1,5 m</b> da webcam.</span>
+                <span>2) Mantenha a mão <b>acima da linha azul</b> do Lab 21 pts, com a <b>palma virada para a lente</b>.</span>
+                <span>3) Se estiver em <b>DORMINDO</b>, clique em <b>☀️ Acordar</b> acima ou segure o <b>punho fechado por 0,8s</b>.</span>
+                <span>4) Para usar abas, scroll, volume e mídia, mantenha o <b>Modo Air Mouse desligado</b> (ou alterne na hora com 🤙).</span>
+              </div>
+              <div class="gst-guia-grid">${cardsGuia}</div>
+            </div>
+          </details>
+
           <div class="col" style="padding:8px 12px;border-radius:16px;background:var(--branco-05);border:1px solid var(--borda)">
+            <div class="linha sep" style="padding:6px 0"><span>Foco em apenas 1 mão (recomendado · mais rápido e preciso)</span><button type="button" class="chave ${modo1 ? 'on' : ''}" id="gst-chk-1mao" role="switch" aria-checked="${modo1}"></button></div>
+            <div class="linha sep" style="padding:6px 0"><span>Realce automático para baixa luz (quarto escuro)</span><button type="button" class="chave ${cfg.modo_baixa_luz !== false ? 'on' : ''}" data-gst-cfg="modo_baixa_luz" role="switch" aria-checked="${cfg.modo_baixa_luz !== false}"></button></div>
             <div class="linha sep" style="padding:6px 0"><span>HUD flutuante holográfico (click-through)</span><button type="button" class="chave ${cfg.hud_ativo !== false ? 'on' : ''}" data-gst-cfg="hud_ativo" role="switch" aria-checked="${cfg.hud_ativo !== false}"></button></div>
-            <div class="linha sep" style="padding:6px 0"><span>Modo Air Mouse (1 dedo move · pinça clica)</span><button type="button" class="chave ${cfg.air_mouse ? 'on' : ''}" data-gst-cfg="air_mouse" role="switch" aria-checked="${!!cfg.air_mouse}"></button></div>
+            <div class="linha sep" style="padding:6px 0"><span>Modo Air Mouse exclusivo (1 dedo move · pinça clica · pausa swipes/volume)</span><button type="button" class="chave ${cfg.air_mouse ? 'on' : ''}" data-gst-cfg="air_mouse" role="switch" aria-checked="${!!cfg.air_mouse}"></button></div>
             <div class="linha sep" style="padding:6px 0"><span>Adaptação inteligente por app (Chrome, Slides, 3 Telas)</span><button type="button" class="chave ${cfg.contexto_por_app !== false ? 'on' : ''}" data-gst-cfg="contexto_por_app" role="switch" aria-checked="${cfg.contexto_por_app !== false}"></button></div>
             <div class="linha sep" style="padding:6px 0"><span>Auto-pausa em calls (Zoom, Discord, Teams, Meet, OBS)</span><button type="button" class="chave ${cfg.auto_pausa_calls !== false ? 'on' : ''}" data-gst-cfg="auto_pausa_calls" role="switch" aria-checked="${cfg.auto_pausa_calls !== false}"></button></div>
           </div>
@@ -3770,24 +3846,42 @@
 
     folha(htmlGestos(), raizF => {
       const atualizarUI = () => {
+        const modo1 = ehModo1Mao();
+        const dormindo = !!(st.ativo && st.estado === 'dormindo');
+        const sub = raizF.querySelector('#gst-subtitulo');
         const chipE = raizF.querySelector('#gst-chip-est');
         const chipF = raizF.querySelector('#gst-chip-fps');
+        const chipL = raizF.querySelector('#gst-chip-luz');
         const chipC = raizF.querySelector('#gst-chip-call');
         const txtU = raizF.querySelector('#gst-txt-ultimo');
+        const txtD = raizF.querySelector('#gst-txt-dica');
         const btT = raizF.querySelector('#gst-bt-toggle');
+        const btD = raizF.querySelector('#gst-bt-dormir');
         const btL = raizF.querySelector('#gst-bt-lab');
-        if (chipE) { chipE.textContent = st.ativo ? String(st.estado || 'armado').toUpperCase() : 'DESLIGADO'; chipE.classList.toggle('on', !!st.ativo); }
-        if (chipF) chipF.textContent = st.ativo ? `${st.fps || 0}/${st.fps_alvo || 30} FPS · ${st.maos || 0} mão(s)` : 'Câmera livre';
+        if (sub) sub.textContent = `LIVE_STREAM · ${modo1 ? '1 mão (alta precisão)' : '2 mãos'} · Baixa luz · Ctrl+Alt+G`;
+        if (chipE) { chipE.textContent = st.ativo ? String(st.estado || 'armado').toUpperCase() : 'DESLIGADO'; chipE.classList.toggle('on', !!st.ativo && !dormindo); }
+        if (chipF) chipF.textContent = st.ativo ? `${st.fps || 0}/${st.fps_alvo || 30} FPS · ${st.maos || 0}/${modo1 ? 1 : 2} mão` : 'Câmera livre';
+        if (chipL) chipL.style.display = st.baixa_luz_ativa ? 'inline-flex' : 'none';
         if (chipC) {
           chipC.style.display = st.call_ativa_app ? 'inline-flex' : 'none';
           chipC.textContent = st.call_ativa_app ? `Call: ${st.call_ativa_app}` : '';
         }
         if (txtU) txtU.textContent = st.erro || st.ultimo_gesto || 'Pronto';
+        if (txtD) {
+          txtD.style.display = (st.ativo && st.dica) ? 'block' : 'none';
+          txtD.textContent = st.dica || '';
+        }
         if (btT) {
           btT.className = 'bt ' + (st.ativo ? 'perigo' : 'cheio');
           btT.innerHTML = `${I(st.ativo ? 'pausar' : 'play', 'p')}<span>${st.ativo ? 'Desligar' : 'Ativar Gestos'}</span>`;
         }
+        if (btD) {
+          btD.disabled = !st.ativo;
+          btD.className = 'bt ' + (dormindo ? 'cheio' : '');
+          btD.innerHTML = `<span>${dormindo ? '☀️ Acordar' : '🌙 Pausar'}</span>`;
+        }
         if (btL) { btL.disabled = !st.ativo; btL.classList.toggle('ativo', previewAtivo); btL.classList.toggle('cheio', previewAtivo); }
+        raizF.querySelectorAll('[data-gst-2maos]').forEach(el => { el.style.display = modo1 ? 'none' : ''; });
         if (typeof aoMudarEstado === 'function') aoMudarEstado(!!st.ativo);
       };
 
@@ -3853,6 +3947,19 @@
         } catch (e) { erro(e); } finally { btToggle.disabled = false; }
       });
 
+      const btDormir = raizF.querySelector('#gst-bt-dormir');
+      if (btDormir) btDormir.addEventListener('click', async () => {
+        if (!st.ativo) return;
+        btDormir.disabled = true;
+        try {
+          const querDormir = st.estado !== 'dormindo';
+          const r = await pedirG('gestos_dormir', { dormir: querDormir }, 5000);
+          if (r && r.status) st = r.status;
+          atualizarUI();
+          aviso(querDormir ? 'info' : 'ok', querDormir ? 'Gestos em pausa (DORMINDO).' : 'Stark Engine ACORDADO! Erga 1 mão acima da linha azul.');
+        } catch (e) { erro(e); } finally { btDormir.disabled = !st.ativo; }
+      });
+
       const btLab = raizF.querySelector('#gst-bt-lab');
       if (btLab) btLab.addEventListener('click', () => {
         previewAtivo = !previewAtivo;
@@ -3860,6 +3967,21 @@
         if (pb) pb.style.display = previewAtivo ? 'block' : 'none';
         atualizarUI();
         if (previewAtivo) iniciarPollPreview(); else limparTimer();
+      });
+
+      const chk1Mao = raizF.querySelector('#gst-chk-1mao');
+      if (chk1Mao) chk1Mao.addEventListener('click', async () => {
+        const val = !chk1Mao.classList.contains('on');
+        const novoMax = val ? 1 : 2;
+        chk1Mao.classList.toggle('on', val);
+        chk1Mao.setAttribute('aria-checked', val);
+        cfg.max_maos = novoMax;
+        try {
+          const r = await pedirG('gestos_salvar_config', { config: { max_maos: novoMax } }, 5000);
+          if (r && r.status) st = r.status;
+          atualizarUI();
+          aviso('ok', val ? 'Modo 1 mão ativado (+precisão e velocidade).' : 'Modo 2 mãos ativado (inclui gestos bimanuais).');
+        } catch (e) { erro(e); }
       });
 
       raizF.querySelectorAll('[data-gst-cfg]').forEach(ch => ch.addEventListener('click', async () => {

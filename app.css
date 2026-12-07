@@ -4950,6 +4950,70 @@ html[data-modo="claro"][data-formato="pc"] #trilho .nav.ativo {
   }
 }
 
+/* --- Guia visual passo a passo de Gestos Stark (1 mão) --- */
+.gst-dica-live {
+  color: #67e8f9;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.gst-dicas-ouro {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(56, 189, 248, 0.09);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  font-size: 0.81rem;
+  line-height: 1.4;
+}
+.gst-dicas-ouro b {
+  color: var(--branco);
+}
+.gst-guia-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+@media (min-width: 520px) {
+  .gst-guia-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.gst-guia-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 11px;
+  border-radius: 13px;
+  background: var(--branco-05);
+  border: 1px solid var(--borda);
+  min-width: 0;
+}
+.gst-guia-topo {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.86rem;
+}
+.gst-guia-ico {
+  font-size: 1.15rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.gst-guia-como {
+  margin: 0;
+  font-size: 0.79rem;
+  color: var(--branco-75);
+  line-height: 1.38;
+}
+.gst-guia-acao {
+  font-size: 0.77rem;
+  color: #67e8f9;
+  font-weight: 600;
+  line-height: 1.32;
+}
+
 
 
 
