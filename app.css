@@ -1,21 +1,21 @@
 /* Gerenciador PC - design system: Liquid Glass, SF Pro / fonte nativa do sistema, cantos arredondados */
 
 :root {
-  /* Tema: tudo deriva destas cores (trios R, G, B). O pincel nos Ajustes troca estes valores. */
-  --tx: 255, 255, 255;          /* textos, números e ícones */
-  --ds: 255, 255, 255;          /* destaque: botões ativos, barras, anéis */
-  --sobre-ds: 11, 31, 75;       /* texto em cima do destaque */
-  --f0: 4, 11, 34;              /* fundo mais escuro */
-  --f1: 7, 20, 51;
-  --f2: 11, 31, 75;             /* fundo principal */
-  --f3: 18, 48, 110;
-  --f4: 27, 69, 150;
-  --br: 40, 88, 190;            /* brilho 1 */
-  --br2: 26, 64, 150;           /* brilho 2 */
-  --vidro-a: .075;              /* transparência das caixas */
-  --borda-a: .17;
-  --desfoque: 20px;
-  --raio-f: 1;                  /* arredondamento */
+  /* WAVES Obsidian Design System (v2.8.0): superfícies foscas, bordas 1px e destaque Azul Royal #2563EB */
+  --tx: 244, 246, 250;          /* textos, números e ícones */
+  --ds: 37, 99, 235;            /* destaque primário WAVES (#2563EB) */
+  --sobre-ds: 255, 255, 255;    /* texto em cima do destaque (5.17:1 WCAG AA) */
+  --f0: 9, 10, 13;              /* canvas fundo (#090A0D) */
+  --f1: 14, 16, 21;             /* superfície nível 1 / cards (#0E1015) */
+  --f2: 11, 12, 16;             /* superfície nível 2 / sub-cards e inputs (#0B0C10) */
+  --f3: 20, 22, 29;             /* superfície elevada / item ativo (#14161D) */
+  --f4: 27, 30, 40;             /* hover / destaque sutil (#1B1E28) */
+  --br: 37, 99, 235;            /* brilho 1 */
+  --br2: 29, 78, 216;           /* brilho 2 */
+  --vidro-a: 0;                 /* acabamento fosco WAVES (0 = matte) */
+  --borda-a: .075;              /* borda fina 1px */
+  --desfoque: 0px;
+  --raio-f: 1;                  /* arredondamento canônico WAVES */
   --marinho-0: rgb(var(--f0));
   --marinho-1: rgb(var(--f1));
   --marinho-2: rgb(var(--f2));
@@ -24,27 +24,27 @@
   --branco: rgb(var(--tx));
   --branco-95: rgba(var(--tx), .95);
   --branco-90: rgba(var(--tx), .90);
-  --branco-80: rgba(var(--tx), .80);
+  --branco-80: rgba(var(--tx), .82);
   --branco-70: rgba(var(--tx), .72);
   --branco-60: rgba(var(--tx), .62);
-  --branco-40: rgba(var(--tx), .40);
-  --branco-20: rgba(var(--tx), .20);
-  --branco-12: rgba(var(--tx), .12);
-  --branco-08: rgba(var(--tx), .08);
-  --branco-05: rgba(var(--tx), .05);
-  --brilho-1: rgba(var(--br), .38);
-  --brilho-2: rgba(var(--br2), .30);
+  --branco-40: rgba(var(--tx), .44);
+  --branco-20: rgba(var(--tx), .16);
+  --branco-12: rgba(var(--tx), .10);
+  --branco-08: rgba(var(--tx), .07);
+  --branco-05: rgba(var(--tx), .04);
+  --brilho-1: rgba(var(--br), .22);
+  --brilho-2: rgba(var(--br2), .16);
   --destaque: rgb(var(--ds));
   --sobre-destaque: rgb(var(--sobre-ds));
-  --vidro: rgba(var(--tx), var(--vidro-a));
-  --vidro-forte: rgba(var(--tx), calc(var(--vidro-a) + .055));
+  --vidro: rgb(var(--f1));
+  --vidro-forte: rgb(var(--f3));
   --borda: rgba(var(--tx), var(--borda-a));
-  --sombra: 0 18px 40px rgba(var(--f0), .38);
-  --raio-g: calc(26px * var(--raio-f));
-  --raio: calc(22px * var(--raio-f));
-  --raio-m: calc(16px * var(--raio-f));
-  --raio-p: calc(12px * var(--raio-f));
-  --raio-pp: calc(8px * var(--raio-f));
+  --sombra: 0 1px 2px rgba(0, 0, 0, .28);
+  --raio-g: calc(14px * var(--raio-f));
+  --raio: calc(12px * var(--raio-f));
+  --raio-m: calc(8px * var(--raio-f));
+  --raio-p: calc(6px * var(--raio-f));
+  --raio-pp: calc(4px * var(--raio-f));
   --raio-full: 999px;
   /* Escala tipográfica canônica (8 níveis) */
   --fs-2xs: max(11px, 0.72rem);
@@ -5362,4 +5362,711 @@ html[data-modo="claro"][data-formato="pc"] #trilho .nav.ativo {
   html[data-formato="celular"][data-escala="extra"] .atalhos-polegar-box { padding: 8px; }
   html[data-formato="celular"][data-escala="extra"] .atalhos-polegar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   html[data-formato="celular"][data-escala="extra"] .atalho-pol { min-height: 44px; padding: 6px 8px; flex-direction: row; gap: 6px; }
+}
+
+/* ==========================================================================
+   WAVES DESIGN LANGUAGE (v2.8.0) — Obsidian Matte, régua exata px, 1px hairline
+   Sidebar flush 220px/64px · Cabeçalho plano 64px · Cards 12px · Sub-cards 8px
+   ========================================================================== */
+html[data-estilo="waves"] body::before {
+  background-color: var(--marinho-0);
+  background-image: none;
+}
+html[data-estilo="waves"] .vidro,
+html[data-estilo="waves"] .cartao.vidro {
+  background: var(--marinho-1);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html[data-estilo="waves"] .item,
+html[data-estilo="waves"] .metrica,
+html[data-estilo="waves"] .campo,
+html[data-estilo="waves"] .segmentos {
+  background: var(--marinho-2);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-m);
+  box-shadow: none;
+}
+html[data-estilo="waves"] .bt {
+  background: var(--marinho-3);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-m);
+  box-shadow: none;
+}
+html[data-estilo="waves"] .bt:hover {
+  background: var(--marinho-4);
+  border-color: var(--branco-20);
+}
+html[data-estilo="waves"] .bt.cheio {
+  background: var(--destaque);
+  color: var(--sobre-destaque);
+  border-color: var(--destaque);
+  box-shadow: none;
+}
+html[data-estilo="waves"] .bt.cheio:hover {
+  filter: brightness(1.09);
+}
+html[data-estilo="waves"] .bt.perigo {
+  background: var(--cor-erro-bg);
+  border-color: var(--cor-erro-bd);
+  color: var(--cor-erro);
+}
+html[data-estilo="waves"] .chip {
+  background: var(--marinho-2);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-full);
+  font-size: var(--fs-xs);
+}
+html[data-estilo="waves"] .barra {
+  height: 4px;
+  border-radius: var(--raio-full);
+  background: var(--branco-12);
+}
+html[data-estilo="waves"] .barra > i {
+  border-radius: var(--raio-full);
+}
+html[data-estilo="waves"] .segmentos {
+  padding: 3px;
+  gap: 3px;
+}
+html[data-estilo="waves"] .segmentos .bt {
+  height: 30px;
+  min-height: 30px;
+  background: transparent;
+  border-color: transparent;
+  border-radius: var(--raio-p);
+  font-size: var(--fs-xs);
+}
+html[data-estilo="waves"] .segmentos .bt.ativo {
+  background: var(--marinho-3);
+  border-color: var(--branco-20);
+  color: var(--branco);
+}
+
+/* --- SHELL DESKTOP WAVES: Sidebar 220px colada à esquerda + Cabeçalho 64px plano --- */
+html[data-formato="pc"] body:not(.modo-crd) #app {
+  max-width: none;
+  margin: 0;
+  width: 100%;
+  min-height: 100dvh;
+  padding: 0;
+  gap: 0;
+  align-items: stretch;
+}
+html[data-formato="pc"] body:not(.modo-crd) #trilho {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  width: 220px;
+  flex: 0 0 220px;
+  margin: 0;
+  padding: 14px 12px 16px;
+  border-radius: 0;
+  border: 0;
+  border-right: 1px solid var(--borda);
+  background: var(--marinho-0);
+  gap: 2px;
+  transition: width .18s ease, flex-basis .18s ease;
+}
+html[data-modo="claro"][data-formato="pc"] body:not(.modo-crd) #trilho {
+  background: var(--vidro-forte);
+}
+html[data-formato="pc"] #trilho .trilho-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 14px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--borda);
+}
+.trilho-brand-wrap {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.trilho-logo-sq {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--raio-p);
+  background: var(--destaque);
+  color: var(--sobre-destaque);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.trilho-logo-sq .ic {
+  width: 16px;
+  height: 16px;
+}
+.trilho-marca-linha {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.trilho-ver {
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: var(--raio-pp);
+  background: var(--marinho-3);
+  border: 1px solid var(--borda);
+  color: var(--branco-60);
+  line-height: 1.4;
+}
+.trilho-colapsar {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--raio-p);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--branco-60);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background .15s, color .15s, border-color .15s;
+}
+.trilho-colapsar:hover {
+  background: var(--marinho-3);
+  border-color: var(--borda);
+  color: var(--branco);
+}
+.trilho-colapsar .ic {
+  width: 16px;
+  height: 16px;
+}
+.trilho-grupo-lbl {
+  display: none;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--branco-40);
+  padding: 12px 10px 4px;
+  user-select: none;
+}
+html[data-formato="pc"] #trilho .trilho-grupo-lbl {
+  display: block;
+}
+html[data-formato="pc"] #trilho .nav {
+  width: 100%;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: var(--raio-m);
+  gap: 10px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--branco-60);
+  border: 1px solid transparent;
+}
+html[data-formato="pc"] #trilho .nav .ic {
+  width: 16px;
+  height: 16px;
+  opacity: .82;
+}
+html[data-formato="pc"] #trilho .nav:hover {
+  background: var(--branco-05);
+  color: var(--branco);
+}
+html[data-formato="pc"] #trilho .nav.ativo {
+  background: var(--marinho-3);
+  color: var(--branco);
+  font-weight: 600;
+  border-color: var(--branco-20);
+  box-shadow: none;
+}
+html[data-formato="pc"] #trilho .nav.ativo .ic {
+  color: var(--branco);
+  opacity: 1;
+}
+.trilho-badge {
+  margin-left: auto;
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: var(--raio-full);
+  background: var(--cor-ok-bg);
+  color: var(--cor-ok);
+  border: 1px solid var(--cor-ok-bd);
+  line-height: 1.35;
+}
+
+/* Sidebar recolhida para 64px (clique no botão ◧ ou tela média) */
+html[data-formato="pc"][data-sidebar="compacta"] body:not(.modo-crd) #trilho,
+html[data-formato="pc"][data-largura="media"] body:not(.modo-crd) #trilho {
+  width: 64px;
+  flex: 0 0 64px;
+  align-items: center;
+  padding: 14px 8px;
+}
+html[data-formato="pc"][data-sidebar="compacta"] #trilho .trilho-topo,
+html[data-formato="pc"][data-largura="media"] #trilho .trilho-topo {
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 0 12px;
+}
+html[data-formato="pc"][data-sidebar="compacta"] #trilho .trilho-marca,
+html[data-formato="pc"][data-sidebar="compacta"] #trilho .trilho-grupo-lbl,
+html[data-formato="pc"][data-sidebar="compacta"] #trilho .trilho-rotulo,
+html[data-formato="pc"][data-sidebar="compacta"] #trilho .trilho-badge,
+html[data-formato="pc"][data-largura="media"] #trilho .trilho-marca,
+html[data-formato="pc"][data-largura="media"] #trilho .trilho-grupo-lbl,
+html[data-formato="pc"][data-largura="media"] #trilho .trilho-rotulo,
+html[data-formato="pc"][data-largura="media"] #trilho .trilho-badge {
+  display: none;
+}
+html[data-formato="pc"][data-sidebar="compacta"] #trilho .nav,
+html[data-formato="pc"][data-largura="media"] #trilho .nav {
+  width: 42px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0;
+  justify-content: center;
+}
+
+/* Coluna principal + Cabeçalho 64px plano WAVES */
+html[data-formato="pc"] body:not(.modo-crd) #conteudo {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+html[data-formato="pc"] body:not(.modo-crd) #topo {
+  position: sticky;
+  top: 0;
+  z-index: 35;
+  min-height: 64px;
+  margin: 0;
+  padding: 12px 24px;
+  border-radius: 0;
+  border: 0;
+  border-bottom: 1px solid var(--borda);
+  background: var(--marinho-0);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html[data-modo="claro"][data-formato="pc"] body:not(.modo-crd) #topo {
+  background: var(--vidro-forte);
+  box-shadow: none;
+}
+html[data-formato="pc"] #topo .topo-waves-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+html[data-formato="pc"] #topo .topo-waves-head b {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  color: var(--branco);
+}
+html[data-formato="pc"] #topo .topo-sub-waves {
+  font-size: var(--fs-xs);
+  color: var(--branco-60);
+  font-weight: 400;
+}
+html[data-formato="pc"] #topo .luzes {
+  gap: 6px;
+}
+html[data-formato="pc"] #topo .luz {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: var(--raio-m);
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--branco-60);
+}
+html[data-formato="pc"] #topo .luz .ic {
+  width: 17px;
+  height: 17px;
+}
+html[data-formato="pc"] #topo .luz:hover {
+  background: var(--marinho-3);
+  border-color: var(--borda);
+  color: var(--branco);
+}
+html[data-formato="pc"] #topo .luz.voz-topo {
+  background: var(--marinho-3);
+  border-color: var(--borda);
+  color: var(--destaque);
+}
+.topo-pc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--raio-m);
+  background: var(--marinho-1);
+  border: 1px solid var(--borda);
+  font-size: var(--fs-xs);
+  color: var(--branco-80);
+  white-space: nowrap;
+}
+.topo-pc-pill em {
+  font-style: normal;
+  color: var(--branco-60);
+}
+html[data-formato="pc"] body:not(.modo-crd) #pagina {
+  padding: 20px 24px 36px;
+  width: 100%;
+  max-width: 1360px;
+}
+
+/* --- HOME WAVES: Card Controle do PC (Bancada) + Monitor de Recursos --- */
+html[data-formato="pc"] .heroi.waves-deck,
+html[data-formato="celular"] .heroi.waves-deck,
+.heroi.waves-deck {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-items: stretch;
+  gap: 14px;
+  padding: 18px 20px;
+}
+.bt.u-w100 {
+  height: auto;
+  min-height: 40px;
+  padding: 9px 14px;
+  line-height: 1.25;
+}
+.waves-deck-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.waves-deck-esq {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1;
+}
+.waves-orbe-mini {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  border-radius: var(--raio-m);
+  border: 1px solid var(--borda);
+  background: var(--marinho-2);
+  color: var(--branco);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background .15s, border-color .15s, transform .12s;
+}
+.waves-orbe-mini.ligado {
+  border-color: var(--cor-ok-bd);
+  background: var(--cor-ok-bg);
+  color: var(--cor-ok);
+}
+.waves-orbe-mini:hover {
+  border-color: var(--branco-20);
+}
+.waves-orbe-mini:active {
+  transform: scale(.94);
+}
+.waves-est-lbl {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--branco);
+}
+.waves-pill-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--raio-full);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  background: var(--marinho-2);
+  border: 1px solid var(--borda);
+  color: var(--branco-80);
+}
+.waves-pill-status.ligado {
+  background: var(--cor-ok-bg);
+  border-color: var(--cor-ok-bd);
+  color: var(--cor-ok);
+}
+.waves-cta-pri {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 16px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  gap: 7px;
+  border-radius: var(--raio-m);
+}
+.waves-cta-pri .ic {
+  width: 16px;
+  height: 16px;
+}
+.waves-deck-barra {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--borda);
+}
+.waves-micro-lbl {
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--branco-40);
+}
+.waves-deck-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.waves-vsep {
+  width: 1px;
+  height: 24px;
+  background: var(--borda);
+  flex-shrink: 0;
+}
+html[data-formato="pc"] .waves-deck .acoes-energia {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: auto;
+  max-width: none;
+}
+html[data-formato="pc"] .waves-deck .acoes-energia .bt {
+  width: auto;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 11px;
+  gap: 6px;
+  border-radius: var(--raio-m);
+  font-size: var(--fs-xs);
+}
+html[data-formato="pc"] .waves-deck .acoes-energia .bt .ic {
+  width: 15px;
+  height: 15px;
+}
+html[data-formato="pc"] .waves-deck .atalhos-polegar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: auto;
+  max-width: none;
+  margin-left: auto;
+}
+html[data-formato="pc"] .waves-deck .atalho-pol.icone-so {
+  min-height: 34px;
+  height: 34px;
+  padding: 0 11px;
+  gap: 6px;
+  border-radius: var(--raio-m);
+  background: var(--marinho-2);
+  border: 1px solid var(--borda);
+  font-size: var(--fs-xs);
+}
+html[data-formato="pc"] .waves-deck .atalho-pol.icone-so:hover {
+  background: var(--marinho-3);
+  border-color: var(--branco-20);
+}
+html[data-formato="pc"] .waves-deck .atalho-pol.icone-so .ic {
+  width: 15px;
+  height: 15px;
+  color: var(--destaque);
+}
+
+/* --- MONITOR DE RECURSOS (Estilo Monitor de RAM do WAVES) --- */
+.waves-monitor {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+}
+.waves-mon-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.waves-mon-tit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.waves-mon-tit .ic {
+  width: 18px;
+  height: 18px;
+  color: var(--branco-60);
+}
+.waves-card-tit {
+  font-size: var(--fs-base);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--branco);
+}
+.waves-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: var(--raio-full);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  background: var(--cor-ok-bg);
+  border: 1px solid var(--cor-ok-bd);
+  color: var(--cor-ok);
+}
+.waves-status-badge.aviso {
+  background: var(--cor-aviso-bg);
+  border-color: var(--cor-aviso-bd);
+  color: var(--cor-aviso);
+}
+.waves-status-badge.critico {
+  background: var(--cor-erro-bg);
+  border-color: var(--cor-erro-bd);
+  color: var(--cor-erro);
+}
+.waves-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cor-ok);
+  flex-shrink: 0;
+}
+.waves-dot.info { background: var(--destaque); }
+.waves-dot.aviso { background: var(--cor-aviso); }
+.waves-dot.critico { background: var(--cor-erro); }
+.waves-dot.neutro { background: var(--branco-60); }
+.waves-mon-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-xs);
+  color: var(--branco-60);
+}
+.waves-mon-meta .bt {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 11px;
+  font-size: var(--fs-xs);
+  gap: 5px;
+}
+.waves-mon-meta .bt .ic {
+  width: 14px;
+  height: 14px;
+}
+.waves-prog-seg {
+  display: flex;
+  width: 100%;
+  height: 5px;
+  border-radius: var(--raio-full);
+  background: var(--branco-12);
+  overflow: hidden;
+  gap: 2px;
+}
+.waves-prog-seg > i {
+  display: block;
+  height: 100%;
+  border-radius: var(--raio-full);
+  transition: width .5s ease;
+}
+.waves-seg-cpu { background: var(--destaque); }
+.waves-seg-ram { background: var(--cor-ok); }
+.waves-seg-ram.nivel-aviso { background: var(--cor-aviso); }
+.waves-seg-ram.nivel-critico { background: var(--cor-erro); }
+.waves-subcards {
+  gap: 10px;
+}
+.waves-subcards .metrica {
+  padding: 12px 14px;
+  min-height: 82px;
+  gap: 6px;
+  border-radius: var(--raio-m);
+}
+.waves-subcards .metrica .topo {
+  justify-content: flex-start;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  color: var(--branco-60);
+}
+.waves-subcards .metrica .num {
+  font-size: var(--fs-lg);
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.waves-subcards .metrica .waves-sub-extra {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--branco-60);
+  margin-left: 4px;
+}
+.waves-mon-foot {
+  font-size: var(--fs-xs);
+  color: var(--branco-60);
+  padding-top: 2px;
+}
+.waves-mon-foot b {
+  color: var(--branco-80);
+  font-weight: 600;
+}
+
+/* Mobile preservação ergonômica sob WAVES (390px + 360px + Extra sem corte/overflow) */
+html[data-formato="celular"] .waves-deck {
+  padding: 14px;
+  gap: 12px;
+}
+html[data-formato="celular"] .waves-vsep {
+  display: none;
+}
+html[data-formato="celular"] .waves-deck-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+html[data-formato="celular"] .waves-deck .atalhos-polegar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+html[data-formato="celular"] .waves-deck .atalho-pol {
+  background: var(--marinho-2);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-m);
+}
+html[data-formato="celular"] .waves-cta-pri {
+  width: 100%;
+  height: 42px;
+  min-height: 42px;
+}
+html[data-formato="celular"] .waves-monitor {
+  padding: 14px;
+  gap: 12px;
+}
+@media (max-width: 380px) {
+  html[data-formato="celular"][data-escala="extra"] .waves-deck { padding: 12px; gap: 10px; }
+  html[data-formato="celular"][data-escala="extra"] .waves-deck .atalhos-polegar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  html[data-formato="celular"][data-escala="extra"] .waves-deck .atalho-pol { min-height: 44px; padding: 6px 8px; flex-direction: row; gap: 6px; }
+  html[data-formato="celular"][data-escala="extra"] .waves-deck .acoes-energia .bt { height: 52px; min-height: 52px; padding: 4px 4px; }
 }

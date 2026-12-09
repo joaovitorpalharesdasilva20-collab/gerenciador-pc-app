@@ -3,15 +3,17 @@
 (function () {
   'use strict';
   const CHAVE = 'gpc_tema';
+  const TEMA_REV_ATUAL = 2;
   let atual = null;
   let salvoLocal = false;
 
   const PADRAO = {
-    nome: 'Baixa Tudo', fundo: '#08080a', brilho: '#ff670a', brilho2: '#ff3d00', texto: '#ffffff', destaque: '#ff670a',
-    vidro: 7.5, desfoque: 20, borda: 17, raio: 1, tamanho: 100, animado: false, escalaTxt: 'padrao', altoContraste: false, modoAutoClaro: false
+    nome: 'WAVES Obsidian', fundo: '#090a0d', brilho: '#2563eb', brilho2: '#1d4ed8', texto: '#f4f6fa', destaque: '#2563eb',
+    vidro: 0, desfoque: 0, borda: 8, raio: 1, tamanho: 100, animado: false, escalaTxt: 'padrao', altoContraste: false, modoAutoClaro: false, rev: TEMA_REV_ATUAL
   };
 
   const PRONTOS = [
+    { nome: 'WAVES Obsidian', fundo: '#090a0d', brilho: '#2563eb', brilho2: '#1d4ed8', texto: '#f4f6fa', destaque: '#2563eb', vidro: 0, desfoque: 0, borda: 8, raio: 1, rev: TEMA_REV_ATUAL },
     { nome: 'OLED Pitch Black', fundo: '#000000', brilho: '#ff670a', brilho2: '#222226', texto: '#ffffff', destaque: '#ff670a', vidro: 4.0, desfoque: 12, borda: 12, raio: 1 },
     { nome: 'Cyberpunk Neon', fundo: '#06060c', brilho: '#00f0ff', brilho2: '#ff007f', texto: '#ffffff', destaque: '#00f0ff', vidro: 9.0, desfoque: 25, borda: 24, raio: 1.15 },
     { nome: 'Titanium Minimalist', fundo: '#0e1117', brilho: '#64748b', brilho2: '#1e293b', texto: '#f8fafc', destaque: '#38bdf8', vidro: 6.5, desfoque: 18, borda: 15, raio: 0.9 },
@@ -70,6 +72,7 @@
     n.escalaTxt = ['padrao', 'grande', 'extra'].includes(n.escalaTxt) ? n.escalaTxt : 'padrao';
     n.altoContraste = !!n.altoContraste;
     n.modoAutoClaro = !!n.modoAutoClaro;
+    n.rev = Number(t && t.rev) || TEMA_REV_ATUAL;
     n.ts = Number(t && t.ts) || 0;
     return n;
   }
@@ -89,15 +92,17 @@
     const raiz = document.documentElement.style, f = hexRgb(ef.fundo), claro = luminancia(f) > .45;
     const preto = [0, 0, 0], branco = [255, 255, 255];
     const [h, s, l] = rgbHsl(f);
-    const f0 = claro ? misturar(f, preto, .1) : misturar(f, preto, .62);
-    const f1 = claro ? misturar(f, preto, .05) : misturar(f, preto, .35);
-    const f3 = claro ? misturar(f, branco, .35) : hslRgb(h, s, limitar(l + .08, 0, 1));
-    const f4 = claro ? misturar(f, branco, .6) : hslRgb(h, s, limitar(l + .17, 0, 1));
+    const ehWaves = !claro && (t.vidro === 0 || String(t.nome || '').toLowerCase().includes('waves'));
+    const f0 = claro ? misturar(f, preto, .1) : (ehWaves ? f : misturar(f, preto, .62));
+    const f1 = claro ? misturar(f, preto, .05) : (ehWaves ? [14, 16, 21] : misturar(f, preto, .35));
+    const f2 = claro ? f : (ehWaves ? [11, 12, 16] : f);
+    const f3 = claro ? misturar(f, branco, .35) : (ehWaves ? [20, 22, 29] : hslRgb(h, s, limitar(l + .08, 0, 1)));
+    const f4 = claro ? misturar(f, branco, .6) : (ehWaves ? [27, 30, 40] : hslRgb(h, s, limitar(l + .17, 0, 1)));
     // texto em cima do destaque: o que tiver mais contraste entre o fundo, branco e quase preto
     const opcoes = [ef.fundo, '#ffffff', '#0b1020'];
     const sobre = opcoes.reduce((m, c) => contraste(c, ef.destaque) > contraste(m, ef.destaque) ? c : m, opcoes[0]);
     const vars = {
-      '--f0': trio(f0), '--f1': trio(f1), '--f2': trio(f), '--f3': trio(f3), '--f4': trio(f4),
+      '--f0': trio(f0), '--f1': trio(f1), '--f2': trio(f2), '--f3': trio(f3), '--f4': trio(f4),
       '--br': trio(hexRgb(ef.brilho)), '--br2': trio(hexRgb(ef.brilho2)), '--tx': trio(hexRgb(ef.texto)),
       '--ds': trio(hexRgb(ef.destaque)), '--sobre-ds': trio(hexRgb(sobre)),
       '--vidro-a': (t.vidro / 100).toFixed(3), '--borda-a': (t.borda / 100).toFixed(3),
@@ -107,6 +112,7 @@
     raiz.colorScheme = luminancia(hexRgb(ef.texto)) > .5 ? 'dark' : 'light';
     raiz.zoom = t.tamanho === 100 ? '' : String(t.tamanho / 100);
     document.documentElement.dataset.modo = claro ? 'claro' : 'escuro';
+    document.documentElement.dataset.estilo = ehWaves ? 'waves' : 'vidro';
     document.documentElement.dataset.escala = t.escalaTxt;
     document.documentElement.dataset.contraste = t.altoContraste ? 'alto' : 'normal';
     const meta = document.querySelector('meta[name="theme-color"]');
@@ -125,13 +131,31 @@
   function carregar() {
     try {
       const bruto = localStorage.getItem(CHAVE);
-      if (bruto) salvoLocal = true;
-      return normalizar(JSON.parse(bruto || 'null'));
+      if (bruto) {
+        const parsed = JSON.parse(bruto);
+        if (parsed && Number(parsed.rev || 0) >= TEMA_REV_ATUAL) {
+          salvoLocal = true;
+          return normalizar(parsed);
+        }
+        // Migração automática única da v2.8.0 para o padrão WAVES Obsidian preservando acessibilidade
+        const migrado = normalizar(Object.assign({}, PADRAO, {
+          escalaTxt: parsed && parsed.escalaTxt || 'padrao',
+          altoContraste: !!(parsed && parsed.altoContraste),
+          modoAutoClaro: !!(parsed && parsed.modoAutoClaro),
+          tamanho: parsed && parsed.tamanho || 100,
+          rev: TEMA_REV_ATUAL,
+          ts: Date.now()
+        }));
+        try { localStorage.setItem(CHAVE, JSON.stringify(migrado)); } catch (_) { }
+        salvoLocal = true;
+        return migrado;
+      }
+      return normalizar();
     } catch (e) { return normalizar(); }
   }
   function salvar(t, opcoes) {
     opcoes = opcoes || {};
-    const norm = normalizar(t);
+    const norm = normalizar(Object.assign({}, t || {}, { rev: TEMA_REV_ATUAL }));
     if (!opcoes.manterTs) norm.ts = Date.now();
     atual = norm;
     salvoLocal = true;
@@ -145,6 +169,7 @@
   }
   function aplicarRemoto(remoto) {
     if (!remoto || typeof remoto !== 'object') return false;
+    if (Number(remoto.rev || 0) < TEMA_REV_ATUAL && atual && Number(atual.rev || 0) >= TEMA_REV_ATUAL) return false;
     const r = normalizar(remoto);
     if (atual && atual.ts && r.ts && r.ts < atual.ts) return false;
     if (igualCompleto(r, atual) && r.ts === (atual && atual.ts)) return false;

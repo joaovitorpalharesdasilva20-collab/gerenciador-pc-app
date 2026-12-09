@@ -1003,21 +1003,62 @@
 
   const ROTULOS_BARRA = { inicio: 'Início', tela: 'Tela', mouse: 'Mouse', saude: 'Saúde', menu: 'Menu' };
   const ROTULOS_TRILHO = {
-    inicio: 'Início', tela: 'Tela 60 FPS', mouse: 'Mouse', webcam: 'Webcam',
+    inicio: 'Painel Central', tela: 'Tela 60 FPS', mouse: 'Mouse', webcam: 'Webcam',
     saude: 'Saúde', armazenamento: 'Discos', apps: 'Apps', assistente: 'NEXUS IA',
     memoria: 'Memória', controle: 'Controles', financas: 'Finanças',
     relatorio: 'Relatório', manual: 'Manual', ajustes: 'Ajustes'
   };
+  const SUBTITULOS_PAG = {
+    inicio: 'Controle do PC, monitoramento de recursos e atalhos rápidos',
+    tela: 'Espelhamento em 60 FPS, seleção de monitores e entrada remota',
+    mouse: 'Trackpad de precisão, gestos táteis e teclado remoto',
+    webcam: 'Transmissão ao vivo, modo Sentinela e captura instantânea',
+    saude: 'Telemetria em tempo real, hardware 3D, GPU e otimização',
+    armazenamento: 'Discos físicos, partições e limpeza inteligente de arquivos',
+    apps: 'Aplicativos instalados, inicialização e processos ativos',
+    assistente: 'Assistente de voz local NEXUS e automação por comandos',
+    memoria: 'Fatos salvos, contexto operacional e histórico de aprendizado',
+    controle: 'Brilho de monitores, volume, mídia, gestos Stark e ponte',
+    financas: 'Saldo, projeções de 30 dias, categorias e recorrentes',
+    relatorio: 'Diagnóstico consolidado e exportação do sistema',
+    manual: 'Guia interativo de ícones, comandos de voz e atalhos',
+    ajustes: 'Pareamento, aparência WAVES, segurança e ferramentas visíveis'
+  };
+  const GRUPOS_TRILHO = [
+    { titulo: 'OPERAÇÃO', itens: ['inicio', 'tela', 'mouse', 'webcam'] },
+    { titulo: 'SISTEMA', itens: ['saude', 'armazenamento', 'apps', 'controle'] },
+    { titulo: 'INTELIGÊNCIA', itens: ['assistente', 'memoria', 'financas'] },
+    { titulo: 'UTILITÁRIOS', itens: ['relatorio', 'manual', 'ajustes'] }
+  ];
+  try {
+    if (localStorage.getItem('gpc_sidebar_col') === '1') document.documentElement.dataset.sidebar = 'compacta';
+  } catch (_) { }
 
   function renderNav() {
-    const btTrilho = p => `<button class="nav ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}"${p === pagina ? ' aria-current="page"' : ''}>${I(iconePagina(p))}<span class="pc-rotulo trilho-rotulo">${esc(ROTULOS_TRILHO[p] || nomePagina(p))}</span></button>`;
+    const bp = bateriaPonte();
+    const btTrilho = p => {
+      const badge = (p === 'controle' && bp.pontesOnline > 0) ? `<span class="trilho-badge">${bp.pontesOnline}</span>` : '';
+      return `<button class="nav ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}"${p === pagina ? ' aria-current="page"' : ''}>${I(iconePagina(p))}<span class="pc-rotulo trilho-rotulo">${esc(ROTULOS_TRILHO[p] || nomePagina(p))}</span>${badge}</button>`;
+    };
     const btBarra = p => `<button class="nav nav-tab ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}"${p === pagina ? ' aria-current="page"' : ''}>${I(iconePagina(p))}</button>`;
-    const est = estadoPC();
-    const pagsVisiveis = PAGINAS.filter(p => p !== 'ajustes' && ferramentaVisivel(p));
     const barraVisivel = BARRA.filter(p => p === 'menu' || p === 'inicio' || ferramentaVisivel(p));
     const foraDaBarra = !barraVisivel.includes(pagina);
-    $('#trilho').innerHTML = `<div class="trilho-topo" data-dica="${esc(ESTADOS[est][0])}">${anel(est === 'ligado' ? 100 : est === 'ligando' ? 40 : 0, 38, 3.5)}<div class="trilho-marca pc-rotulo"><b>Gerenciador PC</b><span>${esc(ESTADOS[est][0])}</span></div></div>` +
-      pagsVisiveis.map(btTrilho).join('') + '<div class="esp"></div>' + btTrilho('ajustes');
+    const gruposHtml = GRUPOS_TRILHO.map(g => {
+      const vis = g.itens.filter(p => p === 'ajustes' || p === 'inicio' || ferramentaVisivel(p));
+      if (!vis.length) return '';
+      return `<div class="trilho-grupo-lbl pc-rotulo">${esc(g.titulo)}</div>${vis.map(btTrilho).join('')}`;
+    }).join('');
+    $('#trilho').innerHTML = `
+      <div class="trilho-topo">
+        <div class="trilho-brand-wrap">
+          <span class="trilho-logo-sq" aria-hidden="true">${I('energia', 'p')}</span>
+          <div class="trilho-marca pc-rotulo">
+            <div class="trilho-marca-linha"><b>NOPC</b><span class="trilho-ver">v2.8.0</span></div>
+          </div>
+        </div>
+        <button type="button" class="trilho-colapsar" data-a="sidebar-toggle" data-dica="Recolher ou expandir menu" aria-label="Recolher ou expandir menu">${I('menu', 'p')}</button>
+      </div>
+      ${gruposHtml}`;
     $('#barra').innerHTML = barraVisivel.map(p => p === 'menu'
       ? `<button class="nav nav-tab ${foraDaBarra ? 'ativo' : ''}" data-ir="menu" data-dica="Mais funções" aria-label="Mais funções">${I('menu')}</button>`
       : btBarra(p)).join('');
@@ -1025,7 +1066,7 @@
 
   function renderTopo() {
     const est = estadoPC(), [rotulo] = ESTADOS[est];
-    const nome = (cx && cx.estado && cx.estado.nome) || (par && par.n) || 'Gerenciador PC';
+    const nome = (cx && cx.estado && cx.estado.nome) || (par && par.n) || 'NOPC';
     const clsPonto = est === 'ligado' ? 'on' : est === 'ligando' ? 'alerta' : '';
     const subTitulo = `${rotulo}${cx && cx.demo ? ' · demo' : (cx && cx.modoRemotoEstatico ? ' · PWA' : '')}`;
     const bp = bateriaPonte();
@@ -1036,13 +1077,25 @@
       <button type="button" class="luz-ponte-bat ${bp.classeCor} ${bp.alertaBaixa ? 'pulsando' : ''}" data-a="ponte-detalhe" data-dica="${esc(dicaPonte)}" aria-label="Bateria da ponte Motorola">
         ${I('bateria', 'p')}<span>${bp.disponivel ? `${bp.nivel}%` : (bp.online ? 'ON' : 'OFF')}</span>${bp.disponivel && bp.carregando ? I('raio', 'p') : ''}${badgeNos}
       </button>`;
+    const ehPC = ehFormatoPC();
+    const tituloPag = pagina === 'inicio' ? 'Painel Central' : nomePagina(pagina);
+    const blocoEsq = ehPC
+      ? `<div class="nome topo-waves-head">
+          <b title="${esc(tituloPag)}">${esc(tituloPag)}</b>
+          <span class="topo-sub-waves">${esc(SUBTITULOS_PAG[pagina] || subTitulo)}</span>
+        </div>`
+      : `<div class="pag" data-dica="${esc(nomePagina(pagina))}" role="img" aria-label="${esc(nomePagina(pagina))}">${I(iconePagina(pagina))}</div>
+        <div class="nome">
+          <b title="${esc(nome)}">${esc(nome)}</b>
+          <span><i class="status-ponto ${clsPonto}" aria-hidden="true"></i><span data-live="topo-status">${esc(subTitulo)}</span></span>
+        </div>`;
+    const pillPc = ehPC
+      ? `<span class="topo-pc-pill" title="${esc(nome)}"><i class="status-ponto ${clsPonto}" aria-hidden="true"></i><span>${esc(nome)}</span><em data-live="topo-status">${esc(subTitulo)}</em></span>`
+      : '';
     $('#topo').innerHTML = `
-      <div class="pag" data-dica="${esc(nomePagina(pagina))}" role="img" aria-label="${esc(nomePagina(pagina))}">${I(iconePagina(pagina))}</div>
-      <div class="nome">
-        <b title="${esc(nome)}">${esc(nome)}</b>
-        <span><i class="status-ponto ${clsPonto}" aria-hidden="true"></i><span data-live="topo-status">${esc(subTitulo)}</span></span>
-      </div>
+      ${blocoEsq}
       <div class="luzes">
+        ${pillPc}
         ${pillPonteBat}
         ${prefs.voz ? `<button type="button" class="luz voz-topo" data-a="voz-rapida" data-dica="Falar comando de voz" aria-label="Falar comando de voz">${I('microfone')}</button>` : ''}
         <button type="button" class="luz luz-assist-topo ${pagina === 'assistente' ? 'on' : ''}" data-ir="assistente" data-dica="Assistente IA" aria-label="Assistente IA">${I('assistente')}</button>
@@ -2045,14 +2098,31 @@
         ? '<div class="acoes-energia">' + ['desligar', 'reiniciar', 'hibernar', 'suspender', 'bloquear', 'desbloquear'].map(m => btnLbl(m === 'desbloquear' ? 'trava' : m, ROT_ENERGIA[m], m === 'desbloquear' ? 'Desbloquear PC' : nomeIcone(m), m === 'desligar' ? 'perigo' : '', `data-energia="${m}"`)).join('') + '</div>'
         : est === 'ligando' ? '' : btn('ligar', 'Ligar à distância', 'g cheio r', 'data-a="ligar"');
       const h = historico && historico.amostras ? historico.amostras.slice(-48) : [];
+      const clsPonto = on ? 'on' : est === 'ligando' ? 'alerta' : '';
+      const dotCls = { cpu: 'info', ram: '', temp: 'aviso', disco: 'critico', rede: 'info', uptime: 'neutro' };
+      const rotSub = { cpu: 'CPU do PC', ram: 'Memória RAM', temp: 'Temperatura', disco: 'Disco C:', rede: 'Rede', uptime: 'Tempo ligado' };
       const tile = (icn, dicaT, valor, unid, pct, serie, extra, acao, liveKey, extraKey) => `
         <div class="metrica ${on ? '' : 'suave'} ${acao ? 'clicavel' : ''}" data-dica="${esc(dicaT)}" ${acao ? `data-a="${acao}"` : ''}>
-          <div class="topo">${I(icn)}<span class="peq suave"${extraKey ? ` data-live="${extraKey}"` : ''}>${extra || ''}</span></div>
-          <div class="num"><span${liveKey ? ` data-live="${liveKey}"` : ''}>${valor}</span><small>${unid || ''}</small></div>
+          <div class="topo"><i class="waves-dot ${dotCls[icn] || ''}" aria-hidden="true"></i><span>${esc(rotSub[icn] || dicaT)}</span></div>
+          <div class="num"><span${liveKey ? ` data-live="${liveKey}"` : ''}>${valor}</span><small>${unid || ''}</small>${extra ? `<span class="waves-sub-extra"${extraKey ? ` data-live="${extraKey}"` : ''}>${extra}</span>` : (extraKey ? `<span class="waves-sub-extra" data-live="${extraKey}"></span>` : '')}</div>
           ${pct != null ? `<div class="barra fina ${faixaNivel(pct, icn === 'temp' ? 72 : 68, icn === 'temp' ? 85 : 88)}"><i${liveKey ? ` data-live-bar="${liveKey}"` : ''} data-w="${Math.max(0, Math.min(100, pct || 0))}%"></i></div>` : ''}
-          ${serie ? grafico(serie, { cls: 'faisca', altura: 34, max: 100 }) : ''}
         </div>`;
       const rr = on && r ? r : null;
+      const diag = on ? avaliarSaudeTempoReal(rr, cache.saude) : null;
+      const saudeCls = diag ? (diag.classe === 'vermelho' ? 'critico' : (diag.classe === 'amarelo' ? 'aviso' : '')) : '';
+      const saudePillTxt = diag
+        ? (diag.classe === 'vermelho'
+          ? `Crítico · ${diag.resumo || 'Sob carga'}`
+          : diag.classe === 'amarelo'
+            ? `Atenção · ${diag.resumo || 'Verificar recursos'}`
+            : `Normal · RAM ${rr ? n1(rr.ram_pct) + '%' : '—'} do PC`)
+        : 'PC offline';
+      const cpuSeg = rr && rr.cpu != null ? Math.max(4, Math.min(35, Math.round(rr.cpu * 0.35))) : 0;
+      const ramSeg = rr && rr.ram_pct != null ? Math.max(4, Math.min(65, Math.round(rr.ram_pct * 0.65))) : 0;
+      const ramNivelCls = rr ? faixaNivel(rr.ram_pct, 68, 88) : '';
+      const footResumo = rr
+        ? `<b>Ecossistema NOPC:</b> CPU ${n1(rr.cpu)}% · RAM ${bytes(rr.ram_usada)} (${n1(rr.ram_pct)}%) · Disco C: ${rr.disco_sistema_pct != null ? n1(rr.disco_sistema_pct) + '%' : '—'}${diag && diag.recs && diag.recs[0] ? ' · ' + esc(diag.recs[0]) : ''}`
+        : '<b>Ecossistema NOPC:</b> Aguardando telemetria do PC em tempo real.';
 
       // Card da Webcam na área central
       const camSecao = on ? `
@@ -2096,22 +2166,33 @@
         </section>` : '';
 
       return `<div class="grade">
-        <section class="cartao vidro c12 heroi">
-          <button class="orbe ${cls}" data-a="orbe" aria-label="${esc(rotulo)}" data-dica="${on ? 'Opções de energia' : 'Ligar o PC'}">
-            <svg class="anel" viewBox="0 0 210 210"><circle cx="105" cy="105" r="98" fill="none" stroke="currentColor" stroke-opacity=".13" stroke-width="6"/>
-              <circle class="gpc-u-7f3889" cx="105" cy="105" r="98" fill="none" stroke-width="6" stroke-linecap="round" ${traco} opacity="${on || est === 'ligando' ? 1 : est === 'repouso' ? .8 : .25}"/></svg>
-            <div class="miolo">${I(ic)}</div>
-          </button>
-          <div class="info-heroi">
-            <div class="estado-txt">${esc(rotulo)}</div>
-            <div class="suave" data-live="uptime">${esc(subt)}</div>
-            <div class="chips">
+        <section class="cartao vidro c12 heroi waves-deck">
+          <div class="waves-deck-topo">
+            <div class="waves-deck-esq">
+              <button type="button" class="waves-orbe-mini ${cls}" data-a="orbe" aria-label="${esc(rotulo)}" data-dica="${on ? 'Opções de energia' : 'Ligar o PC'}">${I(ic, 'p')}</button>
+              <span class="waves-est-lbl">${esc(rotulo)}</span>
+              <span class="waves-pill-status ${cls}"><i class="status-ponto ${clsPonto}" aria-hidden="true"></i><span data-live="uptime">${esc(subt || rotulo)}</span></span>
               <span class="chip" data-dica="Conexão segura">${I('seguranca', 'p')}${cx && cx.demo ? 'demo' : 'AES-256'}</span>
               <span class="chip" data-dica="Ponte de ligação">${I('ponte', 'p')}${espOnline() ? 'online' : 'offline'}</span>
               ${rr && rr.bateria ? `<span class="chip" data-dica="Bateria">${I('bateria', 'p')}${rr.bateria.pct}%</span>` : ''}
               ${on ? `<button type="button" class="chip chip-icone-so ${camAtiva ? 'on' : ''} gpc-u-74fa97" data-a="cam-toggle" data-dica="Abrir ou ocultar Webcam" aria-label="Abrir ou ocultar Webcam">${I('camera', 'p')}</button>` : ''}
             </div>
-            <div class="linha botoes-heroi">${acoes}</div>
+            ${on
+              ? `<button type="button" class="bt cheio waves-cta-pri" data-ir="tela" aria-label="Abrir Tela 60 FPS">${I('raio', 'p')}<span>Abrir Tela</span></button>`
+              : (est === 'ligando' ? '' : `<button type="button" class="bt cheio waves-cta-pri" data-a="ligar" aria-label="Ligar PC à distância">${I('ligar', 'p')}<span>Ligar PC</span></button>`)}
+          </div>
+          <div class="waves-deck-barra">
+            <div class="waves-micro-lbl">CONTROLE DO PC &amp; ATALHOS</div>
+            <div class="waves-deck-row">
+              ${acoes}
+              <span class="waves-vsep" aria-hidden="true"></span>
+              <div class="atalhos-polegar">
+                <button type="button" class="atalho-pol icone-so" data-ir="tela" data-dica="Tela 60 FPS" aria-label="Tela 60 FPS">${I('tela')}<span class="pc-rotulo">Tela 60fps</span></button>
+                <button type="button" class="atalho-pol icone-so" data-ir="mouse" data-dica="Mouse e Teclado" aria-label="Mouse e Teclado">${I('mouse')}<span class="pc-rotulo">Mouse</span></button>
+                <button type="button" class="atalho-pol icone-so" data-ir="webcam" data-dica="Webcam ao Vivo" aria-label="Webcam ao Vivo">${I('camera')}<span class="pc-rotulo">Webcam</span></button>
+                <button type="button" class="atalho-pol icone-so" data-a="ir-setup-3d" data-dica="Setup 3D do PC" aria-label="Setup 3D do PC">${I('saude')}<span class="pc-rotulo">Setup 3D</span></button>
+              </div>
+            </div>
           </div>
         </section>
         ${camAtiva ? camSecao : ''}
@@ -2123,19 +2204,24 @@
           </div>
           <a class="bt p cheio gpc-u-ef5ce5" href="${esc(linkPwaPermanente())}">🌐 Abrir App 24h</a>
         </section>` : ''}
-        <section class="cartao vidro c12 atalhos-polegar-box">
-          <div class="atalhos-polegar">
-            <button type="button" class="atalho-pol icone-so" data-ir="tela" data-dica="Tela 60 FPS" aria-label="Tela 60 FPS">${I('tela')}<span class="pc-rotulo">Tela 60fps</span></button>
-            <button type="button" class="atalho-pol icone-so" data-ir="mouse" data-dica="Mouse e Teclado" aria-label="Mouse e Teclado">${I('mouse')}<span class="pc-rotulo">Mouse</span></button>
-            <button type="button" class="atalho-pol icone-so" data-ir="webcam" data-dica="Webcam ao Vivo" aria-label="Webcam ao Vivo">${I('camera')}<span class="pc-rotulo">Webcam</span></button>
-            <button type="button" class="atalho-pol icone-so" data-a="ir-setup-3d" data-dica="Setup 3D do PC" aria-label="Setup 3D do PC">${I('saude')}<span class="pc-rotulo">Setup 3D</span></button>
+        <section class="cartao vidro c12 waves-monitor">
+          <div class="waves-mon-head">
+            <div class="waves-mon-tit">
+              ${I('cpu', 'p')}
+              <b class="waves-card-tit">Monitor de Recursos</b>
+              <span class="waves-status-badge ${saudeCls}"><i class="waves-dot ${saudeCls}" aria-hidden="true"></i>${esc(saudePillTxt)}</span>
+            </div>
+            <div class="waves-mon-meta">
+              <span>${rr ? 'Tempo real · 5s' : 'Offline'}</span>
+              ${on ? `<button type="button" class="bt cheio" data-a="otimizar-rapido" data-dica="Liberar memória RAM e otimizar PC">${I('limpar', 'p')}<span>Otimizar</span></button>` : ''}
+              ${on ? `<button type="button" class="bt" data-a="diagnostico-recursos" data-dica="Ver processos que mais consomem recursos">${I('ram', 'p')}<span>Processos</span></button>` : ''}
+            </div>
           </div>
-        </section>
-        ${htmlCardFinancasInicio()}
-        ${htmlCardPonteMotorola()}
-        ${on ? htmlBannerSaudeTempoReal(rr, cache.saude) : ''}
-        <section class="cartao vidro c12">
-          <div class="metricas">
+          <div class="waves-prog-seg" aria-hidden="true">
+            <i class="waves-seg-cpu" data-w="${cpuSeg}%"></i>
+            <i class="waves-seg-ram ${ramNivelCls}" data-w="${ramSeg}%"></i>
+          </div>
+          <div class="metricas waves-subcards">
             ${tile('cpu', 'Processador (Toque para diagnóstico de processos)', rr ? n1(rr.cpu) : '—', '%', rr && rr.cpu, h.map(a => a.cpu), '', 'diagnostico-recursos', 'cpu')}
             ${tile('ram', 'Memória RAM (Toque para ver consumo e liberar RAM)', rr ? n1(rr.ram_pct) : '—', '%', rr && rr.ram_pct, h.map(a => a.ram), rr ? bytes(rr.ram_usada) : '', 'diagnostico-recursos', 'ram', 'ram-extra')}
             ${tile('temp', 'Temperatura do processador', rr && rr.temp_cpu != null ? Math.round(rr.temp_cpu) : '—', '°C', rr && rr.temp_cpu, h.map(a => a.temp), '', '', 'temp')}
@@ -2143,7 +2229,10 @@
             ${tile('rede', 'Rede (download / upload)', rr ? velocidade(rr.rede_down) : '—', '', null, null, rr ? '↑ ' + velocidade(rr.rede_up) : '', '', 'rede', 'rede-extra')}
             ${tile('uptime', 'Tempo ligado', rr ? duracao(rr.uptime_s) : '—', '', null, null, '', '', 'uptime-val')}
           </div>
+          <div class="waves-mon-foot">${footResumo}</div>
         </section>
+        ${htmlCardFinancasInicio()}
+        ${htmlCardPonteMotorola()}
         ${htmlCardBrilhoVolume(false)}
       </div>`;
     },
@@ -6099,6 +6188,17 @@
         par = null; salvarPar(); chat = []; salvarChat(); infoPC = null; gravar('gpc_info', null); cx && cx.sair(); cx = null; return render();
       case 'qr-celular': return folhaConectarCelular();
       case 'ponte-detalhe': return folhaPonteDetalhe();
+      case 'sidebar-toggle': {
+        const compacta = document.documentElement.dataset.sidebar === 'compacta';
+        if (compacta) {
+          delete document.documentElement.dataset.sidebar;
+          try { localStorage.setItem('gpc_sidebar_col', '0'); } catch (_) { }
+        } else {
+          document.documentElement.dataset.sidebar = 'compacta';
+          try { localStorage.setItem('gpc_sidebar_col', '1'); } catch (_) { }
+        }
+        return;
+      }
       case 'ir-setup-3d': {
         forcar3dImediato = true;
         irPara('saude');
