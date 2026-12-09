@@ -279,7 +279,7 @@
     const icCls = (ic === 'ok' || ic === 'confirmar') ? 'ic-bounce' : '';
     el.className = 'aviso' + (ehErro ? ' erro-persist' : '');
     el.setAttribute('role', ehErro ? 'alert' : 'status');
-    el.innerHTML = `<span class="${icCls}" style="display:inline-flex">${I(ic)}</span><span class="u-f1">${esc(texto)}</span>`
+    el.innerHTML = `<span class="${icCls} u-ifx">${I(ic)}</span><span class="u-f1">${esc(texto)}</span>`
       + (ehErro ? `<button type="button" class="aviso-fechar" aria-label="Fechar alerta">✕</button>` : '');
     if (ehErro) {
       const bf = el.querySelector('.aviso-fechar');
@@ -899,7 +899,7 @@
           : (bp.fonte_energia === 'wireless' ? '⚡ Carregamento sem fio'
             : (bp.carregando ? '⚡ Carregando' : '🔋 Na bateria'))));
     const listaCluster = bp.pontes && bp.pontes.length
-      ? `<div class="ponte-detalhe-box u-mt10"><b style="font-size:13px;opacity:.85">Cluster de Pontes (${bp.pontesOnline}/${bp.pontesTotal} online)</b>${bp.pontes.map(x => `<div class="linha sep"><span><i class="ponte-no-dot ${x.online ? 'on' : ''}"></i>${esc(x.modelo || 'Android')} <small class="suave">(${esc(rotuloPapel(x))})</small>${x.fonte_energia === 'usb' ? '<small class="ponte-usb-tag">🔌 USB</small>' : ''}${x.bot_failover_ativo ? ' <small class="chip on" style="padding:1px 6px;font-size:11px">🤖 Bot</small>' : ''}</span><b>${x.online ? (x.nivel != null ? x.nivel + '%' : 'ON') : 'Offline'}${x.online && x.carregando ? ' ⚡' : ''}${x.online && x.temp_c != null ? ` · ${x.temp_c}°C` : ''}</b></div>`).join('')}</div>`
+      ? `<div class="ponte-detalhe-box u-mt10"><b class="u-fs-xs-85">Cluster de Pontes (${bp.pontesOnline}/${bp.pontesTotal} online)</b>${bp.pontes.map(x => `<div class="linha sep"><span><i class="ponte-no-dot ${x.online ? 'on' : ''}"></i>${esc(x.modelo || 'Android')} <small class="suave">(${esc(rotuloPapel(x))})</small>${x.fonte_energia === 'usb' ? '<small class="ponte-usb-tag">🔌 USB</small>' : ''}${x.bot_failover_ativo ? ' <small class="chip on u-pad-chip">🤖 Bot</small>' : ''}</span><b>${x.online ? (x.nivel != null ? x.nivel + '%' : 'ON') : 'Offline'}${x.online && x.carregando ? ' ⚡' : ''}${x.online && x.temp_c != null ? ` · ${x.temp_c}°C` : ''}</b></div>`).join('')}</div>`
       : '';
     folha(`<div class="grande">
         <div class="ico">${I('bateria')}</div>
@@ -918,7 +918,7 @@
       ${bp.alertaUsbPc ? `<div class="ponte-usb-aviso u-mt10">🔌 Um celular da ponte está carregando na USB do PC. Para 24/7 sem descarregar com o PC desligado, prefira um carregador de tomada.</div>` : ''}
       ${bp.alertaBaixa ? `<div class="ponte-bat-alerta u-mt12">⚠️ Bateria crítica (${bp.nivel}%). ${bp.pontesTotal > 1 ? `Cluster ${bp.pontesOnline}/${bp.pontesTotal} pronto para assumir!` : `Conecte o ${esc(bp.modelo)} na tomada!`}</div>` : ''}
       <div id="wol-teste-res" class="wol-teste-res" hidden></div>
-      <div class="acoes" style="margin-top:16px">
+      <div class="acoes u-mt16">
         ${online ? `<button type="button" class="bt" data-a="testar-wol-cluster" data-dica="Testar Wake-on-LAN" aria-label="Testar Wake-on-LAN">${I('wol')}<span>Testar WoL</span></button>` : ''}
         ${!pcLigado() ? `<button type="button" class="bt cheio" data-a="ligar" data-dica="Ligar PC à distância" aria-label="Ligar PC à distância">${I('ligar')}<span>Ligar PC</span></button>` : ''}
         <button type="button" class="bt" data-folha="nao">Fechar</button>
@@ -933,7 +933,7 @@
         <h3>Instalar como App no iPhone</h3>
         <p class="suave u-mt6-0">Tenha o ícone do Gerenciador PC na Tela de Início sem barras do navegador.</p>
       </div>
-      ${ehTemp ? `<div class="ponte-bat-alerta" style="margin:12px 0">⚠️ Você abriu pelo túnel temporário <b>trycloudflare.com</b> (ele cai quando o PC desliga). Use o <b>link fixo permanente</b> abaixo no Safari!</div>` : ''}
+      ${ehTemp ? `<div class="ponte-bat-alerta u-my12">⚠️ Você abriu pelo túnel temporário <b>trycloudflare.com</b> (ele cai quando o PC desliga). Use o <b>link fixo permanente</b> abaixo no Safari!</div>` : ''}
       <ol class="guia-iphone-passos">
         <li>Abra o <b>link fixo permanente</b> abaixo no <b>Safari</b> (ou Chrome no iOS 16.4+).</li>
         <li>Toque no botão <b>Compartilhar</b> (quadrado com seta para cima ⬆️).</li>
@@ -989,7 +989,7 @@
         <span>📲</span>
         <div><b>Colocar como App no iPhone</b><small>Toque para ver o passo a passo no Safari / Chrome</small></div>
       </button>` : '';
-    folha(`<div class="linha sep" style="margin-bottom:14px">
+    folha(`<div class="linha sep u-mb14">
         <span class="linha" data-dica="Todas as Funções" aria-label="Todas as Funções">${I('menu', 'g')}</span>
         <div class="linha u-g6">
           ${btn('pincel', 'Aparência e Tema', 'p r', 'data-a="aparencia"')}
@@ -1727,7 +1727,7 @@
             <span class="chip on u-bold">${esc(p.rotulo)}</span>
             <span class="suave peq" id="cam-fs-ts">${resTxt}${horaTxt}</span>
           </div>
-          <div class="linha" style="gap:6px; flex-wrap:wrap;">
+          <div class="linha u-g6 u-wrap">
             <button type="button" class="bt bt-icone-so ${camCor !== 'natural' ? 'ativo cheio' : ''}" id="bt-fs-cor" data-dica="Exposição/Cor: ${esc(CAM_COR_ROTULO[camCor] || 'Cor Auto')} (toque p/ alternar)" aria-label="Exposição e saturação da câmera">${I('cor')}</button>
             <button type="button" class="bt bt-icone-so ${camFlip ? 'ativo cheio' : ''}" id="bt-fs-flip" data-dica="Espelhar imagem" aria-label="Espelhar imagem">${I('espelhar')}</button>
             <button type="button" class="bt bt-icone-so ${camZoom > 1 ? 'ativo cheio' : ''}" id="bt-fs-zoom" data-dica="Zoom ${camZoom}x (alternar 1x/2x)" aria-label="Zoom ${camZoom}x">${I('zoom')}</button>
@@ -1821,8 +1821,8 @@
       const temImg = !!(camUltima && camUltima.jpeg);
       const ultTxt = sentinelaEst.ultimo_alerta_ts ? ` · Último alerta ${ha(sentinelaEst.ultimo_alerta_ts * 1000)}` : '';
       const detTxt = sentinelaEst.deteccoes ? ` · ${sentinelaEst.deteccoes} detecção(ões)` : '';
-      return `<section class="cartao vidro c12" style="padding:14px">
-        <div class="linha sep" style="margin-bottom:12px;flex-wrap:wrap;gap:8px">
+      return `<section class="cartao vidro c12 u-p14">
+        <div class="linha sep u-mb12 u-wrap u-g8">
           <div class="linha u-g6 u-wrap">
             <span class="chip on">${I('camera', 'p')}<b>Webcam</b></span>
             <span class="chip cam-badge-modo ${camModoFluxo === 'webrtc' ? 'on rtc' : ''}" id="cam-modo-badge">${camModoFluxo === 'webrtc' ? `${I('raio', 'p')}WebRTC 30 FPS` : `${I('conexao', 'p')}MQTT`}</span>
@@ -1853,7 +1853,7 @@
             <button type="button" class="bt cheio" data-a="cam-snap" style="margin-top:10px">${I('recarregar', 'p')}<span>Tentar novamente</span></button>
           </div>
           <div class="cam-overlay">
-            <div class="linha" style="justify-content:space-between;width:100%">
+            <div class="linha u-sep-w100">
               <div class="cam-tag">
                 <span class="${camAuto ? 'ponto-vivo' : ''}"></span>
                 <span>${camAuto ? 'AO VIVO' : 'PAUSADO'}</span>
@@ -1881,9 +1881,9 @@
               <button type="button" class="bt ${sentinelaEst.sensibilidade === 'alta' ? 'ativo' : ''}" data-sentinela-sens="alta"><b>Alta</b></button>
             </div>
           </div>
-          <p class="suave peq" id="sentinela-info-txt" style="margin:8px 0 0">${sentinelaEst.ativo ? `Vigiando movimento · foto automática no Telegram${detTxt}${ultTxt}` : `Desligado · avisa no Telegram com foto ao detectar movimento${detTxt}`}</p>
+          <p class="suave peq u-mt8-0" id="sentinela-info-txt">${sentinelaEst.ativo ? `Vigiando movimento · foto automática no Telegram${detTxt}${ultTxt}` : `Desligado · avisa no Telegram com foto ao detectar movimento${detTxt}`}</p>
         </div>
-        <p class="suave peq" style="margin:10px 0 0">${I('seguranca', 'p')} ${camZoom > 1 ? 'Arraste a imagem para explorar os cantos em Zoom 2x · ' : ''}WebRTC 30 FPS automático com fallback MQTT criptografado.</p>
+        <p class="suave peq u-mt10-0">${I('seguranca', 'p')} ${camZoom > 1 ? 'Arraste a imagem para explorar os cantos em Zoom 2x · ' : ''}WebRTC 30 FPS automático com fallback MQTT criptografado.</p>
       </section>`;
     },
     montar() {
@@ -2330,7 +2330,7 @@
         <section class="cartao vidro c6">${cab('gpu', 'Placa de vídeo')}<div class="col">${gpus}</div></section>
         <section class="cartao vidro c6">${cab('disco', 'Discos físicos')}<div class="lista">${discosFisicos(s.discos)}</div></section>
         <section class="cartao vidro c6">${cab('rede', 'Rede')}
-          <div class="linha sep"><div class="col" style="gap:2px"><span class="suave peq">↓</span><div class="num" data-sl="rede-down">${velocidade(s.rede.down)}</div></div>
+          <div class="linha sep"><div class="col u-g4"><span class="suave peq">↓</span><div class="num" data-sl="rede-down">${velocidade(s.rede.down)}</div></div>
           <div class="col" style="gap:2px;align-items:flex-end"><span class="suave peq">↑</span><div class="num" data-sl="rede-up">${velocidade(s.rede.up)}</div></div></div></section>
         <section class="cartao vidro c6">${cab('bateria', 'Bateria')}
           ${s.bateria ? `<div class="linha sep"><div class="num">${s.bateria.pct}<small>%</small></div><span class="suave">${s.bateria.carregando ? 'na tomada' : s.bateria.restante_min ? duracao(s.bateria.restante_min * 60) + ' restantes' : 'na bateria'}</span></div><div class="u-mt10">${barra(s.bateria.pct)}</div>` : vazio('bateria', 'Computador sem bateria')}</section>
@@ -3758,7 +3758,7 @@
             <b class="peq u-minw0">${esc(NOMES_GESTOS[gid] || gid.replace(/_/g, ' '))}</b>
             <button type="button" class="chave ${g.ativo !== false ? 'on' : ''}" data-gst-item="${esc(gid)}" role="switch" aria-checked="${g.ativo !== false}" aria-label="${esc(NOMES_GESTOS[gid] || gid)}"></button>
           </div>
-          <div class="campo" style="height:40px;padding:0 10px">
+          <div class="campo u-campo-sel">
             <select data-gst-acao="${esc(gid)}" aria-label="Ação de ${esc(NOMES_GESTOS[gid] || gid)}" style="font-size:0.84rem">${opts}</select>
           </div>
         </div>`;
@@ -3777,11 +3777,11 @@
 
       return `
         <div class="linha sep u-mb12">
-          <span class="linha u-g8">${I('camera', 'g')}<div class="col" style="gap:1px"><h3 class="u-m0">Gestos Espaciais · Stark</h3><span class="suave peq" id="gst-subtitulo">LIVE_STREAM · ${modo1 ? '1 mão (alta precisão)' : '2 mãos'} · Baixa luz · Ctrl+Alt+G</span></div></span>
+          <span class="linha u-g8">${I('camera', 'g')}<div class="col u-g4"><h3 class="u-m0">Gestos Espaciais · Stark</h3><span class="suave peq" id="gst-subtitulo">LIVE_STREAM · ${modo1 ? '1 mão (alta precisão)' : '2 mãos'} · Baixa luz · Ctrl+Alt+G</span></div></span>
           <button type="button" class="bt p r" data-folha="nao" aria-label="Fechar">✕</button>
         </div>
         <div class="col u-g10">
-          <div class="linha sep" style="padding:12px;border-radius:16px;background:var(--branco-05);border:1px solid var(--borda);flex-wrap:wrap;gap:10px">
+          <div class="linha sep u-box-card u-wrap u-g10">
             <div class="col" style="gap:4px;min-width:0;flex:1 1 220px">
               <div class="linha u-g6 u-wrap">
                 <span class="chip ${st.ativo ? 'on' : ''}" id="gst-chip-est">${st.ativo ? esc(String(st.estado || 'armado').toUpperCase()) : 'DESLIGADO'}</span>
@@ -3793,7 +3793,7 @@
               <span class="peq gst-dica-live" id="gst-txt-dica" style="display:${st.ativo && st.dica ? 'block' : 'none'}">${esc(st.dica || '')}</span>
             </div>
             <div class="linha u-g8 u-wrap">
-              <button type="button" class="bt ${st.ativo ? 'perigo' : 'cheio'}" id="gst-bt-toggle" style="padding:0 14px">${I(st.ativo ? 'pausar' : 'play', 'p')}<span>${st.ativo ? 'Desligar' : 'Ativar Gestos'}</span></button>
+              <button type="button" class="bt ${st.ativo ? 'perigo' : 'cheio'} u-px14" id="gst-bt-toggle">${I(st.ativo ? 'pausar' : 'play', 'p')}<span>${st.ativo ? 'Desligar' : 'Ativar Gestos'}</span></button>
               <button type="button" class="bt ${dormindo ? 'cheio' : ''}" id="gst-bt-dormir" style="padding:0 13px" ${st.ativo ? '' : 'disabled'}><span>${dormindo ? '☀️ Acordar' : '🌙 Pausar'}</span></button>
               <button type="button" class="bt ${previewAtivo ? 'ativo cheio' : ''}" id="gst-bt-lab" style="padding:0 13px" ${st.ativo ? '' : 'disabled'}>${I('ver_tela', 'p')}<span>Lab 21 pts</span></button>
             </div>
@@ -3817,7 +3817,7 @@
             </div>
           </details>
 
-          <div class="col" style="padding:8px 12px;border-radius:16px;background:var(--branco-05);border:1px solid var(--borda)">
+          <div class="col u-box-card-sm">
             <div class="linha sep u-py6"><span>Foco em apenas 1 mão (recomendado · mais rápido e preciso)</span><button type="button" class="chave ${modo1 ? 'on' : ''}" id="gst-chk-1mao" role="switch" aria-checked="${modo1}"></button></div>
             <div class="linha sep u-py6"><span>Realce automático para baixa luz (quarto escuro)</span><button type="button" class="chave ${cfg.modo_baixa_luz !== false ? 'on' : ''}" data-gst-cfg="modo_baixa_luz" role="switch" aria-checked="${cfg.modo_baixa_luz !== false}"></button></div>
             <div class="linha sep u-py6"><span>HUD flutuante holográfico (click-through)</span><button type="button" class="chave ${cfg.hud_ativo !== false ? 'on' : ''}" data-gst-cfg="hud_ativo" role="switch" aria-checked="${cfg.hud_ativo !== false}"></button></div>
@@ -3826,7 +3826,7 @@
             <div class="linha sep u-py6"><span>Auto-pausa em calls (Zoom, Discord, Teams, Meet, OBS)</span><button type="button" class="chave ${cfg.auto_pausa_calls !== false ? 'on' : ''}" data-gst-cfg="auto_pausa_calls" role="switch" aria-checked="${cfg.auto_pausa_calls !== false}"></button></div>
           </div>
 
-          <div class="col" style="padding:10px 12px;border-radius:16px;background:var(--branco-05);border:1px solid var(--borda);gap:10px">
+          <div class="col u-box-card-md">
             <div class="col u-g4">
               <div class="linha sep peq"><span>Sensibilidade de Swipe</span><b id="gst-val-swipe">${sensSwipe.toFixed(1).replace('.', ',')}×</b></div>
               <input type="range" id="gst-sl-swipe" min="0.5" max="2.0" step="0.1" value="${sensSwipe}" aria-label="Sensibilidade de Swipe">
@@ -3843,7 +3843,7 @@
 
           <details class="gpc-disclosure">
             <summary>Editor visual de gestos e ações (gestos.json)</summary>
-            <div class="col" style="padding:6px 4px">${listaG}</div>
+            <div class="col u-py6">${listaG}</div>
           </details>
         </div>`;
     };
@@ -5188,12 +5188,12 @@
         </div>
 
         <div class="linha u-g8 u-w100 u-mt14">
-          ${btn('ponte', 'Ligar / Conectar Ponte USB', 'p r cheio', 'id="bt-ligar-ponte" style="flex:1"')}
-          ${btn('nuvem', 'Atualizar QR Code & Rota', 'p r', 'id="bt-atualizar-servidor" style="flex:1"')}
+          ${btn('ponte', 'Ligar / Conectar Ponte USB', 'p r cheio u-f1', 'id="bt-ligar-ponte"')}
+          ${btn('nuvem', 'Atualizar QR Code & Rota', 'p r u-f1', 'id="bt-atualizar-servidor"')}
         </div>
 
         <div class="col peq suave" style="margin-top:14px;text-align:left;background:var(--surf-1);padding:12px 14px;border-radius:14px;width:100%;box-sizing:border-box;line-height:1.4">
-          <b style="color:var(--branco)">Dica para iPhone (virar app na tela):</b>
+          <b class="u-col-txt">Dica para iPhone (virar app na tela):</b>
           <span>1. Abra o link no <b>Safari</b>.</span>
           <span>2. Toque em <b>Compartilhar</b> (ícone do quadrado com seta para cima).</span>
           <span>3. Selecione <b>"Adicionar à Tela de Início"</b>.</span>
@@ -5511,7 +5511,7 @@
       </div>
 
       <div class="col u-g12">
-        <div class="sugestao-box seguro" style="line-height:1.45;">
+        <div class="sugestao-box seguro u-lh145">
           <b>O que isso faz:</b> O sistema copia o script da ponte e o código criptografado do PC para o celular via conexão USB/ADB e aciona o <b>Termux</b> para que ele fique ouvindo os comandos de ligar enviados pelo seu iPhone.
         </div>
 
@@ -5523,7 +5523,7 @@
         </div>
       </div>
 
-      <div class="acoes" style="margin-top:20px;">
+      <div class="acoes u-mt16">
         ${btn('cancelar', 'Cancelar (Não instalar)', 'g r', 'data-folha-fechar="sim"')}
         <button class="bt g r cheio" id="bt-confirmar-instalacao-ponte" style="gap:6px;">
           ${I('confirmar', 'p')}<span>Confirmar e Instalar</span>
@@ -5592,7 +5592,7 @@
     folha(`<div class="grande"><div class="ico">${I('android')}</div><h3>Ponte com celular Android</h3>
         <div class="suave">O iPhone (ou qualquer celular) manda "ligar" pela internet, e o Android em casa acorda o PC pela rede com Wake-on-LAN.</div></div>
       ${servidorLocal() ? `<div class="alerta u-mt14">${I('alerta')}<div>Seu servidor atual (<b>${esc(par.h)}</b>) só funciona dentro deste PC: quando o PC desliga, ele desliga junto. Para ligar à distância, configure um servidor na internet (ex.: HiveMQ Cloud, grátis) em <b>localhost:8765/configurar</b> e pareie de novo.</div></div>` : ''}
-      <div class="col u-mt14">${passos.map((p, i) => `<div class="item"><div class="ico">${I(p[0])}</div><div style="flex:1;min-width:0">${i + 1}. ${p[1]}</div></div>`).join('')}</div>
+      <div class="col u-mt14">${passos.map((p, i) => `<div class="item"><div class="ico">${I(p[0])}</div><div class="u-f1-min0">${i + 1}. ${p[1]}</div></div>`).join('')}</div>
       <div class="linha peq suave u-mt12">${I('info', 'p')}O Wake-on-LAN precisa estar ativo na BIOS do PC ("Wake on LAN" ou "Power on by PCI-E") e o PC ligado por cabo de rede.</div>
       <div class="acoes">${btn('codigo', 'Copiar código da ponte', 'g r', 'data-a="ponte-codigo"')}${btn('ok', 'Pronto', 'g r cheio', 'data-folha="ok"')}</div>`);
   }
@@ -5618,7 +5618,7 @@
       ['ponte_config', 'Escolha o Wi-Fi da sua casa, digite a senha, cole o código e toque em salvar.'],
       ['ok', 'Volte para o Wi-Fi de casa. Em até 1 minuto o ícone da ponte acende aqui.']];
     folha(`<div class="grande"><div class="ico">${I('ponte_config')}</div><h3>Configurar a ponte</h3></div>
-      <div class="col u-mt14">${passos.map((p, i) => `<div class="item"><div class="ico">${I(p[0])}</div><div style="flex:1;min-width:0">${i + 1}. ${p[1]}</div></div>`).join('')}</div>
+      <div class="col u-mt14">${passos.map((p, i) => `<div class="item"><div class="ico">${I(p[0])}</div><div class="u-f1-min0">${i + 1}. ${p[1]}</div></div>`).join('')}</div>
       <div class="acoes">${btn('codigo', 'Copiar código da ponte', 'g r', 'data-a="ponte-codigo"')}${btn('ok', 'Pronto', 'g r cheio', 'data-folha="ok"')}</div>`);
   }
   async function atualizarPonte() {
