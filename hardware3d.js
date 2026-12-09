@@ -3900,19 +3900,7 @@
           } catch (_) {}
         }
 
-        // 2. Tenta porta 8767 (serviço WebRTC rodando direto no WinSta0\Default)
-        if ((!res || !res.ok) && ehHttpLocal && (!window.__gpcTelas8767FalhaTs || Date.now() - window.__gpcTelas8767FalhaTs > 60000)) {
-          try {
-            const ctrl = new AbortController();
-            const t = setTimeout(() => ctrl.abort(), 1600);
-            const r = await fetch(`http://${host}:8767/telas_preview?largura=480&qualidade=50&t=${Date.now()}`, { cache: 'no-store', signal: ctrl.signal });
-            clearTimeout(t);
-            if (r.ok) res = await r.json();
-            if (!res || !res.ok) window.__gpcTelas8767FalhaTs = Date.now();
-          } catch (_) { window.__gpcTelas8767FalhaTs = Date.now(); }
-        }
-
-        // 3. Via MQTT criptografado (funciona no iPhone 4G / URL fixa Cloudflare Pages!)
+        // 2. Canal criptografado WebRTC/MQTT (porta 8767 /telas_preview agora exige token IPC; /offer é AES-256-GCM)
         if ((!res || !res.ok) && cxAtual && cxAtual.online && !cxAtual.demo) {
           if (typeof cxAtual.pedirWebrtc === 'function' && (!window.__gpcTelasRtcFalhaTs || Date.now() - window.__gpcTelasRtcFalhaTs > 60000)) {
             try {

@@ -1,5 +1,5 @@
 /* Guarda o painel no aparelho para abrir rápido e funcionar mesmo com internet ruim */
-const VERSAO = 'gpc-2.3.1';
+const VERSAO = 'gpc-2.3.2';
 const ARQUIVOS = ['./', 'index.html', 'app.css', 'app.js', 'conexao.js', 'voz.js', 'trava.js', 'icones.js', 'tema.js', 'nexus.js', 'lib/paho-mqtt.js',
   'manifest.webmanifest', 'img/icone.svg', 'img/icone-192.png', 'img/apple-touch-icon.png', 'img/badge.png', 'video/nexus_orb_poster.jpg'];
 
