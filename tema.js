@@ -288,4 +288,42 @@
       if (typeof fn === 'function' && !ouvintesFormato.includes(fn)) ouvintesFormato.push(fn);
     }
   };
+
+  /* Hidratador CSSOM leve para suportar CSP estrita (style-src 'self' sem 'unsafe-inline') */
+  const SEL_EST = '[data-w],[data-h],[data-sz],[data-bg],[data-shadow],[data-filter],[data-disp]';
+  function aplicarEmNo(el) {
+    if (!el || el.nodeType !== 1 || !el.dataset) return;
+    const d = el.dataset;
+    if (d.w !== undefined) { el.style.width = d.w; el.removeAttribute('data-w'); }
+    if (d.h !== undefined) { el.style.height = d.h; el.removeAttribute('data-h'); }
+    if (d.sz !== undefined) { const px = /^\d+(\.\d+)?$/.test(d.sz) ? d.sz + 'px' : d.sz; el.style.width = px; el.style.height = px; el.removeAttribute('data-sz'); }
+    if (d.bg !== undefined) { el.style.background = d.bg; el.removeAttribute('data-bg'); }
+    if (d.shadow !== undefined) { el.style.boxShadow = d.shadow; el.removeAttribute('data-shadow'); }
+    if (d.filter !== undefined) { el.style.filter = d.filter; el.removeAttribute('data-filter'); }
+    if (d.disp !== undefined) { el.style.display = d.disp; el.removeAttribute('data-disp'); }
+  }
+  function hidratarEstilos(raiz) {
+    const alvo = raiz || document.body;
+    if (!alvo || alvo.nodeType !== 1) return;
+    if (alvo.matches && alvo.matches(SEL_EST)) aplicarEmNo(alvo);
+    const nos = alvo.querySelectorAll ? alvo.querySelectorAll(SEL_EST) : [];
+    for (let i = 0; i < nos.length; i++) aplicarEmNo(nos[i]);
+  }
+  window.GPCEstilo = { hidratar: hidratarEstilos };
+  const iniciarObsEstilo = () => {
+    if (!document.body || typeof MutationObserver !== 'function') return;
+    hidratarEstilos(document.body);
+    new MutationObserver(muts => {
+      for (let i = 0; i < muts.length; i++) {
+        const add = muts[i].addedNodes;
+        for (let j = 0; j < add.length; j++) {
+          if (add[j].nodeType === 1) hidratarEstilos(add[j]);
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  };
+  if (typeof document !== 'undefined') {
+    if (document.body) iniciarObsEstilo();
+    else document.addEventListener('DOMContentLoaded', iniciarObsEstilo, { once: true });
+  }
 })();

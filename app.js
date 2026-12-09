@@ -29,8 +29,8 @@
     await carregarScript('hardware3d.js?v=10');
   }
   const garantirCapitulosAjuda = () => (window.GPC_CAPITULOS && window.GPC_CAPITULOS.length) ? Promise.resolve() : carregarScript('video/capitulos.js');
-  const garantirFinancas = () => window.GPCFinancas ? Promise.resolve() : carregarScript('financas.js?v=6');
-  const garantirNexus = () => window.GPCNexus ? Promise.resolve() : carregarScript('nexus.js?v=1');
+  const garantirFinancas = () => window.GPCFinancas ? Promise.resolve() : carregarScript('financas.js?v=7');
+  const garantirNexus = () => window.GPCNexus ? Promise.resolve() : carregarScript('nexus.js?v=2');
   window.GPC_GARANTIR_3D = garantirHardware3D;
 
   /* ------------------------------------------------------------------ armazenamento local */
@@ -207,7 +207,7 @@
   const btnLbl = (ic, rotulo, dica, cls, attrs) => `<button type="button" class="bt bt-icone-so bt-rot-pc ${cls || ''}" data-dica="${esc(dica || rotulo)}" aria-label="${esc(dica || rotulo)}" ${attrs || ''}>${I(ic)}<span class="pc-rotulo">${esc(rotulo || dica || '')}</span></button>`;
   const btnRow = (ic, rotulo, dica, cls, attrs) => `<button type="button" class="bt bt-icone-so bt-row-pc ${cls || ''}" data-dica="${esc(dica || rotulo)}" aria-label="${esc(dica || rotulo)}" ${attrs || ''}>${I(ic)}<span class="pc-rotulo">${esc(rotulo || dica || '')}</span></button>`;
   const faixaNivel = (pct, warn, crit) => pct == null ? '' : (pct >= (crit || 85) ? 'nivel-critico' : (pct >= (warn || 65) ? 'nivel-aviso' : 'nivel-ok'));
-  const barra = (pct, cls) => `<div class="barra ${cls || ''}"><i style="width:${Math.max(0, Math.min(100, pct || 0))}%"></i></div>`;
+  const barra = (pct, cls) => `<div class="barra ${cls || ''}"><i data-w="${Math.max(0, Math.min(100, pct || 0))}%"></i></div>`;
   const cab = (ic, dica, direita) => `<div class="cab"><div class="titulo" data-dica="${esc(dica)}" aria-hidden="true">${I(ic)}</div><h3 class="cab-txt">${esc(dica)}</h3><div class="esp"></div>${direita || ''}</div>`;
   const carregando = () => `<div class="vazio"><span class="digitando"><i></i><i></i><i></i></span></div>`;
   function skeleton(tipo) {
@@ -875,7 +875,7 @@
             <span data-live="ponte-bat-pct">${esc(pctTxt)}</span>${bp.carregando ? I('raio', 'p') : ''}
           </div>
         </div>
-        ${bp.disponivel ? `<div class="barra fina ponte-bat-barra ${bp.classeCor}"><i data-live-bar="ponte-bat" style="width:${bp.nivel}%"></i></div>` : ''}
+        ${bp.disponivel ? `<div class="barra fina ponte-bat-barra ${bp.classeCor}"><i data-live-bar="ponte-bat" data-w="${bp.nivel}%"></i></div>` : ''}
         ${bp.alertaUsbPc ? `<div class="ponte-usb-aviso"><span class="linha u-g6">${I('raio', 'p')}<span>Carregando na USB do PC (passa para bateria quando o PC desligar)</span></span></div>` : ''}
         ${bp.alertaTemp ? `<div class="ponte-bat-alerta"><span class="linha u-g6">${I('temp', 'p')}<span>Temperatura alta na ponte (${bp.temp_c}°C)! Verifique o carregador/ventilação.</span></span></div>` : ''}
         ${bp.alertaBaixa ? `<div class="ponte-bat-alerta"><span class="linha u-g6">${I('alerta', 'p')}<span>Bateria da ponte abaixo de 20% fora do carregador.${bp.pontesTotal > 1 ? ` Cluster ${bp.pontesOnline}/${bp.pontesTotal} assume automaticamente se desligar.` : ` Conecte o ${esc(bp.modelo)} na tomada.`}</span></span></div>` : ''}
@@ -1134,6 +1134,7 @@
     if (hw3dObserver) { hw3dObserver.disconnect(); hw3dObserver = null; }
     const pg = PAG[pagina];
     $('#pagina').innerHTML = pg.html();
+    if (window.GPCEstilo) window.GPCEstilo.hidratar($('#pagina'));
     if (pagina === 'saude' || pagina === 'relatorio') {
       const hidratarBlocoHw = (alvo) => {
         if (!alvo || !alvo.isConnected || (pagina !== 'saude' && pagina !== 'relatorio')) return;
@@ -1181,9 +1182,18 @@
     if (mesmaPagina && scrollAnterior > 0) {
       requestAnimationFrame(() => { if (pagina === ultimaPaginaRenderizada) window.scrollTo(0, scrollAnterior); });
     }
-    // Auto-indexação silenciosa de botões do painel na memória do NEXUS
+    // Auto-indexação silenciosa de botões do painel na memória do NEXUS (adiada para tempo ocioso para não atrasar o boot)
     if (cx && !cx.demo && cx.online && pcLigado()) {
-      garantirNexus().then(() => window.GPCNexus && window.GPCNexus.sincronizarBotoesPainel(cx, pagina)).catch(() => { });
+      const agendarSync = () => {
+        if (window.GPCNexus) {
+          window.GPCNexus.sincronizarBotoesPainel(cx, pagina);
+        } else {
+          garantirNexus().then(() => window.GPCNexus && window.GPCNexus.sincronizarBotoesPainel(cx, pagina)).catch(() => { });
+        }
+      };
+      if (window.GPCNexus) agendarSync();
+      else if (typeof requestIdleCallback === 'function') requestIdleCallback(agendarSync, { timeout: 2500 });
+      else setTimeout(agendarSync, 1800);
     }
     // Botão flutuante #fab mantido oculto para nunca sobrepor controles no celular (voz integrada na cápsula do topo)
     const fab = $('#fab');
@@ -1298,7 +1308,7 @@
     const midia = reduzMov
       ? '<img class="nx-orb-vid" src="video/nexus_orb_poster.jpg" alt="Esfera NEXUS">'
       : '<video class="nx-orb-vid" src="video/nexus_orb.mp4" poster="video/nexus_orb_poster.jpg" autoplay muted loop playsinline preload="metadata"></video>';
-    return `<div class="nx-orb-wrap nx-est-${est || 'ocioso'}" style="width:${tam || 132}px;height:${tam || 132}px" data-nx-orb="1"><div class="nx-orb-halo" aria-hidden="true"></div><div class="nx-orb-core">${midia}</div></div>`;
+    return `<div class="nx-orb-wrap nx-est-${est || 'ocioso'}" data-sz="${tam || 132}" data-nx-orb="1"><div class="nx-orb-halo" aria-hidden="true"></div><div class="nx-orb-core">${midia}</div></div>`;
   }
 
   /* ------------------------------------------------------------------ comandos de voz / texto */
@@ -1742,8 +1752,8 @@
           </div>
         </div>
         <div class="cam-fs-body" id="cam-fs-body">
-          <video id="rtc-video-cam-fs" class="cam-video-rtc" autoplay playsinline muted style="display:${usandoRtc ? 'block' : 'none'}"></video>
-          <img id="img-cam-fs" alt="Webcam ao Vivo" src="${camUltima && camUltima.jpeg ? 'data:image/jpeg;base64,' + camUltima.jpeg : ''}" style="display:${usandoRtc ? 'none' : 'block'}">
+          <video id="rtc-video-cam-fs" class="cam-video-rtc" autoplay playsinline muted data-disp="${usandoRtc ? 'block' : 'none'}"></video>
+          <img id="img-cam-fs" alt="Webcam ao Vivo" src="${camUltima && camUltima.jpeg ? 'data:image/jpeg;base64,' + camUltima.jpeg : ''}" data-disp="${usandoRtc ? 'none' : 'block'}">
         </div>
       `;
 
@@ -1843,12 +1853,12 @@
         </div>
         <div class="painel-cam ${camZoom > 1 ? 'zoom-ativo' : ''} gpc-u-74fa97" id="box-cam" data-a="cam-tela-cheia" aria-label="Toque para abrir a webcam em tela cheia">
           <video id="rtc-video-cam" class="cam-video-rtc gpc-u-5790ff" autoplay playsinline muted></video>
-          <img id="img-cam" alt="Transmissão da Webcam" src="${temImg ? 'data:image/jpeg;base64,' + camUltima.jpeg : ''}" style="display:${temImg ? 'block' : 'none'}">
-          <div class="vazio" id="cam-loading" style="padding:48px 16px;display:${temImg || camErroTxt ? 'none' : 'flex'}">
+          <img id="img-cam" alt="Transmissão da Webcam" src="${temImg ? 'data:image/jpeg;base64,' + camUltima.jpeg : ''}" data-disp="${temImg ? 'block' : 'none'}">
+          <div class="vazio cam-load-pad" id="cam-loading" data-disp="${temImg || camErroTxt ? 'none' : 'flex'}">
             <span class="digitando"><i></i><i></i><i></i></span>
             <span class="suave peq u-mt10">Conectando à webcam do PC…</span>
           </div>
-          <div class="vazio cam-erro-box" id="cam-erro-box" style="padding:36px 16px;display:${!temImg && camErroTxt ? 'flex' : 'none'}">
+          <div class="vazio cam-erro-box cam-err-pad" id="cam-erro-box" data-disp="${!temImg && camErroTxt ? 'flex' : 'none'}">
             <span class="suave">${esc(camErroTxt)}</span>
             <button type="button" class="bt cheio gpc-u-e5a6d3" data-a="cam-snap">${I('recarregar', 'p')}<span>Tentar novamente</span></button>
           </div>
@@ -2027,7 +2037,7 @@
         <div class="metrica ${on ? '' : 'suave'} ${acao ? 'clicavel' : ''}" data-dica="${esc(dicaT)}" ${acao ? `data-a="${acao}"` : ''}>
           <div class="topo">${I(icn)}<span class="peq suave"${extraKey ? ` data-live="${extraKey}"` : ''}>${extra || ''}</span></div>
           <div class="num"><span${liveKey ? ` data-live="${liveKey}"` : ''}>${valor}</span><small>${unid || ''}</small></div>
-          ${pct != null ? `<div class="barra fina ${faixaNivel(pct, icn === 'temp' ? 72 : 68, icn === 'temp' ? 85 : 88)}"><i${liveKey ? ` data-live-bar="${liveKey}"` : ''} style="width:${Math.max(0, Math.min(100, pct || 0))}%"></i></div>` : ''}
+          ${pct != null ? `<div class="barra fina ${faixaNivel(pct, icn === 'temp' ? 72 : 68, icn === 'temp' ? 85 : 88)}"><i${liveKey ? ` data-live-bar="${liveKey}"` : ''} data-w="${Math.max(0, Math.min(100, pct || 0))}%"></i></div>` : ''}
           ${serie ? grafico(serie, { cls: 'faisca', altura: 34, max: 100 }) : ''}
         </div>`;
       const rr = on && r ? r : null;
@@ -2056,8 +2066,8 @@
             </div>
           </div>
           <div class="painel-cam gpc-u-74fa97" id="box-cam-inicio" data-a="cam-tela-cheia" aria-label="Toque para abrir a webcam em tela cheia">
-            <img id="img-cam-inicio" alt="Transmissão da Webcam" src="${camUltima && camUltima.jpeg ? 'data:image/jpeg;base64,' + camUltima.jpeg : ''}" style="display:${camUltima && camUltima.jpeg ? 'block' : 'none'}">
-            <div class="vazio" id="cam-loading-inicio" style="padding: 36px 0; display:${camUltima && camUltima.jpeg ? 'none' : 'flex'}"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq u-mt10">Conectando à câmera…</span></div>
+            <img id="img-cam-inicio" alt="Transmissão da Webcam" src="${camUltima && camUltima.jpeg ? 'data:image/jpeg;base64,' + camUltima.jpeg : ''}" data-disp="${camUltima && camUltima.jpeg ? 'block' : 'none'}">
+            <div class="vazio cam-load-ini" id="cam-loading-inicio" data-disp="${camUltima && camUltima.jpeg ? 'none' : 'flex'}"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq u-mt10">Conectando à câmera…</span></div>
             <div class="vazio cam-erro-box gpc-u-58458a" id="cam-erro-box-inicio"><span class="suave"></span><button type="button" class="bt cheio gpc-u-0d69e4" data-a="cam-snap">${I('recarregar', 'p')}<span>Tentar novamente</span></button></div>
             <div class="cam-overlay">
               <div class="linha gpc-u-e00d35">
@@ -2267,7 +2277,8 @@
       if (bars.length === s.cpu.nucleos.length) {
         s.cpu.nucleos.forEach((v, i) => { bars[i].style.height = Math.max(4, v) + '%'; });
       } else {
-        nuc.innerHTML = s.cpu.nucleos.map(v => `<i style="height:${Math.max(4, v)}%"></i>`).join('');
+        nuc.innerHTML = s.cpu.nucleos.map(v => `<i data-h="${Math.max(4, v)}%"></i>`).join('');
+        if (window.GPCEstilo) window.GPCEstilo.hidratar(nuc);
       }
     }
     setT('ram-pct', n1(s.ram.pct));
@@ -2317,7 +2328,7 @@
               <span class="linha" data-dica="Temperatura">${I('temp', 'p')}<b data-sl="cpu-temp">${s.cpu.temp != null ? Math.round(s.cpu.temp) + ' °C' : '—'}</b></span>
               <span class="linha suave peq" data-dica="Frequência" data-sl="cpu-freq">${s.cpu.freq_mhz ? (s.cpu.freq_mhz / 1000).toFixed(2).replace('.', ',') + ' GHz' : ''} · ${s.nucleos}N/${s.threads}T</span>
             </div></div>
-          <div class="nucleos u-mt12" data-dica="Uso de cada núcleo" data-sl="cpu-nucleos">${s.cpu.nucleos.map(v => `<i style="height:${Math.max(4, v)}%"></i>`).join('')}</div>
+          <div class="nucleos u-mt12" data-dica="Uso de cada núcleo" data-sl="cpu-nucleos">${s.cpu.nucleos.map(v => `<i data-h="${Math.max(4, v)}%"></i>`).join('')}</div>
           <div class="u-mt14" data-dica="Histórico de 24 horas">${grafico(h.map(a => a.cpu), { altura: 70, max: 100 }) || ''}</div></section>
         <section class="cartao vidro c6">${cab('ram', 'Memória RAM')}
           <div class="linha sep"><div class="num"><span data-sl="ram-pct">${n1(s.ram.pct)}</span><small>%</small></div><span class="suave" data-sl="ram-txt">${bytes(s.ram.usada)} / ${bytes(s.ram.total)}</span></div>
@@ -3753,7 +3764,7 @@
         const opts = catalogo.map(a => `<option value="${esc(a.id)}" ${g.acao === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('');
         const so2 = GESTOS_SO_2MAOS.has(gid);
         return `
-        <div class="col" ${so2 ? 'data-gst-2maos="1"' : ''} style="gap:6px;padding:8px 0;border-bottom:1px solid rgba(var(--tx),0.06);${so2 && modo1 ? 'display:none' : ''}">
+        <div class="col gst-row-sep" ${so2 ? 'data-gst-2maos="1"' : ''} ${so2 && modo1 ? 'data-disp="none"' : ''}>
           <div class="linha sep u-g8">
             <b class="peq u-minw0">${esc(NOMES_GESTOS[gid] || gid.replace(/_/g, ' '))}</b>
             <button type="button" class="chave ${g.ativo !== false ? 'on' : ''}" data-gst-item="${esc(gid)}" role="switch" aria-checked="${g.ativo !== false}" aria-label="${esc(NOMES_GESTOS[gid] || gid)}"></button>
@@ -3786,11 +3797,11 @@
               <div class="linha u-g6 u-wrap">
                 <span class="chip ${st.ativo ? 'on' : ''}" id="gst-chip-est">${st.ativo ? esc(String(st.estado || 'armado').toUpperCase()) : 'DESLIGADO'}</span>
                 <span class="chip" id="gst-chip-fps">${st.ativo ? `${st.fps || 0}/${st.fps_alvo || 30} FPS · ${st.maos || 0}/${modo1 ? 1 : 2} mão` : 'Câmera livre'}</span>
-                <span class="chip" id="gst-chip-luz" style="display:${st.baixa_luz_ativa ? 'inline-flex' : 'none'};border-color:rgba(56,189,248,0.45);color:#7dd3fc">🌙 Baixa luz+</span>
-                <span class="chip" id="gst-chip-call" style="display:${st.call_ativa_app ? 'inline-flex' : 'none'};border-color:rgba(245,158,11,0.55);color:#facc15">${st.call_ativa_app ? `Call: ${esc(st.call_ativa_app)}` : ''}</span>
+                <span class="chip gst-chip-luz" id="gst-chip-luz" data-disp="${st.baixa_luz_ativa ? 'inline-flex' : 'none'}">🌙 Baixa luz+</span>
+                <span class="chip gst-chip-call" id="gst-chip-call" data-disp="${st.call_ativa_app ? 'inline-flex' : 'none'}">${st.call_ativa_app ? `Call: ${esc(st.call_ativa_app)}` : ''}</span>
               </div>
               <span class="suave peq" id="gst-txt-ultimo">${esc(st.ultimo_gesto || 'Ative para comandar abas, janelas, volume e mídia com 1 mão')}</span>
-              <span class="peq gst-dica-live" id="gst-txt-dica" style="display:${st.ativo && st.dica ? 'block' : 'none'}">${esc(st.dica || '')}</span>
+              <span class="peq gst-dica-live" id="gst-txt-dica" data-disp="${st.ativo && st.dica ? 'block' : 'none'}">${esc(st.dica || '')}</span>
             </div>
             <div class="linha u-g8 u-wrap">
               <button type="button" class="bt ${st.ativo ? 'perigo' : 'cheio'} u-px14" id="gst-bt-toggle">${I(st.ativo ? 'pausar' : 'play', 'p')}<span>${st.ativo ? 'Desligar' : 'Ativar Gestos'}</span></button>
@@ -3799,7 +3810,7 @@
             </div>
           </div>
 
-          <div id="gst-preview-box" style="display:${previewAtivo ? 'block' : 'none'};border-radius:16px;overflow:hidden;border:1px solid var(--borda);background:#05070c">
+          <div id="gst-preview-box" class="gst-preview-box" data-disp="${previewAtivo ? 'block' : 'none'}">
             <img class="gpc-u-fb5eea" id="gst-preview-img" alt="Laboratório Esqueleto 21 pontos">
           </div>
 
@@ -4628,7 +4639,7 @@
   function amostraTema(t, i, atual) {
     const ativo = Tema.igual(t, atual);
     return `<button class="amostra ${ativo ? 'ativa' : ''}" data-a="tema-pronto" data-tema="${i}" data-dica="${esc(t.nome)}" aria-label="Tema ${esc(t.nome)}">
-      <i style="background:${Tema.previa(t)}"><b style="background:${t.destaque};box-shadow:0 0 0 2px ${t.fundo}"></b></i><span>${esc(t.nome)}</span></button>`;
+      <i data-bg="${Tema.previa(t)}"><b data-bg="${t.destaque}" data-shadow="0 0 0 2px ${t.fundo}"></b></i><span>${esc(t.nome)}</span></button>`;
   }
   
   /* ------------------------------------------------------------------ Ajustes: ferramentas visíveis */

@@ -45,9 +45,9 @@
     const filtro = calcularFiltroEsfera();
     const reduzMov = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const midia = reduzMov
-      ? `<img class="nx-orb-vid" src="video/nexus_orb_poster.jpg" alt="Esfera NEXUS" style="filter:${filtro}">`
-      : `<video class="nx-orb-vid" src="video/nexus_orb.mp4" poster="video/nexus_orb_poster.jpg" autoplay muted loop playsinline preload="metadata" style="filter:${filtro}"></video>`;
-    return `<div class="nx-orb-wrap nx-est-${esc(est)} ${mudo ? 'nx-mudo' : ''}" style="width:${tam}px;height:${tam}px" data-nx-orb="1">
+      ? `<img class="nx-orb-vid" src="video/nexus_orb_poster.jpg" alt="Esfera NEXUS" data-filter="${filtro}">`
+      : `<video class="nx-orb-vid" src="video/nexus_orb.mp4" poster="video/nexus_orb_poster.jpg" autoplay muted loop playsinline preload="metadata" data-filter="${filtro}"></video>`;
+    return `<div class="nx-orb-wrap nx-est-${esc(est)} ${mudo ? 'nx-mudo' : ''}" data-sz="${tam}" data-nx-orb="1">
       <div class="nx-orb-halo" aria-hidden="true"></div>
       <div class="nx-orb-core">${midia}</div>
       ${mudo ? `<span class="nx-orb-mudo-badge" aria-label="Microfone do PC pausado">${I('microfone_off', 'p')}</span>` : ''}

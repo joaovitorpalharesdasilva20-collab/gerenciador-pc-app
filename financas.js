@@ -356,7 +356,7 @@
             <span class="fin-cat-nome"><b>${esc(c.categoria)}</b> <small class="suave">(${c.qtd})</small></span>
             <span class="fin-num-tab"><b>${esc(fmtBRL(c.total))}</b> <small class="suave">${c.pct}%</small></span>
           </div>
-          <div class="barra fina gpc-m-16000c"><i style="width:${Math.max(3, Math.min(100, c.pct))}%"></i></div>
+          <div class="barra fina gpc-m-16000c"><i data-w="${Math.max(3, Math.min(100, c.pct))}%"></i></div>
         </button>`;
       }).join('')
       : `<div class="vazio gpc-m-aba9f4"><span class="suave peq">Sem despesas registradas neste período.</span></div>`;

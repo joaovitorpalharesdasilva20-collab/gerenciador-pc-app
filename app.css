@@ -5342,3 +5342,16 @@ html[data-modo="claro"][data-formato="pc"] #trilho .nav.ativo {
 .gpc-m-f17001 { gap: 8px; }
 .gpc-m-fa86fa { min-height: 170px; }
 .gpc-m-fb0d19 { background: var(--cor-ok); }
+.cam-load-pad { padding: 48px 16px; }
+.cam-err-pad { padding: 36px 16px; }
+.cam-load-ini { padding: 36px 0; }
+.gst-row-sep { gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--branco-08); }
+.gst-chip-luz { border-color: var(--cor-info-bd); color: var(--cor-info); }
+.gst-chip-call { border-color: var(--cor-aviso-bd); color: var(--cor-aviso); }
+.gst-preview-box { border-radius: var(--raio-m); overflow: hidden; border: 1px solid var(--borda); background: var(--cor-sup-escura); }
+@media (max-width: 420px) {
+  html[data-formato="celular"] .luz-ponte-bat .ponte-contagem { display: none; }
+}
+@media (max-width: 380px) {
+  html[data-formato="celular"][data-escala="extra"] .atalhos-polegar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
