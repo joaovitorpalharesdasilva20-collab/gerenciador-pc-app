@@ -3037,10 +3037,12 @@ button:disabled,
 /* P0: Contraste WCAG AA (>= 4.5:1) no Modo Claro Automático — derivado por tokens semânticos */
 html[data-modo="claro"] {
   color-scheme: light;
-  --branco-80: rgba(var(--tx), .92);
-  --branco-60: rgba(var(--tx), .78);
-  --branco-40: rgba(var(--tx), .62);
-  --borda: rgba(var(--tx), .22);
+  --branco-80: rgba(var(--tx), .94);
+  --branco-60: rgba(var(--tx), .84);
+  --branco-40: rgba(var(--tx), .70);
+  --vidro: rgba(255, 255, 255, .74);
+  --vidro-forte: rgba(255, 255, 255, .90);
+  --borda: rgba(var(--tx), .28);
   --cor-ok: #065f46;
   --cor-ok-forte: #047857;
   --cor-ok-suave: #065f46;
@@ -5289,3 +5291,42 @@ html[data-modo="claro"][data-formato="pc"] #trilho .nav.ativo {
 .gpc-u-fb5eea { width: 100%; display: block; max-height: 320px; object-fit: contain; }
 .gpc-u-fdbadd { height: 220px; }
 .gpc-u-ff9ea0 { margin-bottom: 10px; flex-wrap: wrap; gap: 8px; }
+
+@media (max-width: 720px) { :root { --fs-2xs: 0.76rem; --fs-xs: 0.82rem; } }
+
+/* --- Classes utilitárias dos módulos Finanças, NEXUS e Hardware2D (0 style= estático) --- */
+.gpc-m-00e11f { min-height: 280px; }
+.gpc-m-05b38d { width: 100%; justify-content: space-between; flex-wrap: wrap; }
+.gpc-m-06ad13 { margin: 0 0 8px; font-size: var(--fs-sm); color: var(--branco-90); }
+.gpc-m-076239 { gap: 6px; flex-wrap: wrap; }
+.gpc-m-081328 { width: 100%; font-size: var(--fs-sm); }
+.gpc-m-0821e8 { background: var(--destaque); }
+.gpc-m-0d69e4 { margin-top: 8px; }
+.gpc-m-114a53 { min-height: 54px; }
+.gpc-m-16000c { width: 100%; }
+.gpc-m-19e3e9 { min-height: 110px; }
+.gpc-m-1e6890 { gap: 10px; }
+.gpc-m-2192d6 { gap: 4px; flex: 1; min-width: 0; }
+.gpc-m-35ecb1 { gap: 6px; }
+.gpc-m-381a2a { margin: 6px 0; justify-content: center; }
+.gpc-m-39ae4d { margin-bottom: 10px; }
+.gpc-m-3a7152 { background: var(--cor-erro-forte); }
+.gpc-m-4999dd { gap: 8px; flex: 1; }
+.gpc-m-4e9156 { gap: 4px; }
+.gpc-m-4ff15a { padding: 10px; border: 1px dashed var(--borda); border-radius: var(--raio-p); }
+.gpc-m-5beb8f { margin-bottom: 12px; }
+.gpc-m-66b06f { padding: 18px 8px; }
+.gpc-m-77ff3f { gap: 8px; align-items: flex-start; }
+.gpc-m-8ecc19 { min-height: 80px; }
+.gpc-m-920aa3 { gap: 8px; flex-wrap: wrap; }
+.gpc-m-97cddd { border-top: 2px dashed var(--destaque); background: transparent; height: 0; }
+.gpc-m-a5595d { margin-top: 6px; }
+.gpc-m-aba9f4 { min-height: 90px; }
+.gpc-m-adaa8d { font-size: var(--fs-base); }
+.gpc-m-b3adbc { padding: 4px 0; }
+.gpc-m-ba8ba5 { gap: 8px; align-items: center; }
+.gpc-m-e7b130 { margin-bottom: 6px; }
+.gpc-m-e911df { display: flex; flex-direction: column; gap: 18px; }
+.gpc-m-f17001 { gap: 8px; }
+.gpc-m-fa86fa { min-height: 170px; }
+.gpc-m-fb0d19 { background: var(--cor-ok); }

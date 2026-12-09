@@ -258,12 +258,12 @@
       } else if (state.abaModal === 'voz') {
         const motorSel = cfg.voz_motor === 'piper' ? 'piper' : (cfg.voz_edge === 'pt-BR-FabioNeural' ? 'edge_fabio' : (cfg.voz_motor === 'navegador' ? 'navegador' : 'edge_antonio'));
         corpo = `
-          <div class="col" style="gap:10px">
+          <div class="col gpc-m-1e6890">
             <div class="nx-central-topo">
               ${htmlEsfera({ tamanho: 84, estado: 'ocioso', mudo: !cfg.mic_ativo })}
-              <div class="col" style="gap:4px;flex:1;min-width:0">
-                <div class="linha" style="gap:6px;flex-wrap:wrap">
-                  <b style="font-size:1.05rem">NEXUS Ativo</b>
+              <div class="col gpc-m-2192d6">
+                <div class="linha gpc-m-076239">
+                  <b class="gpc-m-adaa8d">NEXUS Ativo</b>
                   <span class="fin-tag ok">R$ 0 · Grátis</span>
                   ${st.vosk_pronto ? '<span class="fin-tag">Vosk PT-BR Offline</span>' : ''}
                 </div>
@@ -271,24 +271,24 @@
               </div>
             </div>
 
-            <div class="linha sep" style="padding:4px 0"><span class="linha">${I('microfone', 'p')}Escuta contínua "Nexus" no PC</span><button type="button" class="chave ${cfg.mic_ativo ? 'on' : ''}" data-nx-cfg="mic_ativo" role="switch" aria-checked="${cfg.mic_ativo}" aria-label="Escuta contínua Nexus no PC"></button></div>
-            <div class="linha sep" style="padding:4px 0"><span class="linha">${I('tela', 'p')}Mini esfera flutuante no Windows</span><button type="button" class="chave ${cfg.hud_visivel ? 'on' : ''}" data-nx-cfg="hud_visivel" role="switch" aria-checked="${cfg.hud_visivel}" aria-label="Mini esfera flutuante no Windows"></button></div>
-            <div class="linha sep" style="padding:4px 0"><span class="linha">${I('seguranca', 'p')}Face ID vocal em ações sensíveis</span><button type="button" class="chave ${cfg.biometria_sensivel ? 'on' : ''}" data-nx-cfg="biometria_sensivel" role="switch" aria-checked="${cfg.biometria_sensivel}" aria-label="Face ID vocal em ações sensíveis"></button></div>
+            <div class="linha sep gpc-m-b3adbc"><span class="linha">${I('microfone', 'p')}Escuta contínua "Nexus" no PC</span><button type="button" class="chave ${cfg.mic_ativo ? 'on' : ''}" data-nx-cfg="mic_ativo" role="switch" aria-checked="${cfg.mic_ativo}" aria-label="Escuta contínua Nexus no PC"></button></div>
+            <div class="linha sep gpc-m-b3adbc"><span class="linha">${I('tela', 'p')}Mini esfera flutuante no Windows</span><button type="button" class="chave ${cfg.hud_visivel ? 'on' : ''}" data-nx-cfg="hud_visivel" role="switch" aria-checked="${cfg.hud_visivel}" aria-label="Mini esfera flutuante no Windows"></button></div>
+            <div class="linha sep gpc-m-b3adbc"><span class="linha">${I('seguranca', 'p')}Face ID vocal em ações sensíveis</span><button type="button" class="chave ${cfg.biometria_sensivel ? 'on' : ''}" data-nx-cfg="biometria_sensivel" role="switch" aria-checked="${cfg.biometria_sensivel}" aria-label="Face ID vocal em ações sensíveis"></button></div>
 
             <h4 class="sub">${I('voz_premium', 'p')}Voz gratuita do NEXUS (R$ 0)</h4>
-            <div class="segmentos" style="width:100%;justify-content:space-between;flex-wrap:wrap">
+            <div class="segmentos gpc-m-05b38d">
               <button type="button" class="bt p ${motorSel === 'edge_antonio' ? 'ativo' : ''}" data-nx-voz="edge_antonio">Antonio</button>
               <button type="button" class="bt p ${motorSel === 'edge_fabio' ? 'ativo' : ''}" data-nx-voz="edge_fabio">Fabio</button>
               <button type="button" class="bt p ${motorSel === 'piper' ? 'ativo' : ''}" data-nx-voz="piper">Offline</button>
               <button type="button" class="bt p ${motorSel === 'navegador' ? 'ativo' : ''}" data-nx-voz="navegador">Aparelho</button>
             </div>
-            <div class="linha" style="gap:8px;flex-wrap:wrap">
+            <div class="linha gpc-m-920aa3">
               <button type="button" class="bt fin-bt-txt" data-nx-acao="testar-voz">${I('play', 'p')}<span>Testar voz do NEXUS</span></button>
             </div>
 
             <h4 class="sub">${I('biometria', 'p')}Face ID da sua voz (${bio.amostras}/${bio.recomendado})</h4>
             <div class="suave peq">${bio.cadastrada ? 'Sua assinatura vocal está salva só no PC e protege desligar, finanças e desbloqueio.' : 'Grave 3 frases curtas de ~3s para o NEXUS reconhecer que é você falando nas ações sensíveis.'}</div>
-            <div class="linha" style="gap:8px;flex-wrap:wrap">
+            <div class="linha gpc-m-920aa3">
               <button type="button" class="bt fin-bt-txt cheio" data-nx-acao="gravar-bio" ${state.gravandoBio ? 'disabled' : ''}>${I('microfone', 'p')}<span>${state.gravandoBio ? 'Gravando (~3s)… fale agora!' : (bio.amostras >= bio.recomendado ? 'Reforçar voz' : `Gravar frase ${bio.amostras + 1}/3`)}</span></button>
               ${bio.cadastrada ? `<button type="button" class="bt fin-bt-txt perigo" data-nx-acao="apagar-bio">${I('lixeira', 'p')}<span>Apagar voz</span></button>` : ''}
             </div>
@@ -297,7 +297,7 @@
         const winBtns = (state.botoes && state.botoes.windows) || [];
         const panBtns = (state.botoes && state.botoes.painel) || [];
         corpo = `
-          <div class="col" style="gap:10px">
+          <div class="col gpc-m-1e6890">
             <div class="suave peq">O NEXUS indexou <b>${panBtns.length} botões do painel</b> automaticamente e aprende botões de qualquer programa do Windows.</div>
             <div class="campo">
               <input id="nx-ensinar-apelido" placeholder="Apelido do botão onde está o mouse (ex.: Postar)" aria-label="Apelido do botão">
@@ -311,37 +311,37 @@
               ${winBtns.length ? winBtns.map(b => `<div class="item">
                 <div class="meio"><b>${esc(b.apelido)}</b><span>${esc(b.processo)}${b.nome_uia ? ' · ' + esc(b.nome_uia) : ''} · ${b.usos}× usado</span></div>
                 <button type="button" class="bt p r perigo" data-nx-del-btn="${b.id}" data-dica="Esquecer botão" aria-label="Esquecer botão">${I('lixeira', 'p')}</button>
-              </div>`).join('') : `<div class="vazio" style="padding:18px 8px"><span class="suave peq">Nenhum botão do Windows salvo ainda. Diga "Nexus, clica em [nome]" ou "Nexus, lembrar botão [apelido]".</span></div>`}
+              </div>`).join('') : `<div class="vazio gpc-m-66b06f"><span class="suave peq">Nenhum botão do Windows salvo ainda. Diga "Nexus, clica em [nome]" ou "Nexus, lembrar botão [apelido]".</span></div>`}
             </div>
           </div>`;
       } else {
         const itens = state.historico || [];
         corpo = `
-          <div class="col" style="gap:8px">
+          <div class="col gpc-m-f17001">
             <div class="suave peq">Registro auditável dos últimos ${itens.length} comandos de voz e verificações de segurança.</div>
             <div class="lista">
               ${itens.length ? itens.map(h => {
                 const dt = new Date((h.ts || 0) * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
                 const tagCls = h.status === 'bloqueado_voz' ? 'critico' : (h.status === 'ok' ? 'ok' : 'aviso');
                 const tagTxt = h.status === 'bloqueado_voz' ? 'Bloqueado (voz)' : (h.rota === 'ia' ? 'IA' : '0-token');
-                return `<div class="item" style="min-height:54px">
+                return `<div class="item gpc-m-114a53">
                   <div class="meio">
                     <b>${esc(h.texto)}</b>
                     <span>${dt} · ${esc(h.resposta || h.intencao)}</span>
                   </div>
                   <span class="fin-tag ${tagCls}">${tagTxt}</span>
                 </div>`;
-              }).join('') : `<div class="vazio" style="padding:18px 8px"><span class="suave peq">Nenhum comando registrado ainda.</span></div>`}
+              }).join('') : `<div class="vazio gpc-m-66b06f"><span class="suave peq">Nenhum comando registrado ainda.</span></div>`}
             </div>
           </div>`;
       }
 
       api.folha(`
-        <div class="linha sep" style="margin-bottom:10px">
+        <div class="linha sep gpc-m-39ae4d">
           <span class="linha">${I('voz_premium', 'g')}<h3>NEXUS · Voz &amp; Memória</h3></span>
           <button type="button" class="bt p r" data-folha="ok" aria-label="Fechar">${I('cancelar', 'p')}</button>
         </div>
-        <div class="segmentos" style="margin-bottom:12px">${segAba}</div>
+        <div class="segmentos gpc-m-5beb8f">${segAba}</div>
         ${corpo}
       `, raiz => {
         raiz.querySelectorAll('[data-nx-aba]').forEach(b => b.addEventListener('click', () => {

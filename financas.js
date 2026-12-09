@@ -216,7 +216,7 @@
     const pDias = (proj && proj.dias) || [];
     const hPts = (hist || []).slice(-18);
     if (!hPts.length && !pDias.length) {
-      return '<div class="vazio" style="min-height:170px"><span class="suave peq">Sem movimentações suficientes para montar o gráfico.</span></div>';
+      return '<div class="vazio gpc-m-fa86fa"><span class="suave peq">Sem movimentações suficientes para montar o gráfico.</span></div>';
     }
     // Amostra projeção a cada 3 dias (10 pontos) para manter o gráfico limpo no celular
     const pPts = pDias.filter((_, idx) => idx % 3 === 2 || idx === pDias.length - 1);
@@ -333,7 +333,7 @@
           <b>${cfg.tem_token ? 'Modo Demonstração ativo' : 'Modo Demonstração · Conecte seu Mercado Pago'}</b>
           <span class="suave peq">${cfg.tem_token ? 'Você está visualizando dados simulados. Volte para sua conta real quando quiser.' : 'Explore os gráficos e projeções agora ou cole seu Access Token de Produção para puxar 6 meses reais.'}</span>
         </div>
-        <div class="linha" style="gap:6px;flex-wrap:wrap">
+        <div class="linha gpc-m-076239">
           ${cfg.tem_token
             ? `<button type="button" class="bt cheio fin-bt-txt" data-fin-acao="sair-demo">Usar conta real</button>`
             : `<button type="button" class="bt cheio fin-bt-txt" data-fin-acao="config-mp">Conectar Mercado Pago</button>`}
@@ -342,24 +342,24 @@
 
     const alertaVale = proj.alerta_vale ? `
       <div class="fin-vale-alerta ${proj.alerta_vale.negativo ? 'critico' : 'aviso'}">
-        <span class="linha" style="gap:8px;align-items:flex-start">${I('alerta', 'p')}<span><b>Alerta de caixa em ${esc(proj.alerta_vale.dia)}:</b> saldo projetado de <b class="fin-num-tab">${esc(fmtBRL(proj.alerta_vale.saldo))}</b> (${esc(proj.alerta_vale.causa)}).</span></span>
+        <span class="linha gpc-m-77ff3f">${I('alerta', 'p')}<span><b>Alerta de caixa em ${esc(proj.alerta_vale.dia)}:</b> saldo projetado de <b class="fin-num-tab">${esc(fmtBRL(proj.alerta_vale.saldo))}</b> (${esc(proj.alerta_vale.causa)}).</span></span>
       </div>` : `
       <div class="fin-vale-ok">
-        <span class="linha" style="gap:8px;align-items:flex-start">${I('ok', 'p')}<span><b>Projeção 30 dias saudável:</b> saldo estimado de <b class="fin-num-tab">${esc(fmtBRL(proj.saldo_dia_30))}</b> (menor ponto: <span class="fin-num-tab">${esc(fmtBRL(proj.menor_saldo))}</span>).</span></span>
+        <span class="linha gpc-m-77ff3f">${I('ok', 'p')}<span><b>Projeção 30 dias saudável:</b> saldo estimado de <b class="fin-num-tab">${esc(fmtBRL(proj.saldo_dia_30))}</b> (menor ponto: <span class="fin-num-tab">${esc(fmtBRL(proj.menor_saldo))}</span>).</span></span>
       </div>`;
 
     const catsHtml = (d.categorias || []).length
       ? d.categorias.map(c => {
         const ativa = state.categoria === c.categoria;
         return `<button type="button" class="fin-cat-row ${ativa ? 'ativa' : ''}" data-fin-cat="${esc(c.categoria)}" data-dica="Filtrar extrato por ${esc(c.categoria)}">
-          <div class="linha sep" style="width:100%;font-size:0.84rem">
+          <div class="linha sep gpc-m-081328">
             <span class="fin-cat-nome"><b>${esc(c.categoria)}</b> <small class="suave">(${c.qtd})</small></span>
             <span class="fin-num-tab"><b>${esc(fmtBRL(c.total))}</b> <small class="suave">${c.pct}%</small></span>
           </div>
-          <div class="barra fina" style="width:100%"><i style="width:${Math.max(3, Math.min(100, c.pct))}%"></i></div>
+          <div class="barra fina gpc-m-16000c"><i style="width:${Math.max(3, Math.min(100, c.pct))}%"></i></div>
         </button>`;
       }).join('')
-      : `<div class="vazio" style="min-height:90px"><span class="suave peq">Sem despesas registradas neste período.</span></div>`;
+      : `<div class="vazio gpc-m-aba9f4"><span class="suave peq">Sem despesas registradas neste período.</span></div>`;
 
     const recsHtml = (d.recorrentes || []).length
       ? d.recorrentes.map(r => {
@@ -379,7 +379,7 @@
           <button type="button" class="bt p r bt-icone-so ${r.paga_mes ? 'ativo' : ''}" data-fin-rec-pagar="${r.id}" data-dica="${r.paga_mes ? 'Desmarcar pagamento' : 'Marcar como paga e lançar'}" aria-label="Marcar conta paga">${I('confirmar', 'p')}</button>
         </div>`;
       }).join('')
-      : `<div class="vazio" style="min-height:80px"><span class="suave peq">Nenhuma conta fixa cadastrada. Toque em + para alimentar a projeção de 30 dias.</span></div>`;
+      : `<div class="vazio gpc-m-8ecc19"><span class="suave peq">Nenhuma conta fixa cadastrada. Toque em + para alimentar a projeção de 30 dias.</span></div>`;
 
     const extratoHtml = (d.extrato || []).length
       ? d.extrato.map(t => {
@@ -397,16 +397,16 @@
           </div>
         </button>`;
       }).join('')
-      : `<div class="vazio" style="min-height:110px"><span class="suave peq">Nenhuma transação encontrada para este filtro.</span></div>`;
+      : `<div class="vazio gpc-m-19e3e9"><span class="suave peq">Nenhuma transação encontrada para este filtro.</span></div>`;
 
     raiz.innerHTML = `<div class="grade fin-wrap">
       ${bannerDemo ? `<div class="c12">${bannerDemo}</div>` : ''}
-      ${state.erro ? `<div class="c12 fin-vale-alerta aviso"><span class="linha" style="gap:8px;align-items:center">${I('alerta', 'p')}<span>${esc(state.erro)}</span></span></div>` : ''}
+      ${state.erro ? `<div class="c12 fin-vale-alerta aviso"><span class="linha gpc-m-ba8ba5">${I('alerta', 'p')}<span>${esc(state.erro)}</span></span></div>` : ''}
 
       <section class="cartao vidro c12 fin-toolbar-card">
         <div class="fin-toolbar">
           <div class="segmentos fin-seg">${segEscopo}</div>
-          <div class="linha fin-toolbar-dir" style="gap:6px;flex-wrap:wrap">
+          <div class="linha fin-toolbar-dir gpc-m-076239">
             <select id="fin-periodo-sel" class="fin-select" aria-label="Período">${periodos}</select>
             <button type="button" class="bt p r bt-icone-so ${state.discreto ? 'ativo' : ''}" data-fin-acao="discreto" data-dica="${state.discreto ? 'Mostrar valores' : 'Ocultar valores (Modo Discreto)'}" aria-label="Alternar modo discreto">${I(state.discreto ? 'olho_off' : 'olho', 'p')}</button>
             <button type="button" class="bt p r bt-icone-so" data-fin-acao="sincronizar" data-dica="Sincronizar com Mercado Pago" aria-label="Sincronizar Mercado Pago" ${state.sincronizando ? 'disabled' : ''}>${I('recarregar', 'p')}</button>
@@ -421,7 +421,7 @@
         <div class="cartao vidro fin-kpi">
           <span class="suave peq">Saldo Mercado Pago ${k.saldo_origem === 'manual_atualizado' ? '<span class="fin-pill-mini" title="Atualizado automaticamente após o saldo base informado">Auto</span>' : ''}</span>
           ${k.saldo_origem === 'indisponivel_403'
-            ? `<button type="button" class="bt fin-bt-txt cheio" style="margin:6px 0;justify-content:center" data-fin-acao="config-saldo">Informar saldo atual</button>
+            ? `<button type="button" class="bt fin-bt-txt cheio gpc-m-381a2a" data-fin-acao="config-saldo">Informar saldo atual</button>
                <small class="suave">API MP bloqueia saldo (403) · informe 1× p/ acompanhar automático</small>`
             : `<b class="fin-kpi-val fin-num-tab">${esc(fmtBRL(k.saldo_atual))}</b>
                <small class="suave">Projeção +30d: <b class="fin-num-tab">${esc(fmtBRL(proj.saldo_dia_30))}</b></small>`}
@@ -445,8 +445,8 @@
 
       <section class="cartao vidro c12">
         <div class="cab">
-          <span class="linha" style="gap:8px;flex:1">${I('historico')}<span class="cab-titulo">Fluxo de Caixa &amp; Projeção 30 Dias</span></span>
-          <div class="linha" style="gap:6px">
+          <span class="linha gpc-m-4999dd">${I('historico')}<span class="cab-titulo">Fluxo de Caixa &amp; Projeção 30 Dias</span></span>
+          <div class="linha gpc-m-35ecb1">
             ${d.ambiguos_qtd > 0 ? `<button type="button" class="bt fin-bt-txt" data-fin-acao="classificar-ia" data-dica="Classificar ${d.ambiguos_qtd} movimentações ambíguas com IA" ${state.classificandoIA ? 'disabled' : ''}>${I('analisar', 'p')}<span>${d.ambiguos_qtd}</span></button>` : ''}
             <button type="button" class="bt p r bt-icone-so" data-fin-acao="analisar-ia" data-dica="Analisar meu fluxo de caixa com IA (Claude)" aria-label="Analisar fluxo de caixa com IA" ${state.analisandoIA ? 'disabled' : ''}>${I('analisar', 'p')}</button>
           </div>
@@ -454,26 +454,26 @@
         ${alertaVale}
         <div class="fin-chart-box">${svgFluxoProjecao(d.fluxo_historico, proj)}</div>
         <div class="fin-legenda peq suave">
-          <span><i style="background:#22c55e"></i>Entradas</span>
-          <span><i style="background:#ef4444"></i>Saídas</span>
-          <span><i style="background:var(--destaque)"></i>Saldo real</span>
-          <span><i style="border-top:2px dashed var(--destaque);background:transparent;height:0"></i>Projeção 30d</span>
+          <span><i class="gpc-m-fb0d19"></i>Entradas</span>
+          <span><i class="gpc-m-3a7152"></i>Saídas</span>
+          <span><i class="gpc-m-0821e8"></i>Saldo real</span>
+          <span><i class="gpc-m-97cddd"></i>Projeção 30d</span>
         </div>
         ${state.analisandoIA ? `<div class="fin-ia-box"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq">Analisando receitas, taxas e projeção de 30 dias com Claude…</span></div>` : ''}
-        ${state.analiseIA && !state.analisandoIA ? `<div class="fin-ia-box"><div class="linha sep" style="margin-bottom:6px"><b>✨ Diagnóstico do CFO IA</b><button type="button" class="bt p r" data-fin-acao="limpar-ia" aria-label="Fechar análise">✕</button></div><div class="fin-ia-txt">${esc(state.analiseIA)}</div></div>` : ''}
+        ${state.analiseIA && !state.analisandoIA ? `<div class="fin-ia-box"><div class="linha sep gpc-m-e7b130"><b>✨ Diagnóstico do CFO IA</b><button type="button" class="bt p r" data-fin-acao="limpar-ia" aria-label="Fechar análise">✕</button></div><div class="fin-ia-txt">${esc(state.analiseIA)}</div></div>` : ''}
       </section>
 
       <section class="cartao vidro c6">
         <div class="cab">
-          <span class="linha" style="gap:8px;flex:1">${I('paleta')}<span class="cab-titulo">Gastos por Categoria</span></span>
+          <span class="linha gpc-m-4999dd">${I('paleta')}<span class="cab-titulo">Gastos por Categoria</span></span>
           ${state.categoria ? `<button type="button" class="bt fin-bt-txt" data-fin-acao="limpar-cat">✕ ${esc(state.categoria)}</button>` : ''}
         </div>
-        <div class="col" style="gap:8px">${catsHtml}</div>
+        <div class="col gpc-m-f17001">${catsHtml}</div>
       </section>
 
       <section class="cartao vidro c6">
         <div class="cab">
-          <span class="linha" style="gap:8px;flex:1">${I('agendar')}<span class="cab-titulo">Contas Fixas &amp; Recorrentes</span></span>
+          <span class="linha gpc-m-4999dd">${I('agendar')}<span class="cab-titulo">Contas Fixas &amp; Recorrentes</span></span>
           <button type="button" class="bt p r bt-icone-so" data-fin-acao="nova-recorrente" data-dica="Adicionar conta fixa ou receita recorrente" aria-label="Adicionar conta recorrente">${I('mais', 'p')}</button>
         </div>
         <div class="lista">${recsHtml}</div>
@@ -481,9 +481,9 @@
 
       <section class="cartao vidro c12">
         <div class="cab">
-          <span class="linha" style="gap:8px;flex:1">${I('documento')}<span class="cab-titulo">Extrato Inteligente</span><small class="suave">(${d.total_extrato || 0} · ${d.regras_qtd || 0} regras)</small></span>
+          <span class="linha gpc-m-4999dd">${I('documento')}<span class="cab-titulo">Extrato Inteligente</span><small class="suave">(${d.total_extrato || 0} · ${d.regras_qtd || 0} regras)</small></span>
         </div>
-        <div class="campo campo-busca" style="margin-bottom:10px">
+        <div class="campo campo-busca gpc-m-39ae4d">
           ${I('buscar', 'p')}
           <input id="fin-busca-inp" type="search" placeholder="Buscar descrição, categoria ou método…" value="${esc(state.busca)}" aria-label="Buscar no extrato">
           ${state.busca ? `<button type="button" class="bt-limpar-busca" data-fin-acao="limpar-busca" aria-label="Limpar busca">✕</button>` : ''}
@@ -500,35 +500,35 @@
     const api = state._api;
     const cfg = (state.dados && state.dados.config) || {};
     api.folha(`
-      <div class="linha sep" style="margin-bottom:10px"><span class="linha">${I('financas', 'g')}<h3>Conectar Mercado Pago</h3></span><button type="button" class="bt p r" data-folha="nao">✕</button></div>
-      <div class="col peq" style="gap:10px">
+      <div class="linha sep gpc-m-39ae4d"><span class="linha">${I('financas', 'g')}<h3>Conectar Mercado Pago</h3></span><button type="button" class="bt p r" data-folha="nao">✕</button></div>
+      <div class="col peq gpc-m-1e6890">
         <div class="fin-passo-box">
           <b>Como gerar seu Access Token oficial (2 minutos):</b>
-          <ol class="guia-iphone-passos" style="margin-top:6px">
+          <ol class="guia-iphone-passos gpc-m-a5595d">
             <li>Acesse <b>mercadopago.com.br/developers/panel/app</b> e entre na sua conta.</li>
             <li>Clique em <b>Criar aplicação</b> (qualquer nome, ex.: <i>Meu Dashboard</i>) → <b>Pagamentos online</b>.</li>
             <li>Abra <b>Credenciais de produção</b> no menu esquerdo e copie o <b>Access Token</b> (começa com <code>APP_USR-...</code>).</li>
           </ol>
           <span class="suave">🔒 O token fica salvo <b>somente no seu PC</b> (<code>config.json</code>), nunca no GitHub.</span>
         </div>
-        <label class="col" style="gap:4px">
+        <label class="col gpc-m-4e9156">
           <span>Access Token de Produção ${cfg.tem_token ? `<small class="suave">(atual: ${esc(cfg.token_mascara)} · ${esc(cfg.nickname || cfg.email)})</small>` : ''}</span>
           <div class="campo"><input id="mp-token-inp" type="password" autocomplete="off" placeholder="${cfg.tem_token ? 'Cole novo token para trocar (ou deixe vazio para manter)' : 'APP_USR-...'}" aria-label="Access Token Mercado Pago"></div>
         </label>
-        <div class="grade" style="gap:8px">
-          <label class="col c6" style="gap:4px">
+        <div class="grade gpc-m-f17001">
+          <label class="col c6 gpc-m-4e9156">
             <span>Reserva mínima alerta (R$)</span>
             <div class="campo"><input id="mp-reserva-inp" type="number" step="50" min="0" value="${Number(cfg.reserva_minima || 500)}" aria-label="Reserva mínima"></div>
           </label>
-          <label class="col c6" style="gap:4px">
+          <label class="col c6 gpc-m-4e9156">
             <span>Saldo atual em conta (R$)</span>
             <div class="campo"><input id="mp-saldo-inp" type="number" step="0.01" placeholder="Ex.: 1250.00 (acompanha automático)" value="${cfg.saldo_manual != null ? cfg.saldo_manual : ''}" aria-label="Saldo atual em conta"></div>
             <small class="suave">Tokens <code>APP_USR</code> recebem 403 no saldo da API MP; informe 1× e o painel atualiza a cada PIX/compra.</small>
           </label>
         </div>
-        <div class="linha sep" style="padding:4px 0"><span>Alertas de Pix/vendas &amp; vencimentos no Telegram</span><button type="button" class="chave ${cfg.alertas_telegram !== false ? 'on' : ''}" id="mp-chk-tg" role="switch" aria-checked="${cfg.alertas_telegram !== false}"></button></div>
-        <div class="linha sep" style="padding:4px 0"><span>Resumo financeiro diário no Telegram</span><button type="button" class="chave ${cfg.resumo_diario !== false ? 'on' : ''}" id="mp-chk-res" role="switch" aria-checked="${cfg.resumo_diario !== false}"></button></div>
-        <div class="acoes" style="margin-top:8px">
+        <div class="linha sep gpc-m-b3adbc"><span>Alertas de Pix/vendas &amp; vencimentos no Telegram</span><button type="button" class="chave ${cfg.alertas_telegram !== false ? 'on' : ''}" id="mp-chk-tg" role="switch" aria-checked="${cfg.alertas_telegram !== false}"></button></div>
+        <div class="linha sep gpc-m-b3adbc"><span>Resumo financeiro diário no Telegram</span><button type="button" class="chave ${cfg.resumo_diario !== false ? 'on' : ''}" id="mp-chk-res" role="switch" aria-checked="${cfg.resumo_diario !== false}"></button></div>
+        <div class="acoes gpc-m-0d69e4">
           ${cfg.tem_token ? `<button type="button" class="bt fin-bt-txt perigo" id="mp-bt-remover">Desconectar</button>` : ''}
           <button type="button" class="bt fin-bt-txt" id="mp-bt-demo">${cfg.modo_demo ? 'Sair do Demo' : 'Testar Demo'}</button>
           <button type="button" class="bt fin-bt-txt cheio" id="mp-bt-salvar">Salvar &amp; Sincronizar</button>
@@ -590,25 +590,25 @@
     const todasCats = Array.from(new Set([...(catObj.negocio || []), ...(catObj.pessoal || []), ...(catObj.neutra || [])]));
     const hojeIso = new Date().toISOString().slice(0, 10);
     api.folha(`
-      <div class="linha sep" style="margin-bottom:10px"><span class="linha">${I('mais', 'g')}<h3>Novo Lançamento</h3></span><button type="button" class="bt p r" data-folha="nao">✕</button></div>
-      <div class="col peq" style="gap:10px">
-        <div class="grade" style="gap:8px">
-          <label class="col c6" style="gap:4px"><span>Tipo</span>
+      <div class="linha sep gpc-m-39ae4d"><span class="linha">${I('mais', 'g')}<h3>Novo Lançamento</h3></span><button type="button" class="bt p r" data-folha="nao">✕</button></div>
+      <div class="col peq gpc-m-1e6890">
+        <div class="grade gpc-m-f17001">
+          <label class="col c6 gpc-m-4e9156"><span>Tipo</span>
             <div class="campo"><select id="fl-tipo"><option value="despesa">Despesa (-)</option><option value="receita">Receita (+)</option><option value="neutra">Transferência Neutra</option></select></div></label>
-          <label class="col c6" style="gap:4px"><span>Escopo</span>
+          <label class="col c6 gpc-m-4e9156"><span>Escopo</span>
             <div class="campo"><select id="fl-escopo"><option value="pessoal">Pessoal</option><option value="negocio">Negócio</option><option value="neutra">Neutra</option></select></div></label>
         </div>
-        <div class="grade" style="gap:8px">
-          <label class="col c6" style="gap:4px"><span>Valor (R$)</span><div class="campo"><input id="fl-valor" type="number" step="0.01" min="0.01" placeholder="0,00"></div></label>
-          <label class="col c6" style="gap:4px"><span>Data</span><div class="campo"><input id="fl-data" type="date" value="${hojeIso}"></div></label>
+        <div class="grade gpc-m-f17001">
+          <label class="col c6 gpc-m-4e9156"><span>Valor (R$)</span><div class="campo"><input id="fl-valor" type="number" step="0.01" min="0.01" placeholder="0,00"></div></label>
+          <label class="col c6 gpc-m-4e9156"><span>Data</span><div class="campo"><input id="fl-data" type="date" value="${hojeIso}"></div></label>
         </div>
-        <label class="col" style="gap:4px"><span>Descrição</span><div class="campo"><input id="fl-desc" placeholder="Ex.: Almoço, Venda Pix, Fornecedor…"></div></label>
-        <div class="grade" style="gap:8px">
-          <label class="col c6" style="gap:4px"><span>Categoria (vazio = auto)</span>
+        <label class="col gpc-m-4e9156"><span>Descrição</span><div class="campo"><input id="fl-desc" placeholder="Ex.: Almoço, Venda Pix, Fornecedor…"></div></label>
+        <div class="grade gpc-m-f17001">
+          <label class="col c6 gpc-m-4e9156"><span>Categoria (vazio = auto)</span>
             <div class="campo"><select id="fl-cat"><option value="">Automática (regras)</option>${todasCats.map(c => `<option>${esc(c)}</option>`).join('')}</select></div></label>
-          <label class="col c6" style="gap:4px"><span>Taxa MP (opcional)</span><div class="campo"><input id="fl-taxa" type="number" step="0.01" min="0" value="0"></div></label>
+          <label class="col c6 gpc-m-4e9156"><span>Taxa MP (opcional)</span><div class="campo"><input id="fl-taxa" type="number" step="0.01" min="0" value="0"></div></label>
         </div>
-        <div class="acoes" style="margin-top:8px">
+        <div class="acoes gpc-m-0d69e4">
           <button type="button" class="bt fin-bt-txt" data-folha="nao">Cancelar</button>
           <button type="button" class="bt fin-bt-txt cheio" id="fl-salvar">Salvar Lançamento</button>
         </div>
@@ -644,22 +644,22 @@
     const catObj = (state.dados && state.dados.categorias_catalogo) || {};
     const todasCats = Array.from(new Set([...(catObj.negocio || []), ...(catObj.pessoal || []), ...(catObj.neutra || []), tx.categoria]));
     api.folha(`
-      <div class="linha sep" style="margin-bottom:10px"><span class="linha">${I('documento', 'g')}<h3>Editar Movimentação</h3></span><button type="button" class="bt p r" data-folha="nao">✕</button></div>
-      <div class="col peq" style="gap:10px">
+      <div class="linha sep gpc-m-39ae4d"><span class="linha">${I('documento', 'g')}<h3>Editar Movimentação</h3></span><button type="button" class="bt p r" data-folha="nao">✕</button></div>
+      <div class="col peq gpc-m-1e6890">
         <div class="linha sep"><b>${esc(tx.descricao)}</b><b class="fin-num-tab">${esc(fmtBRL(tx.valor_liquido))}</b></div>
-        <div class="grade" style="gap:8px">
-          <label class="col c6" style="gap:4px"><span>Escopo</span>
+        <div class="grade gpc-m-f17001">
+          <label class="col c6 gpc-m-4e9156"><span>Escopo</span>
             <div class="campo"><select id="fe-escopo">
               <option value="negocio" ${tx.escopo === 'negocio' ? 'selected' : ''}>Negócio</option>
               <option value="pessoal" ${tx.escopo === 'pessoal' ? 'selected' : ''}>Pessoal</option>
               <option value="neutra" ${tx.escopo === 'neutra' ? 'selected' : ''}>Neutra (Transferência)</option>
             </select></div></label>
-          <label class="col c6" style="gap:4px"><span>Categoria</span>
+          <label class="col c6 gpc-m-4e9156"><span>Categoria</span>
             <div class="campo"><select id="fe-cat">${todasCats.map(c => `<option ${c === tx.categoria ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div></label>
         </div>
-        <label class="col" style="gap:4px"><span>Notas</span><div class="campo"><input id="fe-notas" value="${esc(tx.notas || '')}" placeholder="Observação opcional…"></div></label>
-        <div class="linha sep" style="padding:4px 0"><span>Aprender regra para futuros lançamentos semelhantes</span><button type="button" class="chave on" id="fe-regra" role="switch" aria-checked="true"></button></div>
-        <div class="acoes" style="margin-top:8px">
+        <label class="col gpc-m-4e9156"><span>Notas</span><div class="campo"><input id="fe-notas" value="${esc(tx.notas || '')}" placeholder="Observação opcional…"></div></label>
+        <div class="linha sep gpc-m-b3adbc"><span>Aprender regra para futuros lançamentos semelhantes</span><button type="button" class="chave on" id="fe-regra" role="switch" aria-checked="true"></button></div>
+        <div class="acoes gpc-m-0d69e4">
           <button type="button" class="bt fin-bt-txt perigo" id="fe-excluir">Excluir</button>
           <button type="button" class="bt fin-bt-txt cheio" id="fe-salvar">Salvar</button>
         </div>
@@ -696,19 +696,19 @@
     const catObj = (state.dados && state.dados.categorias_catalogo) || {};
     const todasCats = Array.from(new Set([...(catObj.pessoal || []), ...(catObj.negocio || [])]));
     api.folha(`
-      <div class="linha sep" style="margin-bottom:10px"><span class="linha">${I('agendar', 'g')}<h3>Nova Conta Recorrente</h3></span><button type="button" class="bt p r" data-folha="nao">✕</button></div>
-      <div class="col peq" style="gap:10px">
-        <label class="col" style="gap:4px"><span>Nome</span><div class="campo"><input id="fr-nome" placeholder="Ex.: Aluguel, Internet, DAS MEI, Contrato…"></div></label>
-        <div class="grade" style="gap:8px">
-          <label class="col c6" style="gap:4px"><span>Tipo</span><div class="campo"><select id="fr-tipo"><option value="despesa">Despesa fixa</option><option value="receita">Receita fixa</option></select></div></label>
-          <label class="col c6" style="gap:4px"><span>Escopo</span><div class="campo"><select id="fr-escopo"><option value="pessoal">Pessoal</option><option value="negocio">Negócio</option></select></div></label>
+      <div class="linha sep gpc-m-39ae4d"><span class="linha">${I('agendar', 'g')}<h3>Nova Conta Recorrente</h3></span><button type="button" class="bt p r" data-folha="nao">✕</button></div>
+      <div class="col peq gpc-m-1e6890">
+        <label class="col gpc-m-4e9156"><span>Nome</span><div class="campo"><input id="fr-nome" placeholder="Ex.: Aluguel, Internet, DAS MEI, Contrato…"></div></label>
+        <div class="grade gpc-m-f17001">
+          <label class="col c6 gpc-m-4e9156"><span>Tipo</span><div class="campo"><select id="fr-tipo"><option value="despesa">Despesa fixa</option><option value="receita">Receita fixa</option></select></div></label>
+          <label class="col c6 gpc-m-4e9156"><span>Escopo</span><div class="campo"><select id="fr-escopo"><option value="pessoal">Pessoal</option><option value="negocio">Negócio</option></select></div></label>
         </div>
-        <div class="grade" style="gap:8px">
-          <label class="col c6" style="gap:4px"><span>Valor mensal (R$)</span><div class="campo"><input id="fr-valor" type="number" step="0.01" min="0.01" placeholder="0,00"></div></label>
-          <label class="col c6" style="gap:4px"><span>Dia vencimento (1–31)</span><div class="campo"><input id="fr-dia" type="number" min="1" max="31" value="10"></div></label>
+        <div class="grade gpc-m-f17001">
+          <label class="col c6 gpc-m-4e9156"><span>Valor mensal (R$)</span><div class="campo"><input id="fr-valor" type="number" step="0.01" min="0.01" placeholder="0,00"></div></label>
+          <label class="col c6 gpc-m-4e9156"><span>Dia vencimento (1–31)</span><div class="campo"><input id="fr-dia" type="number" min="1" max="31" value="10"></div></label>
         </div>
-        <label class="col" style="gap:4px"><span>Categoria</span><div class="campo"><select id="fr-cat">${todasCats.map(c => `<option>${esc(c)}</option>`).join('')}</select></div></label>
-        <div class="acoes" style="margin-top:8px">
+        <label class="col gpc-m-4e9156"><span>Categoria</span><div class="campo"><select id="fr-cat">${todasCats.map(c => `<option>${esc(c)}</option>`).join('')}</select></div></label>
+        <div class="acoes gpc-m-0d69e4">
           <button type="button" class="bt fin-bt-txt" data-folha="nao">Cancelar</button>
           <button type="button" class="bt fin-bt-txt cheio" id="fr-salvar">Salvar Conta</button>
         </div>
@@ -734,11 +734,11 @@
   function abrirImportarArquivo() {
     const api = state._api;
     api.folha(`
-      <div class="linha sep" style="margin-bottom:10px"><span class="linha">${I('upload', 'g')}<h3>Importar Extrato CSV / OFX</h3></span><button type="button" class="bt p r" data-folha="nao">✕</button></div>
-      <div class="col peq" style="gap:10px">
+      <div class="linha sep gpc-m-39ae4d"><span class="linha">${I('upload', 'g')}<h3>Importar Extrato CSV / OFX</h3></span><button type="button" class="bt p r" data-folha="nao">✕</button></div>
+      <div class="col peq gpc-m-1e6890">
         <span class="suave">Importe o extrato CSV do Mercado Pago ou arquivos OFX/CSV de outros bancos. Duplicados são ignorados automaticamente.</span>
-        <input id="fi-arq" type="file" accept=".csv,.ofx,.qfx,.txt" style="padding:10px;border:1px dashed var(--borda);border-radius:12px">
-        <div class="acoes" style="margin-top:8px">
+        <input class="gpc-m-4ff15a" id="fi-arq" type="file" accept=".csv,.ofx,.qfx,.txt">
+        <div class="acoes gpc-m-0d69e4">
           <button type="button" class="bt fin-bt-txt" data-folha="nao">Cancelar</button>
           <button type="button" class="bt fin-bt-txt cheio" id="fi-enviar">Importar</button>
         </div>

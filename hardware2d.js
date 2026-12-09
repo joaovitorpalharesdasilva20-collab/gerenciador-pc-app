@@ -54,7 +54,7 @@
     if (typeof window.GPC_GARANTIR_3D !== 'function') return;
     box.classList.add('modo-3d');
     if (!box.querySelector('.hw3d-stage')) {
-      box.innerHTML = '<div class="vazio" style="min-height:280px"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq">Carregando visualização 3D…</span></div>';
+      box.innerHTML = '<div class="vazio gpc-m-00e11f"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq">Carregando visualização 3D…</span></div>';
     }
     window.GPC_GARANTIR_3D().then(() => {
       if (!document.getElementById(containerId + '-conteudo')) return;
@@ -702,9 +702,9 @@
     `).join('');
 
     return `
-      <div style="display:flex;flex-direction:column;gap:18px">
+      <div class="gpc-m-e911df">
         <div>
-          <h4 style="margin:0 0 8px;font-size:14px;color:var(--branco-90)">🎛️ Slots de Expansão &amp; Memória (Placa-Mãe)</h4>
+          <h4 class="gpc-m-06ad13">🎛️ Slots de Expansão &amp; Memória (Placa-Mãe)</h4>
           <table class="tabela-hw-detalhe">
             <thead><tr><th>Conector / Slot</th><th>Status</th><th>Dispositivo Plugado</th><th>Tipo</th></tr></thead>
             <tbody>${linhasSlots}${linhasRam}</tbody>
@@ -712,7 +712,7 @@
         </div>
 
         <div>
-          <h4 style="margin:0 0 8px;font-size:14px;color:var(--branco-90)">💾 Conectores SATA de Armazenamento</h4>
+          <h4 class="gpc-m-06ad13">💾 Conectores SATA de Armazenamento</h4>
           <table class="tabela-hw-detalhe">
             <thead><tr><th>Porta SATA</th><th>Status</th><th>Dispositivo / Disponibilidade</th><th>Tipo</th></tr></thead>
             <tbody>${linhasSata}</tbody>
@@ -720,7 +720,7 @@
         </div>
 
         <div>
-          <h4 style="margin:0 0 8px;font-size:14px;color:var(--branco-90)">🔌 Painel Traseiro / Saídas do Gabinete</h4>
+          <h4 class="gpc-m-06ad13">🔌 Painel Traseiro / Saídas do Gabinete</h4>
           <table class="tabela-hw-detalhe">
             <thead><tr><th>Porta Externa</th><th>Status</th><th>O que está plugado</th><th>Interface</th></tr></thead>
             <tbody>${linhasTraseiras}</tbody>
@@ -728,7 +728,7 @@
         </div>
 
         <div>
-          <h4 style="margin:0 0 8px;font-size:14px;color:var(--branco-90)">📌 Pinos e Conectores Internos da Placa-Mãe</h4>
+          <h4 class="gpc-m-06ad13">📌 Pinos e Conectores Internos da Placa-Mãe</h4>
           <table class="tabela-hw-detalhe">
             <thead><tr><th>Pino / Header</th><th>Status</th><th>Função Conectada</th><th>Categoria</th></tr></thead>
             <tbody>${linhasPinos}</tbody>
