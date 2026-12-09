@@ -1,7 +1,12 @@
 /* Guarda o painel no aparelho para abrir rápido e funcionar mesmo com internet ruim */
-const VERSAO = 'gpc-2.5.0';
-const ARQUIVOS = ['./', 'index.html', 'app.css', 'app.js', 'conexao.js', 'voz.js', 'trava.js', 'icones.js', 'tema.js', 'nexus.js', 'lib/paho-mqtt.js',
-  'manifest.webmanifest', 'img/icone.svg', 'img/icone-192.png', 'img/apple-touch-icon.png', 'img/badge.png', 'video/nexus_orb_poster.jpg'];
+const VERSAO = 'gpc-2.6.0';
+const ARQUIVOS = [
+  './', 'index.html', 'app.css', 'app.js', 'conexao.js', 'voz.js', 'trava.js',
+  'icones.js', 'tema.js', 'nexus.js', 'tela_webrtc.js', 'financas.js',
+  'hardware2d.js', 'hardware3d.js', 'lib/paho-mqtt.js',
+  'manifest.webmanifest', 'favicon.ico', 'img/icone.svg', 'img/icone-192.png',
+  'img/icone-512.png', 'img/apple-touch-icon.png', 'img/badge.png', 'video/nexus_orb_poster.jpg',
+];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
