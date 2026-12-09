@@ -1039,7 +1039,7 @@
     $('#topo').innerHTML = `
       <div class="pag" data-dica="${esc(nomePagina(pagina))}" role="img" aria-label="${esc(nomePagina(pagina))}">${I(iconePagina(pagina))}</div>
       <div class="nome">
-        <b>${esc(nome)}</b>
+        <b title="${esc(nome)}">${esc(nome)}</b>
         <span><i class="status-ponto ${clsPonto}" aria-hidden="true"></i><span data-live="topo-status">${esc(subTitulo)}</span></span>
       </div>
       <div class="luzes">
@@ -2103,7 +2103,7 @@
         </section>` : ''}
         <section class="cartao vidro c12 atalhos-polegar-box">
           <div class="atalhos-polegar">
-            <button type="button" class="atalho-pol icone-so" data-ir="tela" data-dica="Tela 60 FPS" aria-label="Tela 60 FPS">${I('tela')}<span class="pc-rotulo">Tela 60 FPS</span></button>
+            <button type="button" class="atalho-pol icone-so" data-ir="tela" data-dica="Tela 60 FPS" aria-label="Tela 60 FPS">${I('tela')}<span class="pc-rotulo">Tela 60fps</span></button>
             <button type="button" class="atalho-pol icone-so" data-ir="mouse" data-dica="Mouse e Teclado" aria-label="Mouse e Teclado">${I('mouse')}<span class="pc-rotulo">Mouse</span></button>
             <button type="button" class="atalho-pol icone-so" data-ir="webcam" data-dica="Webcam ao Vivo" aria-label="Webcam ao Vivo">${I('camera')}<span class="pc-rotulo">Webcam</span></button>
             <button type="button" class="atalho-pol icone-so" data-a="ir-setup-3d" data-dica="Setup 3D do PC" aria-label="Setup 3D do PC">${I('saude')}<span class="pc-rotulo">Setup 3D</span></button>

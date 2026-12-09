@@ -4310,7 +4310,18 @@ html[data-formato="celular"] .atalho-pol {
   justify-content: center;
   gap: 5px;
   min-height: 60px;
-  padding: 8px 4px;
+  padding: 8px 2px;
+}
+html[data-formato="celular"] #topo {
+  gap: 8px;
+}
+html[data-formato="celular"] #topo .pag {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+}
+html[data-formato="celular"] #topo .nome b {
+  font-size: var(--fs-sm);
 }
 html[data-formato="celular"] .cam-acoes-mobile .bt,
 html[data-formato="celular"] .cam-sentinela-card .bt,
@@ -4361,6 +4372,7 @@ html[data-formato="celular"] .atalhos-polegar-box {
 html[data-formato="celular"] .atalhos-polegar {
   max-width: 100%;
   width: 100%;
+  gap: 6px;
 }
 html[data-formato="celular"] .metricas {
   grid-template-columns: repeat(2, minmax(0, 1fr));
