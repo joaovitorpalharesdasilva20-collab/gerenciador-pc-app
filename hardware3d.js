@@ -3893,7 +3893,8 @@
           try {
             const ctrl = new AbortController();
             const t = setTimeout(() => ctrl.abort(), 1600);
-            const r = await fetch('/api/telas_preview?largura=480&qualidade=50&t=' + Date.now(), { cache: 'no-store', signal: ctrl.signal });
+            const hdrs = typeof window.gpcAuthHeaders === 'function' ? window.gpcAuthHeaders() : {};
+            const r = await fetch('/api/telas_preview?largura=480&qualidade=50&t=' + Date.now(), { cache: 'no-store', headers: hdrs, signal: ctrl.signal });
             clearTimeout(t);
             if (r.status === 404) window.__gpcTelasPreview404 = true;
             else if (r.ok) res = await r.json();

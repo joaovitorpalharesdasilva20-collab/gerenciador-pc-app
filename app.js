@@ -169,9 +169,12 @@
 
   async function sincronizarFerramentasComPC() {
     try {
+      const hdrs = typeof window.gpcAuthHeaders === 'function'
+        ? window.gpcAuthHeaders({ 'Content-Type': 'application/json' })
+        : { 'Content-Type': 'application/json' };
       await fetch('/api/config', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: hdrs,
         body: JSON.stringify({ ferramentas_ocultas: ferramentasOcultas() })
       });
       return true;
@@ -220,11 +223,11 @@
       return `<div class="grade" aria-busy="true" aria-label="Carregando armazenamento">
         <section class="cartao vidro c6"><div class="sk-box"><div class="sk-barra curta"></div><div class="sk-num"></div><div class="sk-barra cheia"></div></div></section>
         <section class="cartao vidro c6"><div class="sk-box"><div class="sk-barra curta"></div><div class="sk-num"></div><div class="sk-barra cheia"></div></div></section>
-        <section class="cartao vidro c12"><div class="sk-box"><div class="sk-barra curta"></div><div class="sk-item"><div class="sk-ico"></div><div class="sk-box" style="flex:1"><div class="sk-barra"></div><div class="sk-barra curta"></div></div></div></div></section>
+        <section class="cartao vidro c12"><div class="sk-box"><div class="sk-barra curta"></div><div class="sk-item"><div class="sk-ico"></div><div class="sk-box u-f1"><div class="sk-barra"></div><div class="sk-barra curta"></div></div></div></div></section>
       </div>`;
     }
     if (tipo === 'apps') {
-      const linhaSk = `<div class="sk-item"><div class="sk-ico"></div><div class="sk-box" style="flex:1"><div class="sk-barra"></div><div class="sk-barra curta"></div></div></div>`;
+      const linhaSk = `<div class="sk-item"><div class="sk-ico"></div><div class="sk-box u-f1"><div class="sk-barra"></div><div class="sk-barra curta"></div></div></div>`;
       return `<div class="col" aria-busy="true" aria-label="Carregando aplicativos">${linhaSk}${linhaSk}${linhaSk}${linhaSk}${linhaSk}</div>`;
     }
     if (tipo === 'financas') {
@@ -276,7 +279,7 @@
     const icCls = (ic === 'ok' || ic === 'confirmar') ? 'ic-bounce' : '';
     el.className = 'aviso' + (ehErro ? ' erro-persist' : '');
     el.setAttribute('role', ehErro ? 'alert' : 'status');
-    el.innerHTML = `<span class="${icCls}" style="display:inline-flex">${I(ic)}</span><span style="flex:1">${esc(texto)}</span>`
+    el.innerHTML = `<span class="${icCls}" style="display:inline-flex">${I(ic)}</span><span class="u-f1">${esc(texto)}</span>`
       + (ehErro ? `<button type="button" class="aviso-fechar" aria-label="Fechar alerta">✕</button>` : '');
     if (ehErro) {
       const bf = el.querySelector('.aviso-fechar');
@@ -873,9 +876,9 @@
           </div>
         </div>
         ${bp.disponivel ? `<div class="barra fina ponte-bat-barra ${bp.classeCor}"><i data-live-bar="ponte-bat" style="width:${bp.nivel}%"></i></div>` : ''}
-        ${bp.alertaUsbPc ? `<div class="ponte-usb-aviso"><span class="linha" style="gap:6px">${I('raio', 'p')}<span>Carregando na USB do PC (passa para bateria quando o PC desligar)</span></span></div>` : ''}
-        ${bp.alertaTemp ? `<div class="ponte-bat-alerta"><span class="linha" style="gap:6px">${I('temp', 'p')}<span>Temperatura alta na ponte (${bp.temp_c}°C)! Verifique o carregador/ventilação.</span></span></div>` : ''}
-        ${bp.alertaBaixa ? `<div class="ponte-bat-alerta"><span class="linha" style="gap:6px">${I('alerta', 'p')}<span>Bateria da ponte abaixo de 20% fora do carregador.${bp.pontesTotal > 1 ? ` Cluster ${bp.pontesOnline}/${bp.pontesTotal} assume automaticamente se desligar.` : ` Conecte o ${esc(bp.modelo)} na tomada.`}</span></span></div>` : ''}
+        ${bp.alertaUsbPc ? `<div class="ponte-usb-aviso"><span class="linha u-g6">${I('raio', 'p')}<span>Carregando na USB do PC (passa para bateria quando o PC desligar)</span></span></div>` : ''}
+        ${bp.alertaTemp ? `<div class="ponte-bat-alerta"><span class="linha u-g6">${I('temp', 'p')}<span>Temperatura alta na ponte (${bp.temp_c}°C)! Verifique o carregador/ventilação.</span></span></div>` : ''}
+        ${bp.alertaBaixa ? `<div class="ponte-bat-alerta"><span class="linha u-g6">${I('alerta', 'p')}<span>Bateria da ponte abaixo de 20% fora do carregador.${bp.pontesTotal > 1 ? ` Cluster ${bp.pontesOnline}/${bp.pontesTotal} assume automaticamente se desligar.` : ` Conecte o ${esc(bp.modelo)} na tomada.`}</span></span></div>` : ''}
       </section>`;
   }
 
@@ -896,7 +899,7 @@
           : (bp.fonte_energia === 'wireless' ? '⚡ Carregamento sem fio'
             : (bp.carregando ? '⚡ Carregando' : '🔋 Na bateria'))));
     const listaCluster = bp.pontes && bp.pontes.length
-      ? `<div class="ponte-detalhe-box" style="margin-top:10px"><b style="font-size:13px;opacity:.85">Cluster de Pontes (${bp.pontesOnline}/${bp.pontesTotal} online)</b>${bp.pontes.map(x => `<div class="linha sep"><span><i class="ponte-no-dot ${x.online ? 'on' : ''}"></i>${esc(x.modelo || 'Android')} <small class="suave">(${esc(rotuloPapel(x))})</small>${x.fonte_energia === 'usb' ? '<small class="ponte-usb-tag">🔌 USB</small>' : ''}${x.bot_failover_ativo ? ' <small class="chip on" style="padding:1px 6px;font-size:11px">🤖 Bot</small>' : ''}</span><b>${x.online ? (x.nivel != null ? x.nivel + '%' : 'ON') : 'Offline'}${x.online && x.carregando ? ' ⚡' : ''}${x.online && x.temp_c != null ? ` · ${x.temp_c}°C` : ''}</b></div>`).join('')}</div>`
+      ? `<div class="ponte-detalhe-box u-mt10"><b style="font-size:13px;opacity:.85">Cluster de Pontes (${bp.pontesOnline}/${bp.pontesTotal} online)</b>${bp.pontes.map(x => `<div class="linha sep"><span><i class="ponte-no-dot ${x.online ? 'on' : ''}"></i>${esc(x.modelo || 'Android')} <small class="suave">(${esc(rotuloPapel(x))})</small>${x.fonte_energia === 'usb' ? '<small class="ponte-usb-tag">🔌 USB</small>' : ''}${x.bot_failover_ativo ? ' <small class="chip on" style="padding:1px 6px;font-size:11px">🤖 Bot</small>' : ''}</span><b>${x.online ? (x.nivel != null ? x.nivel + '%' : 'ON') : 'Offline'}${x.online && x.carregando ? ' ⚡' : ''}${x.online && x.temp_c != null ? ` · ${x.temp_c}°C` : ''}</b></div>`).join('')}</div>`
       : '';
     folha(`<div class="grande">
         <div class="ico">${I('bateria')}</div>
@@ -912,8 +915,8 @@
         <div class="linha sep"><span>Rede / Versão</span><b>${esc(ipTxt)} · ${esc(verTxt)}</b></div>
       </div>
       ${listaCluster}
-      ${bp.alertaUsbPc ? `<div class="ponte-usb-aviso" style="margin-top:10px">🔌 Um celular da ponte está carregando na USB do PC. Para 24/7 sem descarregar com o PC desligado, prefira um carregador de tomada.</div>` : ''}
-      ${bp.alertaBaixa ? `<div class="ponte-bat-alerta" style="margin-top:12px">⚠️ Bateria crítica (${bp.nivel}%). ${bp.pontesTotal > 1 ? `Cluster ${bp.pontesOnline}/${bp.pontesTotal} pronto para assumir!` : `Conecte o ${esc(bp.modelo)} na tomada!`}</div>` : ''}
+      ${bp.alertaUsbPc ? `<div class="ponte-usb-aviso u-mt10">🔌 Um celular da ponte está carregando na USB do PC. Para 24/7 sem descarregar com o PC desligado, prefira um carregador de tomada.</div>` : ''}
+      ${bp.alertaBaixa ? `<div class="ponte-bat-alerta u-mt12">⚠️ Bateria crítica (${bp.nivel}%). ${bp.pontesTotal > 1 ? `Cluster ${bp.pontesOnline}/${bp.pontesTotal} pronto para assumir!` : `Conecte o ${esc(bp.modelo)} na tomada!`}</div>` : ''}
       <div id="wol-teste-res" class="wol-teste-res" hidden></div>
       <div class="acoes" style="margin-top:16px">
         ${online ? `<button type="button" class="bt" data-a="testar-wol-cluster" data-dica="Testar Wake-on-LAN" aria-label="Testar Wake-on-LAN">${I('wol')}<span>Testar WoL</span></button>` : ''}
@@ -937,7 +940,7 @@
         <li>Role e toque em <b>Adicionar à Tela de Início</b> → <b>Adicionar</b>.</li>
         <li>Abra pelo novo ícone <b>PC</b> na sua tela principal e cole o código de pareamento uma única vez.</li>
       </ol>
-      <div class="campo" style="margin-top:10px"><input type="url" id="url-app-fixo" value="${esc(urlFixa)}" placeholder="https://..." aria-label="Endereço fixo do aplicativo"></div>
+      <div class="campo u-mt10"><input type="url" id="url-app-fixo" value="${esc(urlFixa)}" placeholder="https://..." aria-label="Endereço fixo do aplicativo"></div>
       <div class="acoes" style="margin-top:14px;flex-wrap:wrap">
         <button type="button" class="bt" data-a="salvar-link-fixo" aria-label="Salvar link fixo">${I('ok', 'p')}<span>Salvar link fixo</span></button>
         <button type="button" class="bt cheio" data-a="copiar-url-app" aria-label="Copiar Link Fixo">${I('copiar', 'p')}<span>Copiar link</span></button>
@@ -988,7 +991,7 @@
       </button>` : '';
     folha(`<div class="linha sep" style="margin-bottom:14px">
         <span class="linha" data-dica="Todas as Funções" aria-label="Todas as Funções">${I('menu', 'g')}</span>
-        <div class="linha" style="gap:6px">
+        <div class="linha u-g6">
           ${btn('pincel', 'Aparência e Tema', 'p r', 'data-a="aparencia"')}
           ${btn('qrcode', 'Conectar / PWA', 'p r', 'data-a="qr-celular"')}
           ${btn('ajustes', 'Personalizar', 'p r', 'data-a="personalizar-ferramentas"')}
@@ -1652,7 +1655,8 @@
         try {
           const ctrl = new AbortController();
           const tId = setTimeout(() => ctrl.abort(), p.fullhd ? 6000 : 3500);
-          const res = await fetch(`/api/webcam?largura=${p.largura}&qualidade=${p.qualidade}&fullhd=${p.fullhd ? 1 : 0}`, { signal: ctrl.signal, cache: 'no-store' });
+          const hdrCam = typeof window.gpcAuthHeaders === 'function' ? window.gpcAuthHeaders() : {};
+          const res = await fetch(`/api/webcam?largura=${p.largura}&qualidade=${p.qualidade}&fullhd=${p.fullhd ? 1 : 0}`, { signal: ctrl.signal, cache: 'no-store', headers: hdrCam });
           clearTimeout(tId);
           if (res.ok) r = await res.json();
         } catch (_) {}
@@ -1819,12 +1823,12 @@
       const detTxt = sentinelaEst.deteccoes ? ` · ${sentinelaEst.deteccoes} detecção(ões)` : '';
       return `<section class="cartao vidro c12" style="padding:14px">
         <div class="linha sep" style="margin-bottom:12px;flex-wrap:wrap;gap:8px">
-          <div class="linha" style="gap:6px;flex-wrap:wrap">
+          <div class="linha u-g6 u-wrap">
             <span class="chip on">${I('camera', 'p')}<b>Webcam</b></span>
             <span class="chip cam-badge-modo ${camModoFluxo === 'webrtc' ? 'on rtc' : ''}" id="cam-modo-badge">${camModoFluxo === 'webrtc' ? `${I('raio', 'p')}WebRTC 30 FPS` : `${I('conexao', 'p')}MQTT`}</span>
             <span class="chip">${esc(p.rotulo)}</span>
           </div>
-          <div class="linha" style="gap:6px;flex-wrap:wrap">
+          <div class="linha u-g6 u-wrap">
             <div class="segmentos" role="group" aria-label="Cor e exposição da webcam">
               <button type="button" class="bt ${camCor === 'auto' ? 'ativo' : ''}" data-cam-cor="auto" data-dica="Ajusta exposição e saturação automaticamente"><b>Auto</b></button>
               <button type="button" class="bt ${camCor === 'anti_rgb' ? 'ativo' : ''}" data-cam-cor="anti_rgb" data-dica="Reduz estouro de LEDs/RGB e saturação"><b>Anti-RGB</b></button>
@@ -1842,7 +1846,7 @@
           <img id="img-cam" alt="Transmissão da Webcam" src="${temImg ? 'data:image/jpeg;base64,' + camUltima.jpeg : ''}" style="display:${temImg ? 'block' : 'none'}">
           <div class="vazio" id="cam-loading" style="padding:48px 16px;display:${temImg || camErroTxt ? 'none' : 'flex'}">
             <span class="digitando"><i></i><i></i><i></i></span>
-            <span class="suave peq" style="margin-top:10px">Conectando à webcam do PC…</span>
+            <span class="suave peq u-mt10">Conectando à webcam do PC…</span>
           </div>
           <div class="vazio cam-erro-box" id="cam-erro-box" style="padding:36px 16px;display:${!temImg && camErroTxt ? 'flex' : 'none'}">
             <span class="suave">${esc(camErroTxt)}</span>
@@ -1965,7 +1969,7 @@
         <div class="linha" style="gap:10px;min-width:0">
           <div class="fin-inicio-ico">${I('financas')}</div>
           <div class="col" style="gap:2px;min-width:0">
-            <span class="linha" style="gap:6px"><b>Finanças · Mercado Pago</b>${tagDemo}</span>
+            <span class="linha u-g6"><b>Finanças · Mercado Pago</b>${tagDemo}</span>
             <span class="suave peq">${esc(subFin)}</span>
           </div>
         </div>
@@ -2053,7 +2057,7 @@
           </div>
           <div class="painel-cam" id="box-cam-inicio" data-a="cam-tela-cheia" style="cursor:pointer" aria-label="Toque para abrir a webcam em tela cheia">
             <img id="img-cam-inicio" alt="Transmissão da Webcam" src="${camUltima && camUltima.jpeg ? 'data:image/jpeg;base64,' + camUltima.jpeg : ''}" style="display:${camUltima && camUltima.jpeg ? 'block' : 'none'}">
-            <div class="vazio" id="cam-loading-inicio" style="padding: 36px 0; display:${camUltima && camUltima.jpeg ? 'none' : 'flex'}"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq" style="margin-top:10px">Conectando à câmera…</span></div>
+            <div class="vazio" id="cam-loading-inicio" style="padding: 36px 0; display:${camUltima && camUltima.jpeg ? 'none' : 'flex'}"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq u-mt10">Conectando à câmera…</span></div>
             <div class="vazio cam-erro-box" id="cam-erro-box-inicio" style="padding: 28px 12px; display:none"><span class="suave"></span><button type="button" class="bt cheio" data-a="cam-snap" style="margin-top:8px">${I('recarregar', 'p')}<span>Tentar novamente</span></button></div>
             <div class="cam-overlay">
               <div class="linha" style="justify-content: space-between; width: 100%;">
@@ -2237,9 +2241,9 @@
             <b style="font-size:16px">${esc(ev.titulo)}</b>
             <span class="saude-rt-badge">${esc(ev.badge)}</span>
           </div>
-          <div class="suave peq" style="margin-top:4px">${esc(ev.resumo)}</div>
+          <div class="suave peq u-mt4">${esc(ev.resumo)}</div>
         </div>
-        <div class="linha" style="gap:8px;flex-wrap:wrap">
+        <div class="linha u-g8 u-wrap">
           <button type="button" class="bt bt-icone-so cheio" data-a="otimizar-rapido" data-dica="Otimizar Agora (liberar RAM e temporários)" aria-label="Otimizar Agora">${I('limpar')}<span class="pc-rotulo">Otimizar</span></button>
           <button type="button" class="bt bt-icone-so" data-a="diagnostico-recursos" data-dica="Ver Processos e Consumo" aria-label="Ver Processos">${I('ram')}<span class="pc-rotulo">Processos</span></button>
         </div>
@@ -2304,8 +2308,8 @@
         ${htmlBannerSaudeTempoReal(cx && cx.resumo, s)}
         <section class="cartao vidro c4">${cab('pontuacao', 'Pontuação de saúde')}
           <div class="col" style="align-items:center" data-sl="saude-anel">${anel(s.pontuacao, 150, 12, s.pontuacao)}</div>
-          <div class="col" style="margin-top:14px">${alertas}</div>
-          <div style="margin-top:12px"><button type="button" class="bt p cheio" style="width:100%" data-a="abrir-setup-links">${I('parear', 'p')}<span>Compartilhar Meu Setup (PDF / Links)</span></button></div></section>
+          <div class="col u-mt14">${alertas}</div>
+          <div class="u-mt12"><button type="button" class="bt p cheio" style="width:100%" data-a="abrir-setup-links">${I('parear', 'p')}<span>Compartilhar Meu Setup (PDF / Links)</span></button></div></section>
         <section class="cartao vidro c8">${cab('cpu', 'Processador', `<span class="suave peq">${esc(s.processador || '')}</span>`)}
           <div class="linha sep" style="align-items:flex-end">
             <div class="num g"><span data-sl="cpu-uso">${n1(s.cpu.uso)}</span><small>%</small></div>
@@ -2313,23 +2317,23 @@
               <span class="linha" data-dica="Temperatura">${I('temp', 'p')}<b data-sl="cpu-temp">${s.cpu.temp != null ? Math.round(s.cpu.temp) + ' °C' : '—'}</b></span>
               <span class="linha suave peq" data-dica="Frequência" data-sl="cpu-freq">${s.cpu.freq_mhz ? (s.cpu.freq_mhz / 1000).toFixed(2).replace('.', ',') + ' GHz' : ''} · ${s.nucleos}N/${s.threads}T</span>
             </div></div>
-          <div class="nucleos" style="margin-top:12px" data-dica="Uso de cada núcleo" data-sl="cpu-nucleos">${s.cpu.nucleos.map(v => `<i style="height:${Math.max(4, v)}%"></i>`).join('')}</div>
-          <div style="margin-top:14px" data-dica="Histórico de 24 horas">${grafico(h.map(a => a.cpu), { altura: 70, max: 100 }) || ''}</div></section>
+          <div class="nucleos u-mt12" data-dica="Uso de cada núcleo" data-sl="cpu-nucleos">${s.cpu.nucleos.map(v => `<i style="height:${Math.max(4, v)}%"></i>`).join('')}</div>
+          <div class="u-mt14" data-dica="Histórico de 24 horas">${grafico(h.map(a => a.cpu), { altura: 70, max: 100 }) || ''}</div></section>
         <section class="cartao vidro c6">${cab('ram', 'Memória RAM')}
           <div class="linha sep"><div class="num"><span data-sl="ram-pct">${n1(s.ram.pct)}</span><small>%</small></div><span class="suave" data-sl="ram-txt">${bytes(s.ram.usada)} / ${bytes(s.ram.total)}</span></div>
           <div style="margin:10px 0" data-sl="ram-bar">${barra(s.ram.pct, faixaNivel(s.ram.pct, 68, 88))}</div>
           <div class="linha sep suave peq"><span>Memória virtual</span><span data-sl="ram-swap">${n1(s.ram.swap_pct)}% de ${bytes(s.ram.swap_total)}</span></div>
-          <div style="margin-top:12px">${grafico(h.map(a => a.ram), { altura: 56, max: 100 })}</div></section>
+          <div class="u-mt12">${grafico(h.map(a => a.ram), { altura: 56, max: 100 })}</div></section>
         <section class="cartao vidro c6">${cab('temp', 'Temperaturas')}
           <div class="col">${sensores || vazio('temp', 'Instale o LibreHardwareMonitor para ver as temperaturas (veja o LEIA-ME)')}</div>
-          ${h.some(a => a.temp) ? `<div style="margin-top:12px">${grafico(h.map(a => a.temp), { altura: 56, min: 20, max: 100 })}</div>` : ''}</section>
+          ${h.some(a => a.temp) ? `<div class="u-mt12">${grafico(h.map(a => a.temp), { altura: 56, min: 20, max: 100 })}</div>` : ''}</section>
         <section class="cartao vidro c6">${cab('gpu', 'Placa de vídeo')}<div class="col">${gpus}</div></section>
         <section class="cartao vidro c6">${cab('disco', 'Discos físicos')}<div class="lista">${discosFisicos(s.discos)}</div></section>
         <section class="cartao vidro c6">${cab('rede', 'Rede')}
           <div class="linha sep"><div class="col" style="gap:2px"><span class="suave peq">↓</span><div class="num" data-sl="rede-down">${velocidade(s.rede.down)}</div></div>
           <div class="col" style="gap:2px;align-items:flex-end"><span class="suave peq">↑</span><div class="num" data-sl="rede-up">${velocidade(s.rede.up)}</div></div></div></section>
         <section class="cartao vidro c6">${cab('bateria', 'Bateria')}
-          ${s.bateria ? `<div class="linha sep"><div class="num">${s.bateria.pct}<small>%</small></div><span class="suave">${s.bateria.carregando ? 'na tomada' : s.bateria.restante_min ? duracao(s.bateria.restante_min * 60) + ' restantes' : 'na bateria'}</span></div><div style="margin-top:10px">${barra(s.bateria.pct)}</div>` : vazio('bateria', 'Computador sem bateria')}</section>
+          ${s.bateria ? `<div class="linha sep"><div class="num">${s.bateria.pct}<small>%</small></div><span class="suave">${s.bateria.carregando ? 'na tomada' : s.bateria.restante_min ? duracao(s.bateria.restante_min * 60) + ' restantes' : 'na bateria'}</span></div><div class="u-mt10">${barra(s.bateria.pct)}</div>` : vazio('bateria', 'Computador sem bateria')}</section>
         <section class="cartao vidro c12" id="hw-card-saude">${cab('hardware', 'Mapa 3D/2D do Sistema & Conectores de Hardware')}
           <div id="hw-saude-host">${window.Hardware2D ? window.Hardware2D.renderizarSecao(s.hardware || window._ultimoHw, 'hw2d-saude') : '<div class="hw-lazy-slot vazio" data-hw-cid="hw2d-saude" style="min-height:180px"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq">Role até aqui para carregar o mapa 3D/2D…</span></div>'}</div>
         </section>
@@ -2389,7 +2393,7 @@
       const clsPart = a.particoes.length === 1 ? 'c12' : 'c6';
       const parts = a.particoes.map(p => `<section class="cartao vidro ${clsPart}">${cab('disco', 'Unidade ' + p.unidade, `<b style="font-size:22px">${esc(p.unidade.replace(/\\$/, ''))}</b>`)}
         <div class="linha sep"><div class="num">${n1(p.pct)}<small>%</small></div><span class="suave">${bytes(p.livre)} livres de ${bytes(p.total)}</span></div>
-        <div style="margin-top:10px">${barra(p.pct)}</div>${p.pct >= 85 ? `<div class="linha peq" style="margin-top:10px">${I('alerta', 'p')}Pouco espaço livre</div>` : ''}</section>`).join('');
+        <div class="u-mt10">${barra(p.pct)}</div>${p.pct >= 85 ? `<div class="linha peq u-mt10">${I('alerta', 'p')}Pouco espaço livre</div>` : ''}</section>`).join('');
       const pd = pastaDados;
       const maior = pd && pd.itens.length ? pd.itens[0].tamanho : 1;
       const itensPasta = pastaCarregando ? carregando() : pd ? (pd.itens.map(i => `<div class="item ${i.pasta ? 'toque' : ''}" ${i.pasta ? `data-pasta="${esc(i.caminho)}"` : ''}>
@@ -2433,7 +2437,7 @@
     const filtro = l => buscaApps ? l.filter(a => a.nome.toLowerCase().includes(buscaApps.toLowerCase())) : l;
     if (abaApps === 'instalados' && cache.apps) {
       const l = filtro(cache.apps.lista);
-      corpo = `<div class="suave peq" style="margin-bottom:8px">${l.length} programas</div><div class="lista">${l.map(a => `<div class="item"><div class="ico">${I('instalados')}</div>
+      corpo = `<div class="suave peq u-mb8">${l.length} programas</div><div class="lista">${l.map(a => `<div class="item"><div class="ico">${I('instalados')}</div>
           <div class="meio"><b>${esc(a.nome)}</b><span>${esc([a.versao, a.editor, a.tamanho ? bytes(a.tamanho) : '', a.instalado].filter(Boolean).join(' · '))}</span></div>
           ${a.desinstalavel ? btn('desinstalar', 'Desinstalar', 'p r', `data-desinstalar="${esc(a.id)}" data-nome="${esc(a.nome)}"`) : ''}</div>`).join('') || vazio('buscar', 'Nada encontrado')}</div>`;
       if (cache.apps.aviso) corpo = vazio('info', cache.apps.aviso);
@@ -2597,14 +2601,14 @@
             <button type="button" class="bt ${perf === 'equilibrado' ? 'ativo' : ''}" data-rtc-perfil="equilibrado">30 FPS</button>
             <button type="button" class="bt ${perf === 'eco' ? 'ativo' : ''}" data-rtc-perfil="eco">4G</button>
           </div>
-          <div class="crd-pop-tit" style="margin-top:8px">Acessibilidade (1 Toque)</div>
+          <div class="crd-pop-tit u-mt8">Acessibilidade (1 Toque)</div>
           <div class="crd-pop-a11y">
             <button type="button" class="bt" data-a="crd-zoom-out" aria-label="Diminuir zoom">Zoom −</button>
             <button type="button" class="bt" data-a="crd-fit" aria-label="Ajustar tela">1x</button>
             <button type="button" class="bt" data-a="crd-zoom-in" aria-label="Aumentar zoom">Zoom +</button>
             <button type="button" class="bt" data-a="crd-rclick" aria-label="Clique direito">Dir.</button>
           </div>
-          <div class="crd-pop-tit" style="margin-top:8px">Atalhos do Windows</div>
+          <div class="crd-pop-tit u-mt8">Atalhos do Windows</div>
           <div class="crd-pop-grid">
             <button type="button" class="bt" data-crd-combo="win+d">Win+D</button>
             <button type="button" class="bt" data-crd-combo="alt+tab">Alt+Tab</button>
@@ -2612,14 +2616,14 @@
             <button type="button" class="bt" data-crd-combo="alt+f4">Alt+F4</button>
           </div>
           <div class="crd-pop-sep"></div>
-          <button type="button" class="crd-pop-item" data-a="tela"><span class="linha" style="gap:8px">${I('recarregar', 'p')}<span>Reconectar WebRTC</span></span></button>
-          <button type="button" class="crd-pop-item" data-a="tela-auto"><span class="linha" style="gap:8px">${I(telaAuto ? 'pausar' : 'play', 'p')}<span>${telaAuto ? 'Pausar captura' : 'Retomar captura'}</span></span></button>
-          <button type="button" class="crd-pop-item" data-a="tela-ia"><span class="linha" style="gap:8px">${I('analisar', 'p')}<span>Analisar tela com IA</span></span></button>
-          <button type="button" class="crd-pop-item" data-a="tela-baixar"><span class="linha" style="gap:8px">${I('baixar', 'p')}<span>Baixar print da tela</span></span></button>
-          <button type="button" class="crd-pop-item" data-a="rtc-turn"><span class="linha" style="gap:8px">${I('ajustes', 'p')}<span>Configurar TURN 4G</span></span></button>
-          <button type="button" class="crd-pop-item" data-a="crd-toggle-bar"><span class="linha" style="gap:8px">${I('olho', 'p')}<span>Ocultar barra (3 dedos)</span></span></button>
-          <button type="button" class="crd-pop-item" data-a="tela-expandir"><span class="linha" style="gap:8px">${I(telaImersiva ? 'minimizar' : 'expandir', 'p')}<span>${telaImersiva ? 'Sair da Tela Cheia' : 'Modo Tela Cheia'}</span></span></button>
-          <button type="button" class="crd-pop-item" data-ir="mouse"><span class="linha" style="gap:8px">${I('mouse', 'p')}<span>Abrir Trackpad Clássico</span></span></button>
+          <button type="button" class="crd-pop-item" data-a="tela"><span class="linha u-g8">${I('recarregar', 'p')}<span>Reconectar WebRTC</span></span></button>
+          <button type="button" class="crd-pop-item" data-a="tela-auto"><span class="linha u-g8">${I(telaAuto ? 'pausar' : 'play', 'p')}<span>${telaAuto ? 'Pausar captura' : 'Retomar captura'}</span></span></button>
+          <button type="button" class="crd-pop-item" data-a="tela-ia"><span class="linha u-g8">${I('analisar', 'p')}<span>Analisar tela com IA</span></span></button>
+          <button type="button" class="crd-pop-item" data-a="tela-baixar"><span class="linha u-g8">${I('baixar', 'p')}<span>Baixar print da tela</span></span></button>
+          <button type="button" class="crd-pop-item" data-a="rtc-turn"><span class="linha u-g8">${I('ajustes', 'p')}<span>Configurar TURN 4G</span></span></button>
+          <button type="button" class="crd-pop-item" data-a="crd-toggle-bar"><span class="linha u-g8">${I('olho', 'p')}<span>Ocultar barra (3 dedos)</span></span></button>
+          <button type="button" class="crd-pop-item" data-a="tela-expandir"><span class="linha u-g8">${I(telaImersiva ? 'minimizar' : 'expandir', 'p')}<span>${telaImersiva ? 'Sair da Tela Cheia' : 'Modo Tela Cheia'}</span></span></button>
+          <button type="button" class="crd-pop-item" data-ir="mouse"><span class="linha u-g8">${I('mouse', 'p')}<span>Abrir Trackpad Clássico</span></span></button>
         </div>
 
         <button type="button" class="crd-bar-reabrir" data-a="crd-toggle-bar" aria-label="Mostrar barra de controles" data-dica="Mostrar barra (ou toque com 3 dedos)">⋯</button>
@@ -2802,7 +2806,7 @@
           ${btn(prefs.voz ? 'microfone' : 'microfone_off', prefs.voz ? 'Assistente de voz ativo' : 'Assistente de voz desativado', prefs.voz ? 'ativo' : '', 'data-pref="voz"')}
           ${toggle('ver_tela', 'verTela', prefs.verTela ? 'Visão da tela ativada' : 'Visão da tela desativada')}
           ${toggle('internet', 'internet', prefs.internet ? 'Internet ativada' : 'Internet desativada')}
-          <div style="flex:1"></div>${btn('lixeira', 'Apagar conversa', 'perigo', 'data-a="limpar-chat"')}
+          <div class="u-f1"></div>${btn('lixeira', 'Apagar conversa', 'perigo', 'data-a="limpar-chat"')}
         </div>
         <div class="chat" id="chat">${msgs || heroVazio}${pensando ? '<div class="balao ia"><span class="digitando"><i></i><i></i><i></i></span></div>' : ''}</div>
         <form class="entrada" id="form-chat" autocomplete="off">
@@ -2873,7 +2877,7 @@
             <span id="trackpad-scroll-txt">Rolando tela…</span>
           </div>
         </div>
-        <div class="trackpad-botoes" style="margin-bottom:12px">
+        <div class="trackpad-botoes u-mb12">
           <button class="btn-mouse" id="btn-mouse-esq" type="button">Clique Esquerdo</button>
           <button class="btn-mouse" id="btn-mouse-dir" type="button">Clique Direito</button>
         </div>
@@ -3316,11 +3320,11 @@
             ${btnLbl('vol_mais', 'Vol +', 'Aumentar volume', '', 'data-midia="vol_mais"' + (on ? '' : ' disabled'))}
           </div></section>
         <section class="cartao vidro c12">${cab('site', 'Abrir site no PC')}
-          <form class="linha" id="form-site"><div class="campo" style="flex:1">${I('site', 'p')}<input id="site" type="url" inputmode="url" placeholder="youtube.com" aria-label="Endereço"></div>${btn('abrir', 'Abrir no PC', '', 'type="submit"' + (on ? '' : ' disabled'))}</form></section>
+          <form class="linha" id="form-site"><div class="campo u-f1">${I('site', 'p')}<input id="site" type="url" inputmode="url" placeholder="youtube.com" aria-label="Endereço"></div>${btn('abrir', 'Abrir no PC', '', 'type="submit"' + (on ? '' : ' disabled'))}</form></section>
         <section class="cartao vidro c12">${cab('hardware', 'Google Chrome Remote Desktop (Área de Trabalho Remota)', `<span class="chip on">60 FPS</span>`)}
           <div class="linha" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
             <span class="suave peq">Controle o PC pelo Google com áudio e vídeo fluidos em tempo real. O Windows é destrancado automaticamente.</span>
-            <div class="linha" style="gap:8px">
+            <div class="linha u-g8">
               ${btn('hardware', 'Abrir Remote Desktop', '', 'data-a="abrir-google-remote"' + (on ? '' : ' disabled'))}
               ${btn('recarregar', 'Reiniciar Serviço Google', '', 'data-a="reiniciar-google-remote"' + (on ? '' : ' disabled'))}
             </div>
@@ -3586,11 +3590,11 @@
     const monsHtml = htmlListaMonitoresBrilho();
 
     const appsHtml = appsMixer.length ? appsMixer.map(a => `
-      <div class="item" style="padding:6px 0">
+      <div class="item u-py6">
         <div class="ico">${I('apps')}</div>
         <div class="meio" style="min-width:0">
           <b>${esc(a.nome.replace(/\.exe$/i, ''))}</b>
-          <div class="linha" style="gap:8px">
+          <div class="linha u-g8">
             <input type="range" class="slider-vol-app" min="0" max="100" value="${a.volume}" data-app-nome="${esc(a.nome)}" data-app-pid="${a.pid}" aria-label="Volume de ${esc(a.nome.replace(/\.exe$/i, ''))}">
             <b style="min-width:38px;text-align:right" id="txt-vol-app-${a.pid}">${a.volume}%</b>
           </div>
@@ -3604,7 +3608,7 @@
         ${cab('tela', 'Brilho dos Monitores & Volume Master')}
         <div class="grade" style="gap:16px">
           <div class="col c6">
-            <div class="linha sep" style="margin-bottom:6px">
+            <div class="linha sep u-mb6">
               <span class="linha">${I('tela', 'p')}<b>Brilho dos Monitores</b></span>
               <b class="txt-brilho-master">${brilhoAtual}%</b>
             </div>
@@ -3612,9 +3616,9 @@
             <div class="lista-monitores-brilho">${monsHtml}</div>
           </div>
           <div class="col c6">
-            <div class="linha sep" style="margin-bottom:6px">
+            <div class="linha sep u-mb6">
               <span class="linha">${I(masterMudo ? 'mudo' : 'vol_mais', 'p')}<b>Volume Master do PC</b></span>
-              <div class="linha" style="gap:6px">
+              <div class="linha u-g6">
                 <button class="bt p r ${masterMudo ? 'perigo' : ''}" id="btn-master-mudo" type="button" data-dica="${masterMudo ? 'Ativar som master' : 'Silenciar som master'}" aria-label="${masterMudo ? 'Ativar som master' : 'Silenciar som master'}">${I('mudo')}</button>
                 <b class="txt-volume-master">${volumeMasterAtual}%</b>
               </div>
@@ -3624,7 +3628,7 @@
         </div>
         ${expandido ? `
           <div style="margin-top:16px;border-top:1px solid var(--branco-12);padding-top:12px">
-            <div class="linha sep" style="margin-bottom:8px">
+            <div class="linha sep u-mb8">
               <span class="linha peq suave"><b>Mixer Individual por Aplicativo</b> (Chrome, Spotify, Jogos)</span>
               ${btn('recarregar', 'Atualizar Mixer', 'p r', 'data-a="recarregar-mixer"')}
             </div>
@@ -3750,7 +3754,7 @@
         const so2 = GESTOS_SO_2MAOS.has(gid);
         return `
         <div class="col" ${so2 ? 'data-gst-2maos="1"' : ''} style="gap:6px;padding:8px 0;border-bottom:1px solid rgba(var(--tx),0.06);${so2 && modo1 ? 'display:none' : ''}">
-          <div class="linha sep" style="gap:8px">
+          <div class="linha sep u-g8">
             <b class="peq" style="min-width:0">${esc(NOMES_GESTOS[gid] || gid.replace(/_/g, ' '))}</b>
             <button type="button" class="chave ${g.ativo !== false ? 'on' : ''}" data-gst-item="${esc(gid)}" role="switch" aria-checked="${g.ativo !== false}" aria-label="${esc(NOMES_GESTOS[gid] || gid)}"></button>
           </div>
@@ -3772,14 +3776,14 @@
       const sensVol = Number(cfg.sensibilidade_volume || 1.0);
 
       return `
-        <div class="linha sep" style="margin-bottom:12px">
-          <span class="linha" style="gap:8px">${I('camera', 'g')}<div class="col" style="gap:1px"><h3 style="margin:0">Gestos Espaciais · Stark</h3><span class="suave peq" id="gst-subtitulo">LIVE_STREAM · ${modo1 ? '1 mão (alta precisão)' : '2 mãos'} · Baixa luz · Ctrl+Alt+G</span></div></span>
+        <div class="linha sep u-mb12">
+          <span class="linha u-g8">${I('camera', 'g')}<div class="col" style="gap:1px"><h3 class="u-m0">Gestos Espaciais · Stark</h3><span class="suave peq" id="gst-subtitulo">LIVE_STREAM · ${modo1 ? '1 mão (alta precisão)' : '2 mãos'} · Baixa luz · Ctrl+Alt+G</span></div></span>
           <button type="button" class="bt p r" data-folha="nao" aria-label="Fechar">✕</button>
         </div>
-        <div class="col" style="gap:10px">
+        <div class="col u-g10">
           <div class="linha sep" style="padding:12px;border-radius:16px;background:var(--branco-05);border:1px solid var(--borda);flex-wrap:wrap;gap:10px">
             <div class="col" style="gap:4px;min-width:0;flex:1 1 220px">
-              <div class="linha" style="gap:6px;flex-wrap:wrap">
+              <div class="linha u-g6 u-wrap">
                 <span class="chip ${st.ativo ? 'on' : ''}" id="gst-chip-est">${st.ativo ? esc(String(st.estado || 'armado').toUpperCase()) : 'DESLIGADO'}</span>
                 <span class="chip" id="gst-chip-fps">${st.ativo ? `${st.fps || 0}/${st.fps_alvo || 30} FPS · ${st.maos || 0}/${modo1 ? 1 : 2} mão` : 'Câmera livre'}</span>
                 <span class="chip" id="gst-chip-luz" style="display:${st.baixa_luz_ativa ? 'inline-flex' : 'none'};border-color:rgba(56,189,248,0.45);color:#7dd3fc">🌙 Baixa luz+</span>
@@ -3788,7 +3792,7 @@
               <span class="suave peq" id="gst-txt-ultimo">${esc(st.ultimo_gesto || 'Ative para comandar abas, janelas, volume e mídia com 1 mão')}</span>
               <span class="peq gst-dica-live" id="gst-txt-dica" style="display:${st.ativo && st.dica ? 'block' : 'none'}">${esc(st.dica || '')}</span>
             </div>
-            <div class="linha" style="gap:8px;flex-wrap:wrap">
+            <div class="linha u-g8 u-wrap">
               <button type="button" class="bt ${st.ativo ? 'perigo' : 'cheio'}" id="gst-bt-toggle" style="padding:0 14px">${I(st.ativo ? 'pausar' : 'play', 'p')}<span>${st.ativo ? 'Desligar' : 'Ativar Gestos'}</span></button>
               <button type="button" class="bt ${dormindo ? 'cheio' : ''}" id="gst-bt-dormir" style="padding:0 13px" ${st.ativo ? '' : 'disabled'}><span>${dormindo ? '☀️ Acordar' : '🌙 Pausar'}</span></button>
               <button type="button" class="bt ${previewAtivo ? 'ativo cheio' : ''}" id="gst-bt-lab" style="padding:0 13px" ${st.ativo ? '' : 'disabled'}>${I('ver_tela', 'p')}<span>Lab 21 pts</span></button>
@@ -3814,24 +3818,24 @@
           </details>
 
           <div class="col" style="padding:8px 12px;border-radius:16px;background:var(--branco-05);border:1px solid var(--borda)">
-            <div class="linha sep" style="padding:6px 0"><span>Foco em apenas 1 mão (recomendado · mais rápido e preciso)</span><button type="button" class="chave ${modo1 ? 'on' : ''}" id="gst-chk-1mao" role="switch" aria-checked="${modo1}"></button></div>
-            <div class="linha sep" style="padding:6px 0"><span>Realce automático para baixa luz (quarto escuro)</span><button type="button" class="chave ${cfg.modo_baixa_luz !== false ? 'on' : ''}" data-gst-cfg="modo_baixa_luz" role="switch" aria-checked="${cfg.modo_baixa_luz !== false}"></button></div>
-            <div class="linha sep" style="padding:6px 0"><span>HUD flutuante holográfico (click-through)</span><button type="button" class="chave ${cfg.hud_ativo !== false ? 'on' : ''}" data-gst-cfg="hud_ativo" role="switch" aria-checked="${cfg.hud_ativo !== false}"></button></div>
-            <div class="linha sep" style="padding:6px 0"><span>Modo Air Mouse exclusivo (1 dedo move · pinça clica · pausa swipes/volume)</span><button type="button" class="chave ${cfg.air_mouse ? 'on' : ''}" data-gst-cfg="air_mouse" role="switch" aria-checked="${!!cfg.air_mouse}"></button></div>
-            <div class="linha sep" style="padding:6px 0"><span>Adaptação inteligente por app (Chrome, Slides, 3 Telas)</span><button type="button" class="chave ${cfg.contexto_por_app !== false ? 'on' : ''}" data-gst-cfg="contexto_por_app" role="switch" aria-checked="${cfg.contexto_por_app !== false}"></button></div>
-            <div class="linha sep" style="padding:6px 0"><span>Auto-pausa em calls (Zoom, Discord, Teams, Meet, OBS)</span><button type="button" class="chave ${cfg.auto_pausa_calls !== false ? 'on' : ''}" data-gst-cfg="auto_pausa_calls" role="switch" aria-checked="${cfg.auto_pausa_calls !== false}"></button></div>
+            <div class="linha sep u-py6"><span>Foco em apenas 1 mão (recomendado · mais rápido e preciso)</span><button type="button" class="chave ${modo1 ? 'on' : ''}" id="gst-chk-1mao" role="switch" aria-checked="${modo1}"></button></div>
+            <div class="linha sep u-py6"><span>Realce automático para baixa luz (quarto escuro)</span><button type="button" class="chave ${cfg.modo_baixa_luz !== false ? 'on' : ''}" data-gst-cfg="modo_baixa_luz" role="switch" aria-checked="${cfg.modo_baixa_luz !== false}"></button></div>
+            <div class="linha sep u-py6"><span>HUD flutuante holográfico (click-through)</span><button type="button" class="chave ${cfg.hud_ativo !== false ? 'on' : ''}" data-gst-cfg="hud_ativo" role="switch" aria-checked="${cfg.hud_ativo !== false}"></button></div>
+            <div class="linha sep u-py6"><span>Modo Air Mouse exclusivo (1 dedo move · pinça clica · pausa swipes/volume)</span><button type="button" class="chave ${cfg.air_mouse ? 'on' : ''}" data-gst-cfg="air_mouse" role="switch" aria-checked="${!!cfg.air_mouse}"></button></div>
+            <div class="linha sep u-py6"><span>Adaptação inteligente por app (Chrome, Slides, 3 Telas)</span><button type="button" class="chave ${cfg.contexto_por_app !== false ? 'on' : ''}" data-gst-cfg="contexto_por_app" role="switch" aria-checked="${cfg.contexto_por_app !== false}"></button></div>
+            <div class="linha sep u-py6"><span>Auto-pausa em calls (Zoom, Discord, Teams, Meet, OBS)</span><button type="button" class="chave ${cfg.auto_pausa_calls !== false ? 'on' : ''}" data-gst-cfg="auto_pausa_calls" role="switch" aria-checked="${cfg.auto_pausa_calls !== false}"></button></div>
           </div>
 
           <div class="col" style="padding:10px 12px;border-radius:16px;background:var(--branco-05);border:1px solid var(--borda);gap:10px">
-            <div class="col" style="gap:4px">
+            <div class="col u-g4">
               <div class="linha sep peq"><span>Sensibilidade de Swipe</span><b id="gst-val-swipe">${sensSwipe.toFixed(1).replace('.', ',')}×</b></div>
               <input type="range" id="gst-sl-swipe" min="0.5" max="2.0" step="0.1" value="${sensSwipe}" aria-label="Sensibilidade de Swipe">
             </div>
-            <div class="col" style="gap:4px">
+            <div class="col u-g4">
               <div class="linha sep peq"><span>Altura da Zona Ativa (linha guia)</span><b id="gst-val-zona">${zonaPct}%</b></div>
               <input type="range" id="gst-sl-zona" min="60" max="95" step="1" value="${zonaPct}" aria-label="Altura da Zona Ativa">
             </div>
-            <div class="col" style="gap:4px">
+            <div class="col u-g4">
               <div class="linha sep peq"><span>Sensibilidade de Volume e Scroll</span><b id="gst-val-vol">${sensVol.toFixed(1).replace('.', ',')}×</b></div>
               <input type="range" id="gst-sl-vol" min="0.5" max="2.0" step="0.1" value="${sensVol}" aria-label="Sensibilidade de Volume e Scroll">
             </div>
@@ -4246,7 +4250,7 @@
       } else {
         await folha(`<div class="grande"><div class="ico">${I('copiar')}</div><h3>Texto pronto do seu Setup</h3></div>
           <textarea class="campo" id="setup-txt-copia" style="min-height:220px;margin-top:10px;font-family:monospace;font-size:12px" readonly>${esc(r.texto)}</textarea>
-          <div class="acoes" style="margin-top:12px"><button type="button" class="bt cheio" data-folha="ok">Fechar</button></div>`, rEl => {
+          <div class="acoes u-mt12"><button type="button" class="bt cheio" data-folha="ok">Fechar</button></div>`, rEl => {
           const tx = rEl.querySelector('#setup-txt-copia');
           if (tx) tx.select();
         });
@@ -4259,14 +4263,14 @@
     const ok = await folha(`<div class="grande"><div class="ico">${I('parear')}</div><h3>Adicionar item do Setup</h3>
       <p class="suave peq" style="margin:4px 0 0">Cadastre peças físicas sem chip USB (gabinete, fonte, cooler, cadeira, periféricos) e o link de afiliado.</p></div>
       <div class="chips" style="margin:12px 0;gap:6px">${presets.map(pr => `<button type="button" class="bt p" data-setup-preset="${esc(pr)}">${esc(pr)}</button>`).join('')}</div>
-      <div class="col" style="gap:10px">
+      <div class="col u-g10">
         <input type="text" class="campo" id="setup-novo-tipo" placeholder="Tipo (ex.: Gabinete, Fonte, Cadeira)" value="Gabinete">
         <input type="text" class="campo" id="setup-novo-nome" placeholder="Nome / Modelo exato (ex.: Fonte Corsair CX650 650W)">
         <input type="text" class="campo" id="setup-novo-det" placeholder="Detalhe opcional (ex.: 80 Plus Bronze · PFC Ativo)">
         <select class="campo" id="setup-novo-loja">${SETUP_LOJAS.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select>
         <input type="url" class="campo" id="setup-novo-link" placeholder="Cole seu link de afiliado exato (opcional — vazio usa fallback)">
       </div>
-      <div class="acoes" style="margin-top:14px">${btn('cancelar', 'Cancelar', 'g r', 'data-folha="nao"')}${btn('ok', 'Adicionar ao Setup', 'g r cheio', 'data-folha="sim"')}</div>`, raiz => {
+      <div class="acoes u-mt14">${btn('cancelar', 'Cancelar', 'g r', 'data-folha="nao"')}${btn('ok', 'Adicionar ao Setup', 'g r cheio', 'data-folha="sim"')}</div>`, raiz => {
       raiz.querySelectorAll('[data-setup-preset]').forEach(b => {
         b.addEventListener('click', () => {
           const inpT = raiz.querySelector('#setup-novo-tipo');
@@ -4314,7 +4318,7 @@
       const itens = pecas.map((p, idx) => ({ p, idx })).filter(x => (x.p.categoria || 'setup_fisico') === catKey);
       if (!itens.length && catKey !== 'setup_fisico') return '';
       return `<div class="setup-cat-bloco">
-        <div class="linha sep" style="margin-bottom:8px">
+        <div class="linha sep u-mb8">
           <b class="setup-cat-tit">${esc(catNome)} (${itens.length})</b>
           ${catKey === 'setup_fisico' ? `<button type="button" class="bt p cheio" data-a="setup-add-item">${I('ok', 'p')}<span>+ Adicionar item</span></button>` : ''}
         </div>
@@ -4327,7 +4331,7 @@
                 <input type="checkbox" class="setup-chk-incluir" data-idx="${idx}" ${inc ? 'checked' : ''}>
                 <span class="setup-tipo-tag">${esc(p.tipo || 'Item')}</span>
               </label>
-              <div class="linha" style="gap:6px;flex-wrap:wrap">
+              <div class="linha u-g6 u-wrap">
                 <span class="chip setup-badge-link ${lk.curado ? 'on' : ''}">${lk.curado ? '✅ Link curado' : '⚡ Auto · ' + esc(lk.loja_nome)}</span>
                 <a class="bt p" href="${esc(lk.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">${I('abrir', 'p')}<span>Abrir</span></a>
                 ${p.origem === 'manual' ? `<button type="button" class="bt p setup-bt-del" data-idx="${idx}" style="color:var(--alerta)" aria-label="Remover item">${I('cancelar', 'p')}</button>` : ''}
@@ -4346,14 +4350,14 @@
       </div>`;
     }).join('');
 
-    return `<div class="col" style="gap:12px">
+    return `<div class="col u-g12">
       <section class="cartao vidro">
         <div class="linha sep" style="flex-wrap:wrap;gap:10px;margin-bottom:12px">
           <div>
             <h3 style="margin:0;font-size:1.15rem">${esc(d.titulo_setup || 'Meu Setup PC')}</h3>
             <div class="peq suave" style="margin-top:2px">${ativas} peça(s) ativas · ${curadas} link(s) curado(s) · Fallback: <b>${esc((d.loja_padrao || 'shopee').toUpperCase())}</b></div>
           </div>
-          <div class="linha" style="gap:8px;flex-wrap:wrap">
+          <div class="linha u-g8 u-wrap">
             <button type="button" class="bt p" data-a="setup-rescan">${I('recarregar', 'p')}<span>Re-escanear PC</span></button>
             <button type="button" class="bt p" data-a="setup-add-item">${I('ok', 'p')}<span>+ Item físico</span></button>
           </div>
@@ -4364,12 +4368,12 @@
           <button type="button" class="bt" data-a="setup-txt-wa">${I('copiar', 'p')}<span>Texto WhatsApp</span></button>
           <button type="button" class="bt" data-a="setup-txt-social">${I('copiar', 'p')}<span>YouTube / TikTok</span></button>
         </div>
-        <details class="setup-cfg-det" style="margin-top:12px">
+        <details class="setup-cfg-det u-mt12">
           <summary>⚙️ Configurar Afiliação (Shopee, Mercado Livre, Amazon) e Cabeçalho do PDF</summary>
-          <div class="setup-cfg-grid" style="margin-top:10px">
-            <label class="col" style="gap:4px"><span class="peq suave">Título do Setup</span><input type="text" class="campo" id="setup-titulo" value="${esc(d.titulo_setup || 'Meu Setup PC')}"></label>
-            <label class="col" style="gap:4px"><span class="peq suave">Seu Nome ou @Arroba</span><input type="text" class="campo" id="setup-autor" value="${esc(d.autor || '')}" placeholder="Ex.: @joaovitor"></label>
-            <label class="col" style="gap:4px"><span class="peq suave">Loja padrão (fallback automático)</span>
+          <div class="setup-cfg-grid u-mt10">
+            <label class="col u-g4"><span class="peq suave">Título do Setup</span><input type="text" class="campo" id="setup-titulo" value="${esc(d.titulo_setup || 'Meu Setup PC')}"></label>
+            <label class="col u-g4"><span class="peq suave">Seu Nome ou @Arroba</span><input type="text" class="campo" id="setup-autor" value="${esc(d.autor || '')}" placeholder="Ex.: @joaovitor"></label>
+            <label class="col u-g4"><span class="peq suave">Loja padrão (fallback automático)</span>
               <select class="campo" id="setup-loja-padrao">
                 <option value="shopee" ${(d.loja_padrao || 'shopee') === 'shopee' ? 'selected' : ''}>Shopee (Recomendado)</option>
                 <option value="mercadolivre" ${d.loja_padrao === 'mercadolivre' ? 'selected' : ''}>Mercado Livre</option>
@@ -4377,10 +4381,10 @@
                 <option value="kabum" ${d.loja_padrao === 'kabum' ? 'selected' : ''}>KaBuM!</option>
               </select>
             </label>
-            <label class="col" style="gap:4px"><span class="peq suave">Shopee Affiliate ID (opcional)</span><input type="text" class="campo" id="setup-shopee-id" value="${esc(af.shopee_id || '')}" placeholder="Ex.: 18392010442"></label>
-            <label class="col" style="gap:4px"><span class="peq suave">Shopee Sub-ID</span><input type="text" class="campo" id="setup-shopee-sub" value="${esc(af.shopee_sub_id || 'setup_pc')}" placeholder="setup_pc"></label>
-            <label class="col" style="gap:4px"><span class="peq suave">Amazon Associate Tag (opcional)</span><input type="text" class="campo" id="setup-amazon-tag" value="${esc(af.amazon_tag || '')}" placeholder="Ex.: meucanal-20"></label>
-            <label class="col" style="gap:4px"><span class="peq suave">Mercado Livre Matt Tool (opcional)</span><input type="text" class="campo" id="setup-ml-tag" value="${esc(af.ml_tag || '')}" placeholder="Opcional (ou cole links /sec/ por peça)"></label>
+            <label class="col u-g4"><span class="peq suave">Shopee Affiliate ID (opcional)</span><input type="text" class="campo" id="setup-shopee-id" value="${esc(af.shopee_id || '')}" placeholder="Ex.: 18392010442"></label>
+            <label class="col u-g4"><span class="peq suave">Shopee Sub-ID</span><input type="text" class="campo" id="setup-shopee-sub" value="${esc(af.shopee_sub_id || 'setup_pc')}" placeholder="setup_pc"></label>
+            <label class="col u-g4"><span class="peq suave">Amazon Associate Tag (opcional)</span><input type="text" class="campo" id="setup-amazon-tag" value="${esc(af.amazon_tag || '')}" placeholder="Ex.: meucanal-20"></label>
+            <label class="col u-g4"><span class="peq suave">Mercado Livre Matt Tool (opcional)</span><input type="text" class="campo" id="setup-ml-tag" value="${esc(af.ml_tag || '')}" placeholder="Opcional (ou cole links /sec/ por peça)"></label>
             <label class="linha" style="gap:8px;align-items:center;padding-top:16px"><input type="checkbox" id="setup-aviso-af" ${d.mostrar_aviso_afiliado !== false ? 'checked' : ''}><span class="peq">Mostrar aviso de link de afiliado no PDF/texto</span></label>
           </div>
           <div class="linha" style="justify-content:flex-end;margin-top:10px">
@@ -4401,7 +4405,7 @@
   PAG.relatorio = {
     html() {
       if (!pcLigado() && !relatorio && !(cx && cx.demo)) return offline();
-      const seg = `<div class="segmentos nao-imprimir" style="margin-bottom:12px" role="tablist">
+      const seg = `<div class="segmentos nao-imprimir u-mb12" role="tablist">
         <button type="button" class="bt ${relatorioAba === 'setup' ? 'ativo' : ''}" data-rel-aba="setup"><b>🖥️ Meu Setup & Links</b></button>
         <button type="button" class="bt ${relatorioAba === 'saude' ? 'ativo' : ''}" data-rel-aba="saude"><b>📊 Relatório de Saúde</b></button>
       </div>`;
@@ -4495,7 +4499,7 @@
     const pico = k => { const v = h.map(x => x[k]).filter(x => x != null); return v.length ? Math.max(...v) : null; };
     const linha = (k, v) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`;
     return `<div class="linha sep" style="margin-bottom:16px"><div><div style="font-size:26px;font-weight:700">${esc(s.nome)}</div><div class="suave">${r.data.toLocaleString('pt-BR')}</div></div>${anel(s.pontuacao, 96, 8, s.pontuacao)}</div>
-      ${s.alertas.length ? s.alertas.map(a => `<div class="alerta" style="margin-bottom:8px;animation:none">${I(a.icone || 'alerta')}<span>${esc(a.texto)}</span></div>`).join('') : `<div class="linha" style="margin-bottom:8px">${I('ok')}Nenhum problema encontrado</div>`}
+      ${s.alertas.length ? s.alertas.map(a => `<div class="alerta" style="margin-bottom:8px;animation:none">${I(a.icone || 'alerta')}<span>${esc(a.texto)}</span></div>`).join('') : `<div class="linha u-mb8">${I('ok')}Nenhum problema encontrado</div>`}
       <h2 class="grupo">${I('info')}Sistema</h2><table>${linha('Sistema', esc(s.sistema))}${linha('Processador', esc(s.processador))}${linha('Núcleos / threads', s.nucleos + ' / ' + s.threads)}${linha('Memória RAM', bytes(s.ram.total))}${linha('Tempo ligado', duracao(s.uptime_s))}</table>
       <div style="margin:16px 0">
         ${window.Hardware2D ? window.Hardware2D.renderizarSecao((r.s && r.s.hardware) || window._ultimoHw, 'hw2d-relatorio') : '<div class="hw-lazy-slot vazio" data-hw-cid="hw2d-relatorio" style="min-height:140px"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq">Carregando mapa de hardware…</span></div>'}
@@ -4566,7 +4570,7 @@
   PAG.ajustes = {
     html() {
       const vozes = Voz.vozes();
-      const ch = (k, ic, txt) => `<div class="linha sep" style="padding:6px 0"><span class="linha">${I(ic)}${esc(txt)}</span><button class="chave ${prefs[k] ? 'on' : ''}" data-pref="${k}" role="switch" aria-checked="${prefs[k]}" aria-label="${esc(txt)}"></button></div>`;
+      const ch = (k, ic, txt) => `<div class="linha sep u-py6"><span class="linha">${I(ic)}${esc(txt)}</span><button class="chave ${prefs[k] ? 'on' : ''}" data-pref="${k}" role="switch" aria-checked="${prefs[k]}" aria-label="${esc(txt)}"></button></div>`;
       const base = location.href.split('#')[0].split('?')[0];
       return `<div class="grade">
         <section class="cartao vidro c6">${cab('parear', 'Pareamento')}
@@ -4580,9 +4584,9 @@
           </div></div></section>
         <section class="cartao vidro c6">${cab('microfone', 'Voz')}
           ${ch('voz', 'microfone', 'Assistente de voz')}${ch('falarRespostas', 'conversa', 'Responder falando')}${ch('falarSempre', 'conversa', 'Falar também as respostas digitadas')}${ch('aprender', 'memoria', 'Aprender sobre mim (memória)')}${ch('verTela', 'ver_tela', 'IA pode ver a tela')}${ch('internet', 'internet', 'IA pode pesquisar na internet')}
-          <div class="linha sep" style="padding:6px 0"><span class="linha">${I('voz_premium')}NEXUS · Voz R$ 0 &amp; Face ID<b class="suave peq" style="margin-left:6px">Edge / Offline</b></span>${btn('voz_premium', 'Abrir Central NEXUS (Voz, Face ID e Botões)', 'p r', 'data-a="voz-premium"')}</div>
-          ${vozes.length ? `<div class="campo" style="margin-top:8px">${I('conversa', 'p')}<select id="voz-nome" aria-label="Voz">${['<option value="">Automática</option>'].concat(vozes.map(v => `<option ${v.name === prefs.vozNome ? 'selected' : ''}>${esc(v.name)}</option>`)).join('')}</select>${btn('play', 'Testar voz', 'p r', 'type="button" data-a="testar-voz"')}</div>` : ''}
-          ${!Voz.suportaOuvir ? `<div class="linha peq suave" style="margin-top:10px">${I('info', 'p')}Este navegador não reconhece voz. Use o microfone do teclado para ditar.</div>` : ''}</section>
+          <div class="linha sep u-py6"><span class="linha">${I('voz_premium')}NEXUS · Voz R$ 0 &amp; Face ID<b class="suave peq" style="margin-left:6px">Edge / Offline</b></span>${btn('voz_premium', 'Abrir Central NEXUS (Voz, Face ID e Botões)', 'p r', 'data-a="voz-premium"')}</div>
+          ${vozes.length ? `<div class="campo u-mt8">${I('conversa', 'p')}<select id="voz-nome" aria-label="Voz">${['<option value="">Automática</option>'].concat(vozes.map(v => `<option ${v.name === prefs.vozNome ? 'selected' : ''}>${esc(v.name)}</option>`)).join('')}</select>${btn('play', 'Testar voz', 'p r', 'type="button" data-a="testar-voz"')}</div>` : ''}
+          ${!Voz.suportaOuvir ? `<div class="linha peq suave u-mt10">${I('info', 'p')}Este navegador não reconhece voz. Use o microfone do teclado para ditar.</div>` : ''}</section>
         ${cartaoIA()}${cartaoFerramentas()}${cartaoAparencia()}${cartaoTrava()}${cartaoAvisos()}${cartaoPonte()}${cartaoAtualizacao()}
         <section class="cartao vidro c12">${cab('celular', 'Guias e Atalhos de Voz')}
           <details class="gpc-disclosure">
@@ -4634,11 +4638,11 @@
     return `<section class="cartao vidro c6">${cab('ajustes', 'Ferramentas do Painel', btn('ajustes', 'Personalizar', 'p r', 'data-a="personalizar-ferramentas"'))}
       <div class="col peq">
         <div class="linha sep"><span class="suave">Ferramentas ativas</span><b>${visiveis} de ${TODAS_FERRAMENTAS.length}</b></div>
-        <span class="suave" style="margin-top:4px">Oculte ferramentas que você não usa para deixar o painel limpo e minimalista.</span>
+        <span class="suave u-mt4">Oculte ferramentas que você não usa para deixar o painel limpo e minimalista.</span>
         <div class="linha" style="gap:8px;margin-top:10px;flex-wrap:wrap">
           ${TODAS_FERRAMENTAS.map(f => {
             const vis = !ocultas.includes(f.id);
-            return `<span class="chip ${vis ? 'on' : ''}" style="cursor:pointer" data-a="toggle-ferramenta" data-fid="${f.id}">${I(f.icone, 'p')}${esc(f.nome)}</span>`;
+            return `<span class="chip ${vis ? 'on' : ''} u-ptr" data-a="toggle-ferramenta" data-fid="${f.id}">${I(f.icone, 'p')}${esc(f.nome)}</span>`;
           }).join('')}
         </div>
       </div></section>`;
@@ -4646,18 +4650,18 @@
 
   function folhaPersonalizarFerramentas() {
     const ocultas = ferramentasOcultas();
-    folha(`<div class="linha sep" style="margin-bottom:12px">
+    folha(`<div class="linha sep u-mb12">
       <span class="linha"><span class="titulo-folha">${I('ajustes', 'g')}</span><h3>Personalizar Ferramentas</h3></span>
       ${btn('confirmar', 'Pronto', 'r cheio', 'data-folha="ok"')}
     </div>
     <p class="suave peq" style="margin:0 0 14px;line-height:1.4">
       Ative ou desative as ferramentas para personalizar quais botões e telas aparecem na barra de navegação e no menu móvel.
     </p>
-    <div class="col" style="gap:8px">
+    <div class="col u-g8">
       ${TODAS_FERRAMENTAS.map(f => {
         const ligada = !ocultas.includes(f.id);
         return `<div class="linha sep vidro" style="padding:10px 14px;border-radius:var(--raio-p)">
-          <div class="linha" style="gap:10px">
+          <div class="linha u-g10">
             <div class="ico">${I(f.icone)}</div>
             <div class="col">
               <b>${esc(f.nome)}</b>
@@ -4687,7 +4691,7 @@
       <input type="range" data-tema-k="${k}" min="${min}" max="${max}" step="${passo}" value="${t[k]}" aria-label="${esc(txt)}"></label>`;
     const pct = v => Math.round(v) + '%', px = v => Math.round(v) + ' px', vezes = v => Math.round(v * 100) + '%';
     const pouco = Tema.contraste(t.texto, t.fundo) < 4.5;
-    folha(`<div class="linha sep" style="margin-bottom:6px"><span class="linha"><span class="titulo-folha">${I('pincel', 'g')}</span><h3>Aparência</h3></span>${btn('confirmar', 'Pronto', 'r cheio', 'data-folha="ok"')}</div>
+    folha(`<div class="linha sep u-mb6"><span class="linha"><span class="titulo-folha">${I('pincel', 'g')}</span><h3>Aparência</h3></span>${btn('confirmar', 'Pronto', 'r cheio', 'data-folha="ok"')}</div>
       <h4 class="sub">${I('paleta', 'p')}Temas prontos</h4>
       <div class="amostras todas">${Tema.PRONTOS.map((x, i) => amostraTema(x, i, t)).join('')}</div>
       <h4 class="sub">${I('tamanho', 'p')}Leitura & Acessibilidade (Apple HIG)</h4>
@@ -4751,11 +4755,11 @@
     const b = $('#topo .ajuda'); if (b) b.classList.remove('chamando');
     const mmss = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
     const narrar = () => prefs.narrarAjuda !== false && Voz.suportaFalar;
-    folha(`<div class="linha sep" style="margin-bottom:12px"><span class="linha"><span class="titulo-folha">${I('ajuda', 'g')}</span><h3>Ajuda em vídeo</h3></span>
+    folha(`<div class="linha sep u-mb12"><span class="linha"><span class="titulo-folha">${I('ajuda', 'g')}</span><h3>Ajuda em vídeo</h3></span>
         <span class="linha">${Voz.suportaFalar ? btn('conversa', 'Narração por voz', 'r ' + (narrar() ? 'ativo' : ''), 'data-narrar="1"') : ''}${btn('cancelar', 'Fechar', 'r', 'data-folha="nao"')}</span></div>
       <video id="video-ajuda" class="video-ajuda" src="video/tutorial.mp4" poster="video/capa.jpg" controls playsinline preload="metadata"></video>
       ${CAPITULOS.length ? `<h4 class="sub">${I('play', 'p')}Ir direto para</h4><div class="capitulos">${CAPITULOS.map(c => `<button class="capitulo" data-a="ajuda-ir" data-t="${c.t}">${I(c.ic, 'p')}<span>${esc(c.nome)}</span><small>${mmss(c.t)}</small></button>`).join('')}</div>` : ''}
-      <div class="linha peq suave" style="margin-top:12px">${I('manual', 'p')}O manual de ícones (livro no menu) explica cada símbolo.</div>`,
+      <div class="linha peq suave u-mt12">${I('manual', 'p')}O manual de ícones (livro no menu) explica cada símbolo.</div>`,
       raiz => {
         const v = raiz.querySelector('video'), FALAS = window.GPC_FALAS || [];
         let falaAtual = -1;
@@ -4822,16 +4826,16 @@
       ${btn('confirmar', 'Usar esta voz', 'p r cheio', `data-usar-voz="${esc(x.voice_id)}" data-dono="${esc(x.dono || '')}" data-nome="${esc(x.nome)}" data-minha="${x.minha ? 1 : 0}"`)}</div>`;
     const lista = vozBusca ? (vozBusca.erro ? `<div class="alerta">${I('alerta')}<div>${esc(vozBusca.erro)}</div></div>`
       : (vozBusca.minhas || []).concat(vozBusca.biblioteca || []).map(resultado).join('') || vazio('voz_premium', 'Nenhuma voz encontrada')) : '';
-    folha(`<div class="linha sep" style="margin-bottom:6px"><span class="linha"><span class="titulo-folha">${I('voz_premium', 'g')}</span><h3>Voz do assistente</h3></span>${btn('confirmar', 'Pronto', 'r cheio', 'data-folha="ok"')}</div>
+    folha(`<div class="linha sep u-mb6"><span class="linha"><span class="titulo-folha">${I('voz_premium', 'g')}</span><h3>Voz do assistente</h3></span>${btn('confirmar', 'Pronto', 'r cheio', 'data-folha="ok"')}</div>
       <div class="segmentos" style="margin:6px 0 12px">${btn('celular', 'Voz do aparelho (grátis)', usar ? '' : 'ativo', 'data-voz-modo="0"')}${btn('voz_premium', 'Voz realista do ElevenLabs', usar ? 'ativo' : '', 'data-voz-modo="1"')}</div>
       ${!pcLigado() || (cx && cx.demo) ? `<div class="alerta">${I('info')}<div>Ligue o PC para configurar: a chave do ElevenLabs fica guardada só nele.</div></div>` : `
-      <div class="linha peq ${vozPronta ? '' : 'suave'}" style="margin-bottom:8px">${I(vozPronta ? 'ok' : 'info', 'p')}${vozPronta ? 'Voz pronta: <b style="margin-left:4px">' + esc(v.nome || v.voz_edge || v.voice_id || v.motor) + '</b>' + (v.motor ? ` <span class="suave">(${esc(v.motor)})</span>` : '') : 'Siga os 3 passos abaixo.'}</div>
+      <div class="linha peq ${vozPronta ? '' : 'suave'} u-mb8">${I(vozPronta ? 'ok' : 'info', 'p')}${vozPronta ? 'Voz pronta: <b style="margin-left:4px">' + esc(v.nome || v.voz_edge || v.voice_id || v.motor) + '</b>' + (v.motor ? ` <span class="suave">(${esc(v.motor)})</span>` : '') : 'Siga os 3 passos abaixo.'}</div>
       <h4 class="sub">${I('pin', 'p')}1. Chave da API</h4>
       <div class="campo"><input id="voz-chave" type="password" autocomplete="off" placeholder="${vozTemChave ? 'Chave salva no PC (cole outra para trocar)' : 'Cole a chave do ElevenLabs (sk_…)'}" aria-label="Chave da API do ElevenLabs">${btn('confirmar', 'Salvar chave no PC', 'p r', 'data-a-voz="chave"')}</div>
-      <div class="suave peq" style="margin-top:6px">Em elevenlabs.io: seu perfil > API Keys. Vozes da biblioteca (como a Will) só funcionam pela API em planos pagos.</div>
+      <div class="suave peq u-mt6">Em elevenlabs.io: seu perfil > API Keys. Vozes da biblioteca (como a Will) só funcionam pela API em planos pagos.</div>
       <h4 class="sub">${I('buscar', 'p')}2. Escolher a voz</h4>
       <div class="campo"><input id="voz-termo" value="${esc((vozBusca && vozBusca.termo) || 'Will')}" aria-label="Nome da voz">${btn('buscar', 'Procurar a voz', 'p r', 'data-a-voz="buscar"' + (vozTemChave ? '' : ' disabled'))}</div>
-      <div class="lista" style="margin-top:8px">${vozBuscando ? carregando() : lista}</div>
+      <div class="lista u-mt8">${vozBuscando ? carregando() : lista}</div>
       <h4 class="sub">${I('ajustes', 'p')}3. Ajuste fino</h4>
       <div class="col">${faixa('estabilidade', 'Estabilidade (menor = mais emoção)', 0, 1, .01)}${faixa('similaridade', 'Semelhança com a voz original', 0, 1, .01)}${faixa('velocidade', 'Velocidade', .7, 1.2, .01)}
         <label class="cor-linha"><span class="linha">${I('voz_premium', 'p')}Modelo</span><select id="voz-modelo" class="campo" style="max-width:220px">${(v.modelos || ['eleven_v4_turbo', 'eleven_v4', 'eleven_flash_v2_5', 'eleven_multilingual_v2']).map(m => `<option ${m === v.modelo ? 'selected' : ''} value="${m}">${{ eleven_v4_turbo: 'v4 Turbo (rápido)', eleven_v4: 'v4 (melhor qualidade)', eleven_flash_v2_5: 'Flash 2.5 (mais barato)', eleven_multilingual_v2: 'Multilingual v2' }[m] || m}</option>`).join('')}</select></label></div>
@@ -4909,7 +4913,7 @@
           ${sel ? `<div class="col"><b style="font-size:22px">${esc(sel.rotulo)}</b><span class="suave">${esc((TIPOS_MEM[sel.tipo] || ['', 'Outros'])[1])} · força ${Math.round(sel.forca || 1)}</span><div>${esc(sel.texto)}</div>
             ${vizinhos.length ? `<h4 class="sub">${I('conexoes', 'p')}Conexões</h4><div class="col">${vizinhos.sort((a, b) => b.l.peso - a.l.peso).map(x => `<button class="item toque" data-mem="${esc(x.n.id)}" style="min-height:48px"><div class="meio"><b>${esc(x.n.rotulo)}</b><span>${esc(!x.l.rel || x.l.rel === 'associado' ? 'aparecem juntos' : x.l.a === sel.id ? sel.rotulo + ' ' + x.l.rel + ' ' + x.n.rotulo : x.n.rotulo + ' ' + x.l.rel + ' ' + sel.rotulo)}</span></div>${barra(Math.min(100, x.l.peso * 10), 'fina')}</button>`).join('')}</div>` : ''}</div>`
             : `<div class="suave">Toque num ponto da rede para ver o que eu sei. Quanto maior o ponto e mais grossa a linha, mais forte é a lembrança.</div>`}
-          <div class="col" style="margin-top:14px"><div class="campo"><input id="mem-ensinar" placeholder="Me ensine algo sobre você…" aria-label="Ensinar algo">${btn('enviar', 'Ensinar', 'p r cheio', 'data-a="ensinar"')}</div></div></section>
+          <div class="col u-mt14"><div class="campo"><input id="mem-ensinar" placeholder="Me ensine algo sobre você…" aria-label="Ensinar algo">${btn('enviar', 'Ensinar', 'p r cheio', 'data-a="ensinar"')}</div></div></section>
         <section class="cartao vidro c12">${cab('buscar', 'Todas as lembranças', btn('lixeira', 'Apagar toda a memória', 'p r perigo', 'data-a="memoria-apagar-tudo"' + (g.nos.length ? '' : ' disabled')))}
           <div class="campo" style="margin-bottom:10px"><input id="mem-busca" value="${esc(memoriaBusca)}" placeholder="Buscar" aria-label="Buscar lembrança"></div>
           <div class="lista">${nos.map(n => `<button class="item toque ${n.id === memoriaSel ? 'sel' : ''}" data-mem="${esc(n.id)}"><div class="ico"><i class="ponto t-${esc(n.tipo)}"></i></div><div class="meio"><b>${esc(n.rotulo)}</b><span>${esc(n.texto)}</span></div></button>`).join('') || vazio('buscar', 'Nada encontrado')}</div></section>
@@ -5022,17 +5026,17 @@
   let bioSuportada = { verificado: false, ok: false };
   function cartaoTrava() {
     const ativa = Trava.ativa(), bio = Trava.temBiometria();
-    const ch = (attr, on, ic, txt, extra) => `<div class="linha sep" style="padding:6px 0"><span class="linha">${I(ic)}${esc(txt)}</span><button class="chave ${on ? 'on' : ''}" ${attr} role="switch" aria-checked="${!!on}" aria-label="${esc(txt)}" ${extra || ''}></button></div>`;
+    const ch = (attr, on, ic, txt, extra) => `<div class="linha sep u-py6"><span class="linha">${I(ic)}${esc(txt)}</span><button class="chave ${on ? 'on' : ''}" ${attr} role="switch" aria-checked="${!!on}" aria-label="${esc(txt)}" ${extra || ''}></button></div>`;
     return `<section class="cartao vidro c6">${cab('trava', 'Trava do app')}
       ${ch('data-a="' + (ativa ? 'trava-desativar' : 'trava-ativar') + '"', ativa, 'pin', 'Pedir PIN para abrir')}
       ${ativa ? `
         ${ch('data-a="trava-bio"', bio, icBio(), nomeBio(), bioSuportada.verificado && !bioSuportada.ok && !bio ? 'disabled' : '')}
         ${ch('data-pref="travaAcoes"', prefs.travaAcoes, 'seguranca', 'Confirmar ações perigosas')}
-        <div class="campo" style="margin-top:8px">${I('uptime', 'p')}<select id="trava-tempo" aria-label="Travar de novo após">
+        <div class="campo u-mt8">${I('uptime', 'p')}<select id="trava-tempo" aria-label="Travar de novo após">
           ${[[0, 'Travar ao sair do app'], [1, 'Travar após 1 min fora'], [5, 'Travar após 5 min fora'], [15, 'Travar após 15 min fora']].map(o => `<option value="${o[0]}" ${+prefs.travaTempo === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
         <div class="linha" style="justify-content:flex-end;margin-top:10px">${btn('pin', 'Trocar PIN', '', 'data-a="trava-pin"')}</div>
-        ${bio ? `<div class="linha peq suave" style="margin-top:6px">${I('info', 'p')}${Trava.modoBiometria() === 'prf' ? 'A biometria protege a chave dos dados (proteção máxima).' : 'Neste aparelho a biometria funciona como porta de entrada; o PIN protege a chave dos dados.'}</div>` : ''}`
-        : `<div class="linha peq suave" style="margin-top:6px">${I('info', 'p')}Com a trava, o código do PC e a conversa ficam criptografados neste aparelho.</div>`}
+        ${bio ? `<div class="linha peq suave u-mt6">${I('info', 'p')}${Trava.modoBiometria() === 'prf' ? 'A biometria protege a chave dos dados (proteção máxima).' : 'Neste aparelho a biometria funciona como porta de entrada; o PIN protege a chave dos dados.'}</div>` : ''}`
+        : `<div class="linha peq suave u-mt6">${I('info', 'p')}Com a trava, o código do PC e a conversa ficam criptografados neste aparelho.</div>`}
       ${ch('data-pref="confirmacaoDupla"', prefs.confirmacaoDupla, 'seguranca', 'Confirmação dupla (Modo Assistivo)')}
     </section>`;
   }
@@ -5063,13 +5067,13 @@
     else if (ehApple && !instaladoComoApp()) corpo = `<div class="linha peq suave">${I('info', 'p')}No iPhone, os avisos só funcionam pelo app instalado na Tela de Início.</div>`;
     else {
       const pr = avisos.prefs || { alertas: true, energia: true, resumo: false, hora_resumo: 9 };
-      const ch = (k, ic, txt) => `<div class="linha sep" style="padding:6px 0"><span class="linha">${I(ic)}${esc(txt)}</span><button class="chave ${pr[k] ? 'on' : ''}" data-aviso-pref="${k}" role="switch" aria-checked="${!!pr[k]}" aria-label="${esc(txt)}" ${ativo ? '' : 'disabled'}></button></div>`;
-      corpo = `<div class="linha sep" style="padding:6px 0"><span class="linha">${I(ativo ? 'avisos' : 'avisos_off')}Avisos neste aparelho</span>
+      const ch = (k, ic, txt) => `<div class="linha sep u-py6"><span class="linha">${I(ic)}${esc(txt)}</span><button class="chave ${pr[k] ? 'on' : ''}" data-aviso-pref="${k}" role="switch" aria-checked="${!!pr[k]}" aria-label="${esc(txt)}" ${ativo ? '' : 'disabled'}></button></div>`;
+      corpo = `<div class="linha sep u-py6"><span class="linha">${I(ativo ? 'avisos' : 'avisos_off')}Avisos neste aparelho</span>
           <button class="chave ${ativo ? 'on' : ''}" data-a="${ativo ? 'avisos-desligar' : 'avisos-ligar'}" role="switch" aria-checked="${ativo}" aria-label="Avisos neste aparelho"></button></div>
         ${ch('alertas', 'alerta', 'Alertas de saúde')}${ch('energia', 'energia', 'Ligou, desligou ou caiu')}${ch('resumo', 'relatorio', 'Resumo diário')}
-        ${pr.resumo && ativo ? `<div class="campo" style="margin-top:6px">${I('uptime', 'p')}<select id="aviso-hora" aria-label="Hora do resumo">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${pr.hora_resumo === h ? 'selected' : ''}>Resumo às ${String(h).padStart(2, '0')}:00</option>`).join('')}</select></div>` : ''}
+        ${pr.resumo && ativo ? `<div class="campo u-mt6">${I('uptime', 'p')}<select id="aviso-hora" aria-label="Hora do resumo">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${pr.hora_resumo === h ? 'selected' : ''}>Resumo às ${String(h).padStart(2, '0')}:00</option>`).join('')}</select></div>` : ''}
         ${ativo ? `<div class="linha" style="justify-content:flex-end;margin-top:10px">${btn('aviso_teste', 'Enviar aviso de teste', '', 'data-a="aviso-teste"')}</div>` : ''}
-        ${!pcLigado() ? `<div class="linha peq suave" style="margin-top:6px">${I('info', 'p')}Ligue o PC para mudar os avisos.</div>` : ''}`;
+        ${!pcLigado() ? `<div class="linha peq suave u-mt6">${I('info', 'p')}Ligue o PC para mudar os avisos.</div>` : ''}`;
     }
     return `<section class="cartao vidro c6">${cab('avisos', 'Avisos no celular')}${corpo}</section>`;
   }
@@ -5157,7 +5161,7 @@
     const qrImg = link ? ('/api/qr?t=' + encodeURIComponent(link) + '&v=' + Date.now()) : ('img/qrcode_celular.png?v=' + Date.now());
 
     const pFolha = folha(`
-      <div class="linha sep" style="margin-bottom:12px">
+      <div class="linha sep u-mb12">
         <span class="linha"><span class="titulo-folha">${I('qrcode', 'g')}</span><h3>Conectar Celular</h3></span>
         ${btn('confirmar', 'Pronto', 'r cheio', 'data-folha="ok"')}
       </div>
@@ -5169,7 +5173,7 @@
         
         <div style="width:100%;text-align:left;margin-bottom:10px">
           <span class="rotulo-campo peq suave">Link direto (copiar e abrir no celular)</span>
-          <div class="campo" style="margin-top:4px">
+          <div class="campo u-mt4">
             <input readonly value="${esc(link)}" id="qr-input-link" style="font-size:12px" aria-label="Link de conexão">
             ${btn('copiar', 'Copiar', 'p r cheio', 'id="bt-copiar-link"')}
           </div>
@@ -5177,7 +5181,7 @@
 
         <div style="width:100%;text-align:left">
           <span class="rotulo-campo peq suave">Código de pareamento manual</span>
-          <div class="campo" style="margin-top:4px">
+          <div class="campo u-mt4">
             <input readonly value="${esc(codigo)}" id="qr-input-cod" style="font-size:11px" aria-label="Código de pareamento">
             ${btn('copiar', 'Copiar', 'p r', 'id="bt-copiar-cod"')}
           </div>
@@ -5231,7 +5235,10 @@
       if (bPonte) bPonte.addEventListener('click', async () => {
         try {
           aviso('ponte', 'Verificando e ligando ponte no celular USB...');
-          const r = await (await fetch('/api/ponte/instalar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) })).json();
+          const hdrPonte = typeof window.gpcAuthHeaders === 'function'
+            ? window.gpcAuthHeaders({ 'Content-Type': 'application/json' })
+            : { 'Content-Type': 'application/json' };
+          const r = await (await fetch('/api/ponte/instalar', { method: 'POST', headers: hdrPonte, body: JSON.stringify({}) })).json();
           if (r.erro) throw new Error(r.erro);
           aviso('ok', 'Ponte USB ligada com sucesso!');
         } catch (e) { aviso('alerta', e.message || 'Falha ao ligar ponte USB'); }
@@ -5318,7 +5325,7 @@
 
         <div class="linha sep" style="margin:14px 0 8px; flex-wrap:wrap; gap:8px;">
           <b class="peq">Softwares que mais consomem Recursos (${procs.length})</b>
-          <div class="chips" style="gap:6px;">
+          <div class="chips u-g6">
             <span class="badge-seguro">🟢 Seguro fechar</span>
             <span class="badge-atencao">🟡 Cuidado: Utilitário</span>
             <span class="badge-sistema">🔴 Sistema Windows</span>
@@ -5437,7 +5444,8 @@
     try {
       if (window.location.protocol.startsWith('http')) {
         try {
-          const r = await fetch('/api/ponte/dispositivos');
+          const hdrDisp = typeof window.gpcAuthHeaders === 'function' ? window.gpcAuthHeaders() : {};
+          const r = await fetch('/api/ponte/dispositivos', { headers: hdrDisp });
           if (r.ok) res = await r.json();
         } catch (_) {}
       }
@@ -5496,7 +5504,7 @@
         <button class="bt" data-folha-fechar="sim" aria-label="Fechar">${I('cancelar')}</button>
       </div>
 
-      <div class="col" style="gap:12px;">
+      <div class="col u-g12">
         <div class="sugestao-box seguro" style="line-height:1.45;">
           <b>O que isso faz:</b> O sistema copia o script da ponte e o código criptografado do PC para o celular via conexão USB/ADB e aciona o <b>Termux</b> para que ele fique ouvindo os comandos de ligar enviados pelo seu iPhone.
         </div>
@@ -5533,9 +5541,12 @@
             let resInst = null;
             if (window.location.protocol.startsWith('http')) {
               try {
+                const hdrInst = typeof window.gpcAuthHeaders === 'function'
+                  ? window.gpcAuthHeaders({ 'Content-Type': 'application/json' })
+                  : { 'Content-Type': 'application/json' };
                 const postR = await fetch('/api/ponte/instalar', {
                   method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
+                  headers: hdrInst,
                   body: JSON.stringify({ id: ap.id })
                 });
                 if (postR.ok) resInst = await postR.json();
@@ -5574,9 +5585,9 @@
       ['ok', 'Em até 1 minuto o ícone da ponte acende aqui. Teste desligando o PC e tocando em Ligar.']];
     folha(`<div class="grande"><div class="ico">${I('android')}</div><h3>Ponte com celular Android</h3>
         <div class="suave">O iPhone (ou qualquer celular) manda "ligar" pela internet, e o Android em casa acorda o PC pela rede com Wake-on-LAN.</div></div>
-      ${servidorLocal() ? `<div class="alerta" style="margin-top:14px">${I('alerta')}<div>Seu servidor atual (<b>${esc(par.h)}</b>) só funciona dentro deste PC: quando o PC desliga, ele desliga junto. Para ligar à distância, configure um servidor na internet (ex.: HiveMQ Cloud, grátis) em <b>localhost:8765/configurar</b> e pareie de novo.</div></div>` : ''}
-      <div class="col" style="margin-top:14px">${passos.map((p, i) => `<div class="item"><div class="ico">${I(p[0])}</div><div style="flex:1;min-width:0">${i + 1}. ${p[1]}</div></div>`).join('')}</div>
-      <div class="linha peq suave" style="margin-top:12px">${I('info', 'p')}O Wake-on-LAN precisa estar ativo na BIOS do PC ("Wake on LAN" ou "Power on by PCI-E") e o PC ligado por cabo de rede.</div>
+      ${servidorLocal() ? `<div class="alerta u-mt14">${I('alerta')}<div>Seu servidor atual (<b>${esc(par.h)}</b>) só funciona dentro deste PC: quando o PC desliga, ele desliga junto. Para ligar à distância, configure um servidor na internet (ex.: HiveMQ Cloud, grátis) em <b>localhost:8765/configurar</b> e pareie de novo.</div></div>` : ''}
+      <div class="col u-mt14">${passos.map((p, i) => `<div class="item"><div class="ico">${I(p[0])}</div><div style="flex:1;min-width:0">${i + 1}. ${p[1]}</div></div>`).join('')}</div>
+      <div class="linha peq suave u-mt12">${I('info', 'p')}O Wake-on-LAN precisa estar ativo na BIOS do PC ("Wake on LAN" ou "Power on by PCI-E") e o PC ligado por cabo de rede.</div>
       <div class="acoes">${btn('codigo', 'Copiar código da ponte', 'g r', 'data-a="ponte-codigo"')}${btn('ok', 'Pronto', 'g r cheio', 'data-folha="ok"')}</div>`);
   }
   function codigoPonte() {
@@ -5601,7 +5612,7 @@
       ['ponte_config', 'Escolha o Wi-Fi da sua casa, digite a senha, cole o código e toque em salvar.'],
       ['ok', 'Volte para o Wi-Fi de casa. Em até 1 minuto o ícone da ponte acende aqui.']];
     folha(`<div class="grande"><div class="ico">${I('ponte_config')}</div><h3>Configurar a ponte</h3></div>
-      <div class="col" style="margin-top:14px">${passos.map((p, i) => `<div class="item"><div class="ico">${I(p[0])}</div><div style="flex:1;min-width:0">${i + 1}. ${p[1]}</div></div>`).join('')}</div>
+      <div class="col u-mt14">${passos.map((p, i) => `<div class="item"><div class="ico">${I(p[0])}</div><div style="flex:1;min-width:0">${i + 1}. ${p[1]}</div></div>`).join('')}</div>
       <div class="acoes">${btn('codigo', 'Copiar código da ponte', 'g r', 'data-a="ponte-codigo"')}${btn('ok', 'Pronto', 'g r cheio', 'data-folha="ok"')}</div>`);
   }
   async function atualizarPonte() {
@@ -5649,7 +5660,7 @@
       </div>
       <div class="bv-dica-pwa">
         <b>Dica para iPhone (24h · Liga/Desliga):</b> use sempre o <b>link fixo permanente</b> no Safari (Compartilhar → Adicionar à Tela de Início) para salvar o pareamento e ligar o PC mesmo desligado.
-        <div style="margin-top:8px"><button type="button" class="bt p" data-a="guia-iphone">${I('qrcode', 'p')}<span>Ver / Salvar link fixo</span></button></div>
+        <div class="u-mt8"><button type="button" class="bt p" data-a="guia-iphone">${I('qrcode', 'p')}<span>Ver / Salvar link fixo</span></button></div>
       </div>`}
     </section>`;
   }
@@ -5790,7 +5801,7 @@
 
     switch (d.a) {
       case 'ligar': ultimaFoiVoz = false; return ligar();
-      case 'orbe': ultimaFoiVoz = false; return pcLigado() ? folha(`<div class="grande"><div class="ico">${I('energia')}</div><h3>Energia</h3></div><div class="grupo-bt" style="margin-top:14px">${['desligar', 'reiniciar', 'hibernar', 'suspender', 'bloquear'].map(m => btn(m, nomeIcone(m), '', `data-energia="${m}"`)).join('')}</div>`) : estadoPC() === 'ligando' ? null : ligar();
+      case 'orbe': ultimaFoiVoz = false; return pcLigado() ? folha(`<div class="grande"><div class="ico">${I('energia')}</div><h3>Energia</h3></div><div class="grupo-bt u-mt14">${['desligar', 'reiniciar', 'hibernar', 'suspender', 'bloquear'].map(m => btn(m, nomeIcone(m), '', `data-energia="${m}"`)).join('')}</div>`) : estadoPC() === 'ligando' ? null : ligar();
       case 'saude': cache.saude = null; render(); return PAG.saude.montar();
       case 'analisar': return analisarPasta(null);
       case 'lixeira':

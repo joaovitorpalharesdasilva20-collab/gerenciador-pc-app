@@ -60,6 +60,15 @@
       const espHex = Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', mestre, enc.encode('esp32'))), x => x.toString(16).padStart(2, '0')).join('');
       this.chaveEsp = await crypto.subtle.importKey('raw', enc.encode(espHex), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
       this.espHex = espHex;
+      const localHex = Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', mestre, enc.encode('gpc-ipc-local-v1'))), x => x.toString(16).padStart(2, '0')).join('');
+      this.tokenLocal = localHex;
+      if (typeof window !== 'undefined') {
+        window.__gpcTokenLocal = localHex;
+        window.gpcAuthHeaders = (extra) => Object.assign(
+          window.__gpcTokenLocal ? { 'X-GPC-Local-Token': window.__gpcTokenLocal } : {},
+          extra || {}
+        );
+      }
     }
 
     async selar(obj) {

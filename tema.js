@@ -203,9 +203,12 @@
           } catch (_) { }
         }
         if (typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname)) {
+          const hdrs = typeof window.gpcAuthHeaders === 'function'
+            ? window.gpcAuthHeaders({ 'Content-Type': 'application/json' })
+            : { 'Content-Type': 'application/json' };
           const r = await fetch('/api/config', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: hdrs,
             body: JSON.stringify({ tema_personalizado: t })
           });
           if (r && r.ok) return true;
