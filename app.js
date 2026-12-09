@@ -20,7 +20,7 @@
     _scriptsCarregados.set(src, p);
     return p;
   }
-  const garantirTelaWebRTC = () => (window.TelaWebRTC && window.WebcamWebRTC) ? Promise.resolve() : carregarScript('tela_webrtc.js?v=11');
+  const garantirTelaWebRTC = () => (window.TelaWebRTC && window.WebcamWebRTC) ? Promise.resolve() : carregarScript('tela_webrtc.js?v=12');
   const garantirHardware2D = () => window.Hardware2D ? Promise.resolve() : carregarScript('hardware2d.js?v=7');
   async function garantirHardware3D() {
     if (window.Hardware3D) return;
@@ -1038,7 +1038,7 @@
     const bp = bateriaPonte();
     const btTrilho = p => {
       const badge = (p === 'controle' && bp.pontesOnline > 0) ? `<span class="trilho-badge">${bp.pontesOnline}</span>` : '';
-      return `<button class="nav ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}"${p === pagina ? ' aria-current="page"' : ''}>${I(iconePagina(p))}<span class="pc-rotulo trilho-rotulo">${esc(ROTULOS_TRILHO[p] || nomePagina(p))}</span>${badge}</button>`;
+      return `<button class="nav ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" title="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}"${p === pagina ? ' aria-current="page"' : ''}>${I(iconePagina(p))}<span class="pc-rotulo trilho-rotulo">${esc(ROTULOS_TRILHO[p] || nomePagina(p))}</span>${badge}</button>`;
     };
     const btBarra = p => `<button class="nav nav-tab ${p === pagina ? 'ativo' : ''}" data-ir="${p}" data-dica="${esc(nomePagina(p))}" aria-label="${esc(nomePagina(p))}"${p === pagina ? ' aria-current="page"' : ''}>${I(iconePagina(p))}</button>`;
     const barraVisivel = BARRA.filter(p => p === 'menu' || p === 'inicio' || ferramentaVisivel(p));
@@ -1051,12 +1051,12 @@
     $('#trilho').innerHTML = `
       <div class="trilho-topo">
         <div class="trilho-brand-wrap">
-          <span class="trilho-logo-sq" aria-hidden="true">${I('energia', 'p')}</span>
+          <span class="trilho-logo-mark" aria-hidden="true">${I('nopc')}</span>
           <div class="trilho-marca pc-rotulo">
-            <div class="trilho-marca-linha"><b>NOPC</b><span class="trilho-ver">v2.8.0</span></div>
+            <div class="trilho-marca-linha"><b>NOPC</b><span class="trilho-ver">v2.9.0</span></div>
           </div>
         </div>
-        <button type="button" class="trilho-colapsar" data-a="sidebar-toggle" data-dica="Recolher ou expandir menu" aria-label="Recolher ou expandir menu">${I('menu', 'p')}</button>
+        <button type="button" class="trilho-colapsar" data-a="sidebar-toggle" data-dica="Recolher ou expandir menu" title="Recolher ou expandir menu" aria-label="Recolher ou expandir menu">${I('menu', 'p')}</button>
       </div>
       ${gruposHtml}`;
     $('#barra').innerHTML = barraVisivel.map(p => p === 'menu'
@@ -2098,8 +2098,16 @@
         ? '<div class="acoes-energia">' + ['desligar', 'reiniciar', 'hibernar', 'suspender', 'bloquear', 'desbloquear'].map(m => btnLbl(m === 'desbloquear' ? 'trava' : m, ROT_ENERGIA[m], m === 'desbloquear' ? 'Desbloquear PC' : nomeIcone(m), m === 'desligar' ? 'perigo' : '', `data-energia="${m}"`)).join('') + '</div>'
         : est === 'ligando' ? '' : btn('ligar', 'Ligar à distância', 'g cheio r', 'data-a="ligar"');
       const h = historico && historico.amostras ? historico.amostras.slice(-48) : [];
+      const rr = on && r ? r : null;
       const clsPonto = on ? 'on' : est === 'ligando' ? 'alerta' : '';
-      const dotCls = { cpu: 'info', ram: '', temp: 'aviso', disco: 'critico', rede: 'info', uptime: 'neutro' };
+      const dotCls = {
+        cpu: 'info',
+        ram: rr && rr.ram_pct >= 90 ? 'critico' : '',
+        temp: rr && rr.temp_cpu >= 85 ? 'critico' : 'neutro',
+        disco: rr && rr.disco_sistema_pct >= 92 ? 'critico' : 'neutro',
+        rede: 'neutro',
+        uptime: 'neutro',
+      };
       const rotSub = { cpu: 'CPU do PC', ram: 'Memória RAM', temp: 'Temperatura', disco: 'Disco C:', rede: 'Rede', uptime: 'Tempo ligado' };
       const tile = (icn, dicaT, valor, unid, pct, serie, extra, acao, liveKey, extraKey) => `
         <div class="metrica ${on ? '' : 'suave'} ${acao ? 'clicavel' : ''}" data-dica="${esc(dicaT)}" ${acao ? `data-a="${acao}"` : ''}>
@@ -2107,7 +2115,6 @@
           <div class="num"><span${liveKey ? ` data-live="${liveKey}"` : ''}>${valor}</span><small>${unid || ''}</small>${extra ? `<span class="waves-sub-extra"${extraKey ? ` data-live="${extraKey}"` : ''}>${extra}</span>` : (extraKey ? `<span class="waves-sub-extra" data-live="${extraKey}"></span>` : '')}</div>
           ${pct != null ? `<div class="barra fina ${faixaNivel(pct, icn === 'temp' ? 72 : 68, icn === 'temp' ? 85 : 88)}"><i${liveKey ? ` data-live-bar="${liveKey}"` : ''} data-w="${Math.max(0, Math.min(100, pct || 0))}%"></i></div>` : ''}
         </div>`;
-      const rr = on && r ? r : null;
       const diag = on ? avaliarSaudeTempoReal(rr, cache.saude) : null;
       const saudeCls = diag ? (diag.classe === 'vermelho' ? 'critico' : (diag.classe === 'amarelo' ? 'aviso' : '')) : '';
       const saudePillTxt = diag

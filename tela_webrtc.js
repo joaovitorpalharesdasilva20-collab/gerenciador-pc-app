@@ -1456,15 +1456,23 @@
     const pc = new RTCPeerConnection({ iceServers });
     camRtc.pc = pc;
 
+    let frameWatchdog = null;
+    const limparWatchdog = () => { if (frameWatchdog) { clearTimeout(frameWatchdog); frameWatchdog = null; } };
+
     const marcarConectado = () => {
       if (pc !== camRtc.pc || camRtc.conectado) return;
+      const v = camRtc.videoEl;
+      // Só declara "AO VIVO · WebRTC" quando há quadro de vídeo real (videoWidth > 0), evitando tela preta falsa
+      if (!v || !v.videoWidth || !v.videoHeight) return;
       clearTimeout(camRtc.timeoutTimer);
+      limparWatchdog();
       camRtc.conectando = false;
       camRtc.conectado = true;
       if (camRtc.onEstado) camRtc.onEstado('conectado', stream);
     };
 
     const acionarFallback = motivo => {
+      limparWatchdog();
       if (camRtc.fallbackAtivo || camRtc.conectado) return;
       camRtc.fallbackAtivo = true;
       camDesconectar(true);
@@ -1472,8 +1480,8 @@
     };
 
     camRtc.timeoutTimer = setTimeout(() => {
-      if (!camRtc.conectado) acionarFallback('Timeout WebRTC — usando MQTT');
-    }, 10000);
+      if (!camRtc.conectado) acionarFallback('Sem quadros da webcam via WebRTC — usando fallback');
+    }, 6500);
 
     const stream = new MediaStream();
     camRtc.stream = stream;
@@ -1486,8 +1494,17 @@
       if (camRtc.videoEl) {
         camRtc.videoEl.srcObject = stream;
         camRtc.videoEl.style.display = 'block';
+        camRtc.videoEl.onloadeddata = () => marcarConectado();
         camRtc.videoEl.onplaying = () => marcarConectado();
         camRtc.videoEl.play().catch(() => {});
+        limparWatchdog();
+        frameWatchdog = setTimeout(() => {
+          const v = camRtc.videoEl;
+          const semVideo = !v || !v.videoWidth || !v.videoHeight;
+          if (!camRtc.conectado || semVideo) {
+            acionarFallback('Webcam sem quadros reais no WebRTC — alternando modo');
+          }
+        }, 4200);
       }
     };
 
@@ -1507,6 +1524,7 @@
       if (st === 'connected') {
         marcarConectado();
       } else if (st === 'failed' || st === 'closed') {
+        limparWatchdog();
         if (!camRtc.conectado) acionarFallback('Falha P2P — usando MQTT');
         else if (camRtc.onEstado) camRtc.onEstado('desconectado', null);
       }

@@ -5489,19 +5489,21 @@ html[data-formato="pc"] #trilho .trilho-topo {
   gap: 9px;
   min-width: 0;
 }
-.trilho-logo-sq {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--raio-p);
-  background: var(--destaque);
-  color: var(--sobre-destaque);
+.trilho-logo-mark {
+  width: 24px;
+  height: 24px;
+  background: transparent;
+  border: none;
+  color: var(--destaque);
   display: grid;
   place-items: center;
   flex-shrink: 0;
 }
-.trilho-logo-sq .ic {
-  width: 16px;
-  height: 16px;
+.trilho-logo-mark .ic,
+.trilho-logo-mark .ic-logo-nopc {
+  width: 22px;
+  height: 22px;
+  display: block;
 }
 .trilho-marca-linha {
   display: flex;
@@ -5588,13 +5590,14 @@ html[data-formato="pc"] #trilho .nav.ativo .ic {
 .trilho-badge {
   margin-left: auto;
   font-size: var(--fs-2xs);
-  font-weight: 700;
+  font-weight: 600;
   padding: 1px 6px;
   border-radius: var(--raio-full);
-  background: var(--cor-ok-bg);
-  color: var(--cor-ok);
-  border: 1px solid var(--cor-ok-bd);
+  background: var(--marinho-3);
+  color: var(--branco-80);
+  border: 1px solid var(--borda);
   line-height: 1.35;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Sidebar recolhida para 64px (clique no botão ◧ ou tela média) */
@@ -5644,9 +5647,10 @@ html[data-formato="pc"] body:not(.modo-crd) #topo {
   position: sticky;
   top: 0;
   z-index: 35;
+  height: 64px;
   min-height: 64px;
   margin: 0;
-  padding: 12px 24px;
+  padding: 8px 24px;
   border-radius: 0;
   border: 0;
   border-bottom: 1px solid var(--borda);
@@ -5695,13 +5699,66 @@ html[data-formato="pc"] #topo .luz .ic {
 }
 html[data-formato="pc"] #topo .luz:hover {
   background: var(--marinho-3);
-  border-color: var(--borda);
+  border-color: transparent;
   color: var(--branco);
 }
 html[data-formato="pc"] #topo .luz.voz-topo {
+  background: transparent;
+  border-color: transparent;
+  color: var(--branco-60);
+}
+html[data-formato="pc"] #topo .luz.voz-topo:hover {
+  background: var(--marinho-3);
+  color: var(--branco);
+}
+#topo .luz.on::after {
+  width: 5px;
+  height: 5px;
+  right: 6px;
+  top: 6px;
+  background: var(--cor-ok);
+  box-shadow: none;
+}
+.luz-ponte-bat,
+.luz-ponte-bat.ok,
+.luz-ponte-bat.aviso,
+.luz-ponte-bat.off {
+  background: var(--marinho-1);
+  border-color: var(--borda);
+  color: var(--branco-80);
+  box-shadow: none;
+}
+.luz-ponte-bat.critico {
+  background: var(--cor-erro-bg);
+  border-color: var(--cor-erro-bd);
+  color: var(--cor-erro);
+}
+.luz-ponte-bat .ponte-contagem,
+.luz-ponte-bat .ponte-contagem.ok,
+.luz-ponte-bat .ponte-contagem.aviso {
   background: var(--marinho-3);
   border-color: var(--borda);
-  color: var(--destaque);
+  color: var(--branco-60);
+}
+.luz-ponte-bat .ponte-contagem.critico {
+  background: var(--cor-erro-bg);
+  border-color: var(--cor-erro-bd);
+  color: var(--cor-erro);
+}
+html[data-modo="claro"] .luz-ponte-bat,
+html[data-modo="claro"] .luz-ponte-bat.ok,
+html[data-modo="claro"] .luz-ponte-bat.aviso,
+html[data-modo="claro"] .luz-ponte-bat.off {
+  background: var(--vidro);
+  border-color: var(--borda);
+  color: var(--branco);
+}
+html[data-modo="claro"] .luz-ponte-bat .ponte-contagem,
+html[data-modo="claro"] .luz-ponte-bat .ponte-contagem.ok,
+html[data-modo="claro"] .luz-ponte-bat .ponte-contagem.aviso {
+  background: var(--branco-08);
+  border-color: var(--borda);
+  color: var(--branco-80);
 }
 .topo-pc-pill {
   display: inline-flex;
@@ -5759,25 +5816,27 @@ html[data-formato="celular"] .heroi.waves-deck,
   flex: 1;
 }
 .waves-orbe-mini {
-  width: 38px;
-  height: 38px;
-  min-width: 38px;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
   border-radius: var(--raio-m);
-  border: 1px solid var(--borda);
-  background: var(--marinho-2);
-  color: var(--branco);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--branco-60);
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: background .15s, border-color .15s, transform .12s;
+  transition: background .15s, color .15s, transform .12s;
 }
 .waves-orbe-mini.ligado {
-  border-color: var(--cor-ok-bd);
-  background: var(--cor-ok-bg);
-  color: var(--cor-ok);
+  border-color: transparent;
+  background: transparent;
+  color: var(--branco);
 }
 .waves-orbe-mini:hover {
-  border-color: var(--branco-20);
+  background: var(--marinho-3);
+  border-color: transparent;
+  color: var(--branco);
 }
 .waves-orbe-mini:active {
   transform: scale(.94);
@@ -5788,7 +5847,8 @@ html[data-formato="celular"] .heroi.waves-deck,
   letter-spacing: -0.02em;
   color: var(--branco);
 }
-.waves-pill-status {
+.waves-pill-status,
+.waves-pill-status.ligado {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -5799,11 +5859,7 @@ html[data-formato="celular"] .heroi.waves-deck,
   background: var(--marinho-2);
   border: 1px solid var(--borda);
   color: var(--branco-80);
-}
-.waves-pill-status.ligado {
-  background: var(--cor-ok-bg);
-  border-color: var(--cor-ok-bd);
-  color: var(--cor-ok);
+  font-variant-numeric: tabular-nums;
 }
 .waves-cta-pri {
   height: 36px;
@@ -5847,7 +5903,7 @@ html[data-formato="celular"] .heroi.waves-deck,
 html[data-formato="pc"] .waves-deck .acoes-energia {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
   width: auto;
   max-width: none;
 }
@@ -5855,19 +5911,40 @@ html[data-formato="pc"] .waves-deck .acoes-energia .bt {
   width: auto;
   height: 34px;
   min-height: 34px;
-  padding: 0 11px;
+  padding: 0 10px;
   gap: 6px;
   border-radius: var(--raio-m);
+  background: transparent;
+  border-color: transparent;
+  color: var(--branco-80);
   font-size: var(--fs-xs);
+}
+html[data-formato="pc"] .waves-deck .acoes-energia .bt:hover {
+  background: var(--marinho-3);
+  border-color: transparent;
+  color: var(--branco);
+}
+html[data-formato="pc"] .waves-deck .acoes-energia .bt.perigo {
+  background: transparent;
+  border-color: transparent;
+  color: var(--branco-80);
+}
+html[data-formato="pc"] .waves-deck .acoes-energia .bt.perigo:hover {
+  background: var(--cor-erro-bg);
+  color: var(--cor-erro);
 }
 html[data-formato="pc"] .waves-deck .acoes-energia .bt .ic {
   width: 15px;
   height: 15px;
+  color: var(--branco-60);
+}
+html[data-formato="pc"] .waves-deck .acoes-energia .bt:hover .ic {
+  color: currentColor;
 }
 html[data-formato="pc"] .waves-deck .atalhos-polegar {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
   width: auto;
   max-width: none;
   margin-left: auto;
@@ -5875,21 +5952,27 @@ html[data-formato="pc"] .waves-deck .atalhos-polegar {
 html[data-formato="pc"] .waves-deck .atalho-pol.icone-so {
   min-height: 34px;
   height: 34px;
-  padding: 0 11px;
+  padding: 0 10px;
   gap: 6px;
   border-radius: var(--raio-m);
-  background: var(--marinho-2);
-  border: 1px solid var(--borda);
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--branco-80);
   font-size: var(--fs-xs);
 }
 html[data-formato="pc"] .waves-deck .atalho-pol.icone-so:hover {
   background: var(--marinho-3);
-  border-color: var(--branco-20);
+  border-color: transparent;
+  color: var(--branco);
+  box-shadow: none;
 }
 html[data-formato="pc"] .waves-deck .atalho-pol.icone-so .ic {
   width: 15px;
   height: 15px;
-  color: var(--destaque);
+  color: var(--branco-60);
+}
+html[data-formato="pc"] .waves-deck .atalho-pol.icone-so:hover .ic {
+  color: var(--branco);
 }
 
 /* --- MONITOR DE RECURSOS (Estilo Monitor de RAM do WAVES) --- */
@@ -6014,21 +6097,208 @@ html[data-formato="pc"] .waves-deck .atalho-pol.icone-so .ic {
   align-items: baseline;
   gap: 4px;
   flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
 }
 .waves-subcards .metrica .waves-sub-extra {
   font-size: var(--fs-xs);
   font-weight: 500;
   color: var(--branco-60);
   margin-left: 4px;
+  font-variant-numeric: tabular-nums;
 }
 .waves-mon-foot {
   font-size: var(--fs-xs);
   color: var(--branco-60);
   padding-top: 2px;
+  font-variant-numeric: tabular-nums;
 }
 .waves-mon-foot b {
   color: var(--branco-80);
   font-weight: 600;
+}
+
+/* --- DISCIPLINA MONOCROMÁTICA & ÍCONES SEM BORDA EM TODAS AS ÁREAS (v2.9.0) --- */
+.cartao > .cab .titulo {
+  width: auto;
+  height: auto;
+  min-width: 20px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: var(--branco-60);
+}
+.cartao > .cab .titulo .ic {
+  width: 18px;
+  height: 18px;
+}
+.item .ico {
+  width: 24px;
+  height: 24px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: var(--branco-60);
+}
+.fin-inicio-ico,
+.ponte-bat-ico,
+.ponte-bat-ico.ok,
+.ponte-bat-ico.aviso,
+.ponte-bat-ico.off,
+html[data-modo="claro"] .ponte-bat-ico.ok,
+html[data-modo="claro"] .ponte-bat-ico.aviso {
+  width: 26px;
+  height: 26px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: var(--branco-60);
+}
+.ponte-bat-ico.critico,
+html[data-modo="claro"] .ponte-bat-ico.critico {
+  width: 26px;
+  height: 26px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: var(--cor-erro);
+}
+.chip.chip-icone-so {
+  background: transparent;
+  border-color: transparent;
+  color: var(--branco-60);
+  padding: 0 6px;
+  min-width: 32px;
+  min-height: 32px;
+}
+.chip.chip-icone-so:hover,
+.chip.chip-icone-so.on {
+  background: var(--branco-08);
+  border-color: transparent;
+  color: var(--branco);
+}
+.bt.bt-icone-so:not(.cheio):not(.perigo),
+#btn-master-mudo:not(.perigo) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--branco-60);
+}
+.bt.bt-icone-so:not(.cheio):not(.perigo):hover,
+#btn-master-mudo:not(.perigo):hover {
+  background: var(--branco-08);
+  border-color: transparent;
+  color: var(--branco);
+}
+.menu-card .menu-ico,
+.menu-card.ativo .menu-ico {
+  background: transparent;
+  border: 0;
+  color: var(--branco-80);
+}
+#topo .pag {
+  width: 30px;
+  height: 30px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--branco-80);
+}
+#barra .nav-tab.ativo {
+  border-color: transparent;
+  background: var(--branco-08);
+  box-shadow: none;
+}
+.waves-subcards .barra.fina > i,
+.waves-subcards .barra.fina.nivel-ok > i,
+.waves-subcards .barra.fina.nivel-aviso > i {
+  background: var(--branco-40);
+}
+.waves-subcards .barra.fina.nivel-critico > i {
+  background: var(--cor-erro);
+}
+.waves-seg-ram.nivel-aviso {
+  background: var(--cor-ok);
+}
+.ponte-bat-num,
+.ponte-bat-num.ok,
+.ponte-bat-num.aviso {
+  color: var(--branco);
+}
+.ponte-bat-num.critico {
+  color: var(--cor-erro);
+}
+.ponte-bat-barra > i,
+.ponte-bat-barra.ok > i,
+.ponte-bat-barra.aviso > i {
+  background: var(--branco-40);
+}
+.ponte-bat-barra.critico > i {
+  background: var(--cor-erro);
+}
+.fin-val-pos,
+html[data-modo="claro"] .fin-val-pos {
+  color: var(--branco-80);
+}
+.fin-card-inicio:hover,
+.card-ponte-bat:hover {
+  border-color: var(--branco-20);
+  box-shadow: none;
+}
+html[data-estilo="waves"] .fin-card-inicio:hover,
+html[data-estilo="waves"] .card-ponte-bat:hover {
+  background: var(--marinho-2);
+}
+.card-ponte-bat .chip.on {
+  background: var(--branco-05);
+  border-color: var(--borda);
+  color: var(--branco-80);
+}
+.waves-deck .acoes-energia .bt,
+.waves-deck .acoes-energia .bt.perigo {
+  background: transparent;
+  border-color: transparent;
+  color: var(--branco-80);
+}
+.waves-deck .acoes-energia .bt:hover {
+  background: var(--branco-08);
+  border-color: transparent;
+  color: var(--branco);
+}
+.waves-deck .acoes-energia .bt.perigo:hover {
+  background: var(--cor-erro-bg);
+  color: var(--cor-erro);
+}
+.waves-deck .atalho-pol {
+  background: transparent;
+  border-color: transparent;
+  color: var(--branco-80);
+}
+.waves-deck .atalho-pol .ic {
+  color: var(--branco-60);
+}
+.waves-deck .atalho-pol:hover {
+  background: var(--branco-08);
+  border-color: transparent;
+  color: var(--branco);
+  box-shadow: none;
+}
+html[data-estilo="waves"] .saude-banner-rt.verde {
+  background: var(--marinho-1);
+  border-color: var(--borda);
+}
+html[data-formato="celular"] #topo .luz {
+  background: transparent;
+  border-color: transparent;
+  color: var(--branco-60);
+}
+html[data-formato="celular"] .bt.bt-icone-so:not(.cheio):not(.perigo),
+html[data-formato="celular"] #btn-master-mudo {
+  min-width: 44px;
+  min-height: 44px;
+}
+html[data-formato="celular"] .chip.chip-icone-so {
+  min-width: 44px;
+  min-height: 44px;
 }
 
 /* Mobile preservação ergonômica sob WAVES (390px + 360px + Extra sem corte/overflow) */
@@ -6051,8 +6321,6 @@ html[data-formato="celular"] .waves-deck .atalhos-polegar {
   width: 100%;
 }
 html[data-formato="celular"] .waves-deck .atalho-pol {
-  background: var(--marinho-2);
-  border: 1px solid var(--borda);
   border-radius: var(--raio-m);
 }
 html[data-formato="celular"] .waves-cta-pri {
