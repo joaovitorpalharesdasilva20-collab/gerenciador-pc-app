@@ -263,7 +263,7 @@
     return `<svg width="${tamanho}" height="${tamanho}" viewBox="0 0 ${tamanho} ${tamanho}" aria-hidden="true" style="display:block">
       <circle cx="${tamanho / 2}" cy="${tamanho / 2}" r="${r}" fill="none" stroke="currentColor" stroke-opacity=".14" stroke-width="${espessura}"/>
       <circle cx="${tamanho / 2}" cy="${tamanho / 2}" r="${r}" fill="none" style="stroke:var(--destaque)" stroke-width="${espessura}" stroke-linecap="round" stroke-dasharray="${c * p / 100} ${c}" transform="rotate(-90 ${tamanho / 2} ${tamanho / 2})"/>
-      ${centro ? `<text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" fill="currentColor" style="font-variant-numeric:tabular-nums" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif" font-weight="700" font-size="${tamanho / 3.4}">${centro}</text>` : ''}</svg>`;
+      ${centro ? `<text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" fill="currentColor" class="u-svg-num" font-weight="700" font-size="${tamanho / 3.4}">${centro}</text>` : ''}</svg>`;
   }
 
   /* ------------------------------------------------------------------ avisos, dicas e folhas */
@@ -481,7 +481,7 @@
     const el = $('#trava');
     el.innerHTML = `<div class="caixa-trava">
       <div class="orbe ligado" style="width:120px;height:120px;cursor:default"><div class="miolo" style="width:88px;height:88px">${I('trava', 'gg')}</div></div>
-      <b style="font-size:22px">Gerenciador PC</b>${htmlTeclado(Trava.temBiometria())}
+      <b class="u-fs-lg">Gerenciador PC</b>${htmlTeclado(Trava.temBiometria())}
       <button type="button" class="link-suave" data-esqueci="1">Esqueci o PIN</button></div>`;
     el.classList.add('on');
     document.body.classList.add('travado');
@@ -904,7 +904,7 @@
     folha(`<div class="grande">
         <div class="ico">${I('bateria')}</div>
         <h3>Ponte ${esc(bp.modelo)}</h3>
-        <p class="suave" style="margin:6px 0 0">${online ? `Conectada 24/7 (Wake-on-LAN ativo${bp.pontesTotal > 1 ? ` · ${bp.pontesOnline}/${bp.pontesTotal} nós` : ''})` : 'Sem sinal recente da ponte'}</p>
+        <p class="suave u-mt6-0">${online ? `Conectada 24/7 (Wake-on-LAN ativo${bp.pontesTotal > 1 ? ` · ${bp.pontesOnline}/${bp.pontesTotal} nós` : ''})` : 'Sem sinal recente da ponte'}</p>
       </div>
       <div class="ponte-detalhe-box">
         <div class="linha sep"><span>Nível de bateria</span><b class="ponte-txt-${bp.classeCor}">${bp.disponivel ? bp.nivel + '%' : 'Aguardando leitura'}</b></div>
@@ -931,7 +931,7 @@
     folha(`<div class="grande">
         <div class="ico">${I('qrcode')}</div>
         <h3>Instalar como App no iPhone</h3>
-        <p class="suave" style="margin:6px 0 0">Tenha o ícone do Gerenciador PC na Tela de Início sem barras do navegador.</p>
+        <p class="suave u-mt6-0">Tenha o ícone do Gerenciador PC na Tela de Início sem barras do navegador.</p>
       </div>
       ${ehTemp ? `<div class="ponte-bat-alerta" style="margin:12px 0">⚠️ Você abriu pelo túnel temporário <b>trycloudflare.com</b> (ele cai quando o PC desliga). Use o <b>link fixo permanente</b> abaixo no Safari!</div>` : ''}
       <ol class="guia-iphone-passos">
@@ -941,7 +941,7 @@
         <li>Abra pelo novo ícone <b>PC</b> na sua tela principal e cole o código de pareamento uma única vez.</li>
       </ol>
       <div class="campo u-mt10"><input type="url" id="url-app-fixo" value="${esc(urlFixa)}" placeholder="https://..." aria-label="Endereço fixo do aplicativo"></div>
-      <div class="acoes" style="margin-top:14px;flex-wrap:wrap">
+      <div class="acoes u-mt14 u-wrap">
         <button type="button" class="bt" data-a="salvar-link-fixo" aria-label="Salvar link fixo">${I('ok', 'p')}<span>Salvar link fixo</span></button>
         <button type="button" class="bt cheio" data-a="copiar-url-app" aria-label="Copiar Link Fixo">${I('copiar', 'p')}<span>Copiar link</span></button>
         <button type="button" class="bt" data-folha="nao">Fechar</button>
@@ -1722,9 +1722,9 @@
       const horaTxt = new Date().toLocaleTimeString('pt-BR');
       overlay.innerHTML = `
         <div class="cam-fs-topbar">
-          <div class="linha" style="gap:8px; flex-wrap:wrap;">
+          <div class="linha u-g8 u-wrap">
             <span class="cam-tag"><span class="${camAuto ? 'ponto-vivo' : ''}"></span><b>${usandoRtc ? 'WEBCAM 30 FPS' : (camAuto ? 'AO VIVO' : 'PAUSADO')}</b></span>
-            <span class="chip on" style="font-weight:700;">${esc(p.rotulo)}</span>
+            <span class="chip on u-bold">${esc(p.rotulo)}</span>
             <span class="suave peq" id="cam-fs-ts">${resTxt}${horaTxt}</span>
           </div>
           <div class="linha" style="gap:6px; flex-wrap:wrap;">
@@ -2038,7 +2038,7 @@
           <div class="linha" style="justify-content: space-between; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
             <div class="linha" style="gap: 8px;">
               <span class="chip on">${I('camera', 'p')}<b>Webcam ao Vivo</b></span>
-              <span class="chip ${camFullHD ? 'on' : ''}" style="font-weight:700;">${camFullHD ? 'Full HD 1080p' : 'HD 720p'}</span>
+              <span class="chip ${camFullHD ? 'on' : ''} u-bold">${camFullHD ? 'Full HD 1080p' : 'HD 720p'}</span>
               <span class="suave peq">Verificação visual do computador e ambiente</span>
             </div>
             <div class="linha" style="gap: 8px; flex-wrap:wrap;">
@@ -2097,7 +2097,7 @@
         <section class="cartao vidro c12 banner-pwa-fixo" role="note">
           <div style="flex:1;min-width:200px">
             <div style="font-weight:700;font-size:0.9rem">⚡ Você está no túnel temporário</div>
-            <div class="peq suave" style="margin-top:2px">Este endereço cai quando o PC desliga. Use o <b>App Permanente</b> no Safari para conseguir <b>Ligar</b> o PC 24h!</div>
+            <div class="peq suave u-mt2">Este endereço cai quando o PC desliga. Use o <b>App Permanente</b> no Safari para conseguir <b>Ligar</b> o PC 24h!</div>
           </div>
           <a class="bt p cheio" href="${esc(linkPwaPermanente())}" style="text-decoration:none;flex-shrink:0">🌐 Abrir App 24h</a>
         </section>` : ''}
@@ -2238,7 +2238,7 @@
         <div class="saude-rt-info">
           <div class="linha" style="gap:8px;flex-wrap:wrap;align-items:center">
             <span class="saude-rt-dot"></span>
-            <b style="font-size:16px">${esc(ev.titulo)}</b>
+            <b class="u-fs-base">${esc(ev.titulo)}</b>
             <span class="saude-rt-badge">${esc(ev.badge)}</span>
           </div>
           <div class="suave peq u-mt4">${esc(ev.resumo)}</div>
@@ -2283,7 +2283,7 @@
     setT('rede-up', velocidade(s.rede.up));
     setH('saude-anel', anel(s.pontuacao, 150, 12, s.pontuacao));
     const procs = (s.processos || []).map(p => `<div class="item"><div class="ico">${I('processos')}</div><div class="meio"><b>${esc(p.nome)}</b><span>${p.pids.length > 1 ? p.pids.length + ' processos · ' : ''}${bytes(p.mem)}</span></div>
-            <b style="min-width:54px;text-align:right">${n1(p.cpu)}%</b>${btn('encerrar', 'Encerrar processo', 'p r', `data-encerrar="${esc(p.nome)}"`)}</div>`).join('');
+            <b class="u-minw54">${n1(p.cpu)}%</b>${btn('encerrar', 'Encerrar processo', 'p r', `data-encerrar="${esc(p.nome)}"`)}</div>`).join('');
     setH('saude-procs', procs);
     if (s.hardware) window._ultimoHw = s.hardware;
     if (window.Hardware3D && window.Hardware3D.atualizarTelemetria) {
@@ -2307,9 +2307,9 @@
       return `<div class="grade">
         ${htmlBannerSaudeTempoReal(cx && cx.resumo, s)}
         <section class="cartao vidro c4">${cab('pontuacao', 'Pontuação de saúde')}
-          <div class="col" style="align-items:center" data-sl="saude-anel">${anel(s.pontuacao, 150, 12, s.pontuacao)}</div>
+          <div class="col u-items-center" data-sl="saude-anel">${anel(s.pontuacao, 150, 12, s.pontuacao)}</div>
           <div class="col u-mt14">${alertas}</div>
-          <div class="u-mt12"><button type="button" class="bt p cheio" style="width:100%" data-a="abrir-setup-links">${I('parear', 'p')}<span>Compartilhar Meu Setup (PDF / Links)</span></button></div></section>
+          <div class="u-mt12"><button type="button" class="bt p cheio u-w100" data-a="abrir-setup-links">${I('parear', 'p')}<span>Compartilhar Meu Setup (PDF / Links)</span></button></div></section>
         <section class="cartao vidro c8">${cab('cpu', 'Processador', `<span class="suave peq">${esc(s.processador || '')}</span>`)}
           <div class="linha sep" style="align-items:flex-end">
             <div class="num g"><span data-sl="cpu-uso">${n1(s.cpu.uso)}</span><small>%</small></div>
@@ -2321,7 +2321,7 @@
           <div class="u-mt14" data-dica="Histórico de 24 horas">${grafico(h.map(a => a.cpu), { altura: 70, max: 100 }) || ''}</div></section>
         <section class="cartao vidro c6">${cab('ram', 'Memória RAM')}
           <div class="linha sep"><div class="num"><span data-sl="ram-pct">${n1(s.ram.pct)}</span><small>%</small></div><span class="suave" data-sl="ram-txt">${bytes(s.ram.usada)} / ${bytes(s.ram.total)}</span></div>
-          <div style="margin:10px 0" data-sl="ram-bar">${barra(s.ram.pct, faixaNivel(s.ram.pct, 68, 88))}</div>
+          <div class="u-my10" data-sl="ram-bar">${barra(s.ram.pct, faixaNivel(s.ram.pct, 68, 88))}</div>
           <div class="linha sep suave peq"><span>Memória virtual</span><span data-sl="ram-swap">${n1(s.ram.swap_pct)}% de ${bytes(s.ram.swap_total)}</span></div>
           <div class="u-mt12">${grafico(h.map(a => a.ram), { altura: 56, max: 100 })}</div></section>
         <section class="cartao vidro c6">${cab('temp', 'Temperaturas')}
@@ -2339,7 +2339,7 @@
         </section>
         <section class="cartao vidro c12">${cab('processos', 'Processos', btn('recarregar', 'Atualizar', 'p r', 'data-a="saude"'))}
           <div class="lista" data-sl="saude-procs">${(s.processos || []).map(p => `<div class="item"><div class="ico">${I('processos')}</div><div class="meio"><b>${esc(p.nome)}</b><span>${p.pids.length > 1 ? p.pids.length + ' processos · ' : ''}${bytes(p.mem)}</span></div>
-            <b style="min-width:54px;text-align:right">${n1(p.cpu)}%</b>${btn('encerrar', 'Encerrar processo', 'p r', `data-encerrar="${esc(p.nome)}"`)}</div>`).join('')}</div></section>
+            <b class="u-minw54">${n1(p.cpu)}%</b>${btn('encerrar', 'Encerrar processo', 'p r', `data-encerrar="${esc(p.nome)}"`)}</div>`).join('')}</div></section>
       </div>`;
     },
     montar() {
@@ -2378,7 +2378,7 @@
 
   function offline() {
     const est = estadoPC();
-    return `<section class="cartao vidro"><div class="vazio">${I(ESTADOS[est][1], 'gg')}<b style="font-size:20px">${esc(ESTADOS[est][0])}</b>
+    return `<section class="cartao vidro"><div class="vazio">${I(ESTADOS[est][1], 'gg')}<b class="u-fs-md">${esc(ESTADOS[est][0])}</b>
       <span>Esta função precisa do PC ligado.</span>${est !== 'ligando' && est !== 'conectando' ? btn('ligar', 'Ligar à distância', 'g cheio texto', 'data-a="ligar" style="padding:0 26px"').replace('</button>', '<span>Ligar</span></button>') : ''}</div></section>`;
   }
 
@@ -2391,7 +2391,7 @@
       const a = cache.arm;
       if (!a) return skeleton('arm');
       const clsPart = a.particoes.length === 1 ? 'c12' : 'c6';
-      const parts = a.particoes.map(p => `<section class="cartao vidro ${clsPart}">${cab('disco', 'Unidade ' + p.unidade, `<b style="font-size:22px">${esc(p.unidade.replace(/\\$/, ''))}</b>`)}
+      const parts = a.particoes.map(p => `<section class="cartao vidro ${clsPart}">${cab('disco', 'Unidade ' + p.unidade, `<b class="u-fs-lg">${esc(p.unidade.replace(/\\$/, ''))}</b>`)}
         <div class="linha sep"><div class="num">${n1(p.pct)}<small>%</small></div><span class="suave">${bytes(p.livre)} livres de ${bytes(p.total)}</span></div>
         <div class="u-mt10">${barra(p.pct)}</div>${p.pct >= 85 ? `<div class="linha peq u-mt10">${I('alerta', 'p')}Pouco espaço livre</div>` : ''}</section>`).join('');
       const pd = pastaDados;
@@ -2443,7 +2443,7 @@
       if (cache.apps.aviso) corpo = vazio('info', cache.apps.aviso);
     } else if (abaApps === 'atualizacoes' && cache.upd) {
       const l = filtro(cache.upd.lista);
-      corpo = cache.upd.aviso ? vazio('info', cache.upd.aviso) : l.length ? `<div class="linha sep" style="margin-bottom:10px"><span class="suave peq">${l.length} atualizações</span>${btn('atualizacoes', 'Atualizar todos', 'cheio', 'data-a="atualizar-todos"')}</div>
+      corpo = cache.upd.aviso ? vazio('info', cache.upd.aviso) : l.length ? `<div class="linha sep u-mb10"><span class="suave peq">${l.length} atualizações</span>${btn('atualizacoes', 'Atualizar todos', 'cheio', 'data-a="atualizar-todos"')}</div>
           <div class="lista">${l.map(a => `<div class="item"><div class="ico">${I('atualizacoes')}</div><div class="meio"><b>${esc(a.nome)}</b><span>${esc(a.versao)} → ${esc(a.nova)}</span></div>
           ${btn('atualizar', 'Atualizar', 'p r', `data-atualizar="${esc(a.id)}" data-nome="${esc(a.nome)}"`)}</div>`).join('')}</div>` : vazio('ok', 'Tudo atualizado');
     } else if (abaApps === 'atalhos' && cache.atalhos) {
@@ -2729,7 +2729,7 @@
           <rect x="164" y="138" width="140" height="36" rx="10" fill="#f97316"/>
           <rect x="504" y="20" width="198" height="390" rx="14" fill="#18120e" stroke="rgba(255,255,255,0.1)"/>
           <circle cx="603" cy="210" r="34" fill="#f97316" opacity="0.9"/>
-          <text x="20" y="432" fill="#94a3b8" font-size="14" font-family="sans-serif">Monitor 3 · 1440×900</text>
+          <text x="20" y="432" fill="#94a3b8" font-size="14" font-family="var(--fonte)">Monitor 3 · 1440×900</text>
         </g>
         <!-- Monitor 2 (Centro): Windows 11 + Espelhamento -->
         <g transform="translate(720,45)">
@@ -2745,7 +2745,7 @@
           <rect x="372" y="42" width="200" height="350" rx="14" fill="#0f172a" stroke="#475569" stroke-width="2"/>
           <rect x="388" y="66" width="168" height="290" rx="8" fill="#1e293b"/>
           <rect x="410" y="190" width="124" height="34" rx="8" fill="#f43f5e"/>
-          <text x="16" y="432" fill="#cbd5e1" font-size="14" font-family="sans-serif">Monitor 2 · 1440×900</text>
+          <text x="16" y="432" fill="#cbd5e1" font-size="14" font-family="var(--fonte)">Monitor 2 · 1440×900</text>
         </g>
         <!-- Monitor 1 (Direita Principal): Windows 11 + Pastas -->
         <g transform="translate(1440,0)">
@@ -2756,19 +2756,19 @@
             <rect x="36" y="34" width="54" height="40" rx="6"/><rect x="116" y="34" width="54" height="40" rx="6"/><rect x="196" y="34" width="54" height="40" rx="6"/>
             <rect x="36" y="116" width="54" height="40" rx="6"/><rect x="116" y="116" width="54" height="40" rx="6"/>
           </g>
-          <g fill="#f8fafc" font-size="12" font-family="sans-serif">
+          <g fill="#f8fafc" font-size="12" font-family="var(--fonte)">
             <text x="34" y="92">Projeto MOTO</text><text x="116" y="92">PROJETOS</text><text x="196" y="92">GERENCIADOR</text>
             <text x="36" y="174">TESTE TIKTOK</text><text x="116" y="174">PASTA DEZ</text>
           </g>
           <rect x="0" y="502" width="960" height="38" fill="rgba(15,23,42,0.78)"/>
           <rect x="430" y="511" width="20" height="20" rx="4" fill="#38bdf8"/><rect x="462" y="511" width="20" height="20" rx="4" fill="#f97316"/><rect x="494" y="511" width="20" height="20" rx="4" fill="#22c55e"/>
-          <text x="18" y="486" fill="#cbd5e1" font-size="14" font-family="sans-serif">Monitor 1 (Principal) · 1920×1080</text>
+          <text x="18" y="486" fill="#cbd5e1" font-size="14" font-family="var(--fonte)">Monitor 1 (Principal) · 1920×1080</text>
         </g>
       </svg>`;
     }
     return `<svg viewBox="0 0 1280 720" role="img" aria-label="Monitor ${m} de exemplo"><rect width="1280" height="720" fill="#0e2a6b"/><rect x="0" y="672" width="1280" height="48" fill="rgba(255,255,255,.12)"/>
       <rect x="160" y="90" width="760" height="470" rx="14" fill="rgba(255,255,255,.92)"/><rect x="160" y="90" width="760" height="40" rx="14" fill="#fff"/>
-      <text x="190" y="118" fill="#0f172a" font-size="18" font-weight="700" font-family="sans-serif">Monitor ${m} · Controle Remoto</text>
+      <text x="190" y="118" fill="#0f172a" font-size="18" font-weight="700" font-family="var(--fonte)">Monitor ${m} · Controle Remoto</text>
       <rect x="190" y="160" width="420" height="22" rx="8" fill="#0b1f4b" opacity=".8"/><rect x="190" y="200" width="680" height="12" rx="6" fill="#0b1f4b" opacity=".25"/><rect x="190" y="225" width="620" height="12" rx="6" fill="#0b1f4b" opacity=".25"/>
       <rect x="190" y="270" width="320" height="200" rx="12" fill="#0b1f4b" opacity=".15"/><rect x="540" y="270" width="330" height="200" rx="12" fill="#0b1f4b" opacity=".15"/>
       <rect x="980" y="120" width="230" height="160" rx="14" fill="rgba(255,255,255,.18)"/><circle cx="620" cy="696" r="14" fill="#fff" opacity=".8"/><circle cx="660" cy="696" r="14" fill="#fff" opacity=".5"/></svg>`;
@@ -2869,10 +2869,10 @@
         <div class="trackpad-area" id="trackpad">
           <div class="trackpad-centro">
             ${I('mouse')}
-            <b style="font-size:16px">Deslize para mover o cursor do PC</b>
+            <b class="u-fs-base">Deslize para mover o cursor do PC</b>
             <span class="suave peq">1 dedo move e clica · 2 dedos rolam ou dão zoom</span>
           </div>
-          <div id="trackpad-scroll-badge" class="trackpad-scroll-badge" style="display:none">
+          <div id="trackpad-scroll-badge" class="trackpad-scroll-badge u-hide">
             <span id="trackpad-scroll-icone" style="font-size:15px;line-height:1">↕</span>
             <span id="trackpad-scroll-txt">Rolando tela…</span>
           </div>
@@ -3451,7 +3451,7 @@
         <span class="suave" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.nome)}<small style="opacity:.65">${esc(tagModo)}</small></span>
         <div class="linha" style="gap:8px;flex:1;max-width:236px">
           <input type="range" class="slider-brilho-mon" min="0" max="100" value="${val}" data-mon-idx="${m.index}" aria-label="Brilho do monitor ${esc(m.nome)}">
-          <b style="min-width:38px;text-align:right" id="txt-brilho-mon-${m.index}">${val}%</b>
+          <b class="u-minw38" id="txt-brilho-mon-${m.index}">${val}%</b>
           ${btnSync}
         </div>
       </div>`;
@@ -3592,11 +3592,11 @@
     const appsHtml = appsMixer.length ? appsMixer.map(a => `
       <div class="item u-py6">
         <div class="ico">${I('apps')}</div>
-        <div class="meio" style="min-width:0">
+        <div class="meio u-minw0">
           <b>${esc(a.nome.replace(/\.exe$/i, ''))}</b>
           <div class="linha u-g8">
             <input type="range" class="slider-vol-app" min="0" max="100" value="${a.volume}" data-app-nome="${esc(a.nome)}" data-app-pid="${a.pid}" aria-label="Volume de ${esc(a.nome.replace(/\.exe$/i, ''))}">
-            <b style="min-width:38px;text-align:right" id="txt-vol-app-${a.pid}">${a.volume}%</b>
+            <b class="u-minw38" id="txt-vol-app-${a.pid}">${a.volume}%</b>
           </div>
         </div>
         <button type="button" class="bt p r ${a.mudo ? 'perigo' : ''}" data-app-mudo="${esc(a.nome)}" data-app-pid="${a.pid}" data-dica="${a.mudo ? 'Desmutar' : 'Mutar'}" aria-label="${a.mudo ? 'Desmutar' : 'Mutar'} ${esc(a.nome.replace(/\.exe$/i, ''))}">${I('mudo')}</button>
@@ -3755,7 +3755,7 @@
         return `
         <div class="col" ${so2 ? 'data-gst-2maos="1"' : ''} style="gap:6px;padding:8px 0;border-bottom:1px solid rgba(var(--tx),0.06);${so2 && modo1 ? 'display:none' : ''}">
           <div class="linha sep u-g8">
-            <b class="peq" style="min-width:0">${esc(NOMES_GESTOS[gid] || gid.replace(/_/g, ' '))}</b>
+            <b class="peq u-minw0">${esc(NOMES_GESTOS[gid] || gid.replace(/_/g, ' '))}</b>
             <button type="button" class="chave ${g.ativo !== false ? 'on' : ''}" data-gst-item="${esc(gid)}" role="switch" aria-checked="${g.ativo !== false}" aria-label="${esc(NOMES_GESTOS[gid] || gid)}"></button>
           </div>
           <div class="campo" style="height:40px;padding:0 10px">
@@ -4249,7 +4249,7 @@
         aviso('ok', `Texto (${formato === 'social' ? 'YouTube / TikTok' : 'WhatsApp'}) copiado! Cole onde quiser.`);
       } else {
         await folha(`<div class="grande"><div class="ico">${I('copiar')}</div><h3>Texto pronto do seu Setup</h3></div>
-          <textarea class="campo" id="setup-txt-copia" style="min-height:220px;margin-top:10px;font-family:monospace;font-size:12px" readonly>${esc(r.texto)}</textarea>
+          <textarea class="campo u-mono-area u-mt10" id="setup-txt-copia" readonly>${esc(r.texto)}</textarea>
           <div class="acoes u-mt12"><button type="button" class="bt cheio" data-folha="ok">Fechar</button></div>`, rEl => {
           const tx = rEl.querySelector('#setup-txt-copia');
           if (tx) tx.select();
@@ -4355,7 +4355,7 @@
         <div class="linha sep" style="flex-wrap:wrap;gap:10px;margin-bottom:12px">
           <div>
             <h3 style="margin:0;font-size:1.15rem">${esc(d.titulo_setup || 'Meu Setup PC')}</h3>
-            <div class="peq suave" style="margin-top:2px">${ativas} peça(s) ativas · ${curadas} link(s) curado(s) · Fallback: <b>${esc((d.loja_padrao || 'shopee').toUpperCase())}</b></div>
+            <div class="peq suave u-mt2">${ativas} peça(s) ativas · ${curadas} link(s) curado(s) · Fallback: <b>${esc((d.loja_padrao || 'shopee').toUpperCase())}</b></div>
           </div>
           <div class="linha u-g8 u-wrap">
             <button type="button" class="bt p" data-a="setup-rescan">${I('recarregar', 'p')}<span>Re-escanear PC</span></button>
@@ -4387,7 +4387,7 @@
             <label class="col u-g4"><span class="peq suave">Mercado Livre Matt Tool (opcional)</span><input type="text" class="campo" id="setup-ml-tag" value="${esc(af.ml_tag || '')}" placeholder="Opcional (ou cole links /sec/ por peça)"></label>
             <label class="linha" style="gap:8px;align-items:center;padding-top:16px"><input type="checkbox" id="setup-aviso-af" ${d.mostrar_aviso_afiliado !== false ? 'checked' : ''}><span class="peq">Mostrar aviso de link de afiliado no PDF/texto</span></label>
           </div>
-          <div class="linha" style="justify-content:flex-end;margin-top:10px">
+          <div class="linha u-end u-mt10">
             <button type="button" class="bt cheio" data-a="setup-salvar">${I('ok', 'p')}<span>Salvar configurações e links</span></button>
           </div>
         </details>
@@ -4507,7 +4507,7 @@
       <h2 class="grupo">${I('saude')}Desempenho</h2><table>${linha('Processador agora', n1(s.cpu.uso) + '%')}${linha('Processador · média 24 h', media('cpu') != null ? n1(media('cpu')) + '%' : '—')}${linha('Processador · pico 24 h', pico('cpu') != null ? n1(pico('cpu')) + '%' : '—')}
         ${linha('Memória agora', n1(s.ram.pct) + '%')}${linha('Memória · média 24 h', media('ram') != null ? n1(media('ram')) + '%' : '—')}${linha('Temperatura do processador', s.cpu.temp != null ? Math.round(s.cpu.temp) + ' °C' : '—')}${linha('Temperatura · pico 24 h', pico('temp') != null ? Math.round(pico('temp')) + ' °C' : '—')}
         ${(s.gpu || []).map(g => linha('Placa de vídeo', esc(g.nome) + (g.temp != null ? ' · ' + g.temp + ' °C' : ''))).join('')}</table>
-      ${h.length > 2 ? `<div style="margin:10px 0">${grafico(h.map(x => x.cpu), { altura: 80, max: 100 })}</div>` : ''}
+      ${h.length > 2 ? `<div class="u-my10">${grafico(h.map(x => x.cpu), { altura: 80, max: 100 })}</div>` : ''}
       <h2 class="grupo">${I('armazenamento')}Armazenamento</h2><table>${r.a.particoes.map(p => linha('Unidade ' + p.unidade, `${bytes(p.livre)} livres de ${bytes(p.total)} (${n1(p.pct)}% usado)`)).join('')}
         ${(r.a.fisicos || []).map(d => linha(d.nome, esc([d.saude, d.temp != null ? d.temp + ' °C' : '', d.desgaste != null ? d.desgaste + '% desgaste' : '', d.horas != null ? Math.round(d.horas) + ' h ligado' : ''].filter(Boolean).join(' · ')))).join('')}
         ${linha('Lixeira', bytes(r.a.lixeira.tamanho))}${linha('Temporários', bytes(r.a.temporarios))}</table>
@@ -4548,7 +4548,7 @@
   PAG.manual = {
     html() {
       return `<section class="cartao vidro"><div class="linha" style="flex-wrap:wrap;gap:14px;justify-content:space-between"><div class="linha"><div class="titulo" style="width:54px;height:54px;border-radius:18px;display:grid;place-items:center;background:var(--branco-08)">${I('manual', 'g')}</div>
-        <div><b style="font-size:20px">Manual do painel</b><div class="suave">Passe o mouse ou segure o dedo sobre qualquer ícone para ver o nome dele.</div></div></div>
+        <div><b class="u-fs-md">Manual do painel</b><div class="suave">Passe o mouse ou segure o dedo sobre qualquer ícone para ver o nome dele.</div></div></div>
         <div class="campo campo-busca" style="max-width:340px;flex:1;min-width:200px">${I('buscar')}<input id="manual-busca" type="search" placeholder="Pesquisar no manual…" value="${esc(manualBusca)}" aria-label="Pesquisar no manual"><button type="button" class="bt-limpar-busca" data-limpar-busca="manual" aria-label="Limpar busca do manual"${manualBusca ? '' : ' hidden'}>✕</button></div>
         </div></section>
         <div id="manual-corpo">${htmlCorpoManual()}</div>`;
@@ -4591,13 +4591,13 @@
         <section class="cartao vidro c12">${cab('celular', 'Guias e Atalhos de Voz')}
           <details class="gpc-disclosure">
             <summary>📲 Como instalar como App (iPhone, Android e PC)</summary>
-            <div class="col peq" style="padding:8px 0"><div class="linha">${I('celular', 'p')}<b>iPhone</b></div><span class="suave">No Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início".</span>
+            <div class="col peq u-py8"><div class="linha">${I('celular', 'p')}<b>iPhone</b></div><span class="suave">No Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início".</span>
             <div class="linha">${I('celular', 'p')}<b>Android</b></div><span class="suave">No Chrome, toque no menu ⋮ e depois em "Instalar app".</span>
             <div class="linha">${I('ajustes', 'p')}<b>PC</b></div><span class="suave">No Chrome ou Edge, clique no ícone de instalar na barra de endereço.</span></div>
           </details>
           <details class="gpc-disclosure">
             <summary>🎙️ Atalho Siri / Google Assistente (Ligar por voz)</summary>
-            <div class="col peq" style="padding:8px 0"><span class="suave">Para dizer "E aí Siri, ligar máquina" ou criar uma rotina no Google Assistente, use este endereço na ação "Abrir URL":</span>
+            <div class="col peq u-py8"><span class="suave">Para dizer "E aí Siri, ligar máquina" ou criar uma rotina no Google Assistente, use este endereço na ação "Abrir URL":</span>
             <div class="campo"><input readonly value="${esc(base)}?cmd=ligar" id="url-ligar" class="mono-val" aria-label="Endereço do atalho">${btn('copiar', 'Copiar', 'p r', 'data-a="copiar-atalho"')}</div>
             <span class="suave">No Android, segure o ícone do app instalado: o atalho "Ligar o PC" aparece no menu.</span></div>
           </details>
@@ -4654,7 +4654,7 @@
       <span class="linha"><span class="titulo-folha">${I('ajustes', 'g')}</span><h3>Personalizar Ferramentas</h3></span>
       ${btn('confirmar', 'Pronto', 'r cheio', 'data-folha="ok"')}
     </div>
-    <p class="suave peq" style="margin:0 0 14px;line-height:1.4">
+    <p class="suave peq u-mb14-lh">
       Ative ou desative as ferramentas para personalizar quais botões e telas aparecem na barra de navegação e no menu móvel.
     </p>
     <div class="col u-g8">
@@ -4704,8 +4704,8 @@
             <button type="button" class="bt ${t.escalaTxt === 'extra' ? 'ativo' : ''}" data-tema-escala="extra" role="radio" aria-checked="${t.escalaTxt === 'extra'}">Extra</button>
           </div>
         </div>
-        <div class="linha sep" style="padding:4px 0"><span class="linha">${I('cor', 'p')}Alto Contraste (≥ 4.5:1)</span><button type="button" class="chave ${t.altoContraste ? 'on' : ''}" data-tema-chave="altoContraste" role="switch" aria-checked="${t.altoContraste}" aria-label="Alto Contraste"></button></div>
-        <div class="linha sep" style="padding:4px 0"><span class="linha">${I('paleta', 'p')}Modo Claro/Escuro automático</span><button type="button" class="chave ${t.modoAutoClaro ? 'on' : ''}" data-tema-chave="modoAutoClaro" role="switch" aria-checked="${!!t.modoAutoClaro}" aria-label="Modo Claro/Escuro automático"></button></div>
+        <div class="linha sep u-py4"><span class="linha">${I('cor', 'p')}Alto Contraste (≥ 4.5:1)</span><button type="button" class="chave ${t.altoContraste ? 'on' : ''}" data-tema-chave="altoContraste" role="switch" aria-checked="${t.altoContraste}" aria-label="Alto Contraste"></button></div>
+        <div class="linha sep u-py4"><span class="linha">${I('paleta', 'p')}Modo Claro/Escuro automático</span><button type="button" class="chave ${t.modoAutoClaro ? 'on' : ''}" data-tema-chave="modoAutoClaro" role="switch" aria-checked="${!!t.modoAutoClaro}" aria-label="Modo Claro/Escuro automático"></button></div>
       </div>
       <h4 class="sub">${I('cor', 'p')}Cores</h4>
       <div class="col">${cor('fundo', 'Fundo')}${cor('brilho', 'Brilho principal')}${cor('brilho2', 'Brilho secundário')}${cor('texto', 'Textos, números e ícones')}${cor('destaque', 'Destaque (botões ativos e barras)')}</div>
@@ -4714,7 +4714,7 @@
       <div class="col">${faixa('vidro', 'vidro_ef', 'Opacidade das caixas', 0, 35, .5, pct)}${faixa('desfoque', 'vidro_ef', 'Desfoque', 0, 40, 1, px)}${faixa('borda', 'cantos', 'Contorno', 0, 45, 1, pct)}</div>
       <h4 class="sub">${I('cantos', 'p')}Formato</h4>
       <div class="col">${faixa('raio', 'cantos', 'Arredondamento', .2, 1.6, .05, vezes)}${faixa('tamanho', 'tamanho', 'Tamanho do painel', 85, 125, 1, pct)}
-        <div class="linha sep" style="padding:4px 0"><span class="linha">${I('pulso', 'p')}Fundo animado</span><button class="chave ${t.animado ? 'on' : ''}" data-tema-chave="animado" role="switch" aria-checked="${t.animado}" aria-label="Fundo animado"></button></div></div>
+        <div class="linha sep u-py4"><span class="linha">${I('pulso', 'p')}Fundo animado</span><button class="chave ${t.animado ? 'on' : ''}" data-tema-chave="animado" role="switch" aria-checked="${t.animado}" aria-label="Fundo animado"></button></div></div>
       <h4 class="sub">${I('copiar', 'p')}Compartilhar</h4>
       <div class="campo"><input id="tema-codigo" placeholder="Cole aqui um código GPC-TEMA" aria-label="Código do tema">${btn('confirmar', 'Aplicar código', 'p r', 'data-a="tema-colar"')}${btn('copiar', 'Copiar código deste tema', 'p r', 'data-a="tema-copiar"')}</div>
       <div class="acoes">${btn('nuvem', 'Sincronizar com PC', 'p r', 'data-a="tema-sincronizar-pc"')}${btn('restaurar', 'Restaurar padrão', 'g r', 'data-a="tema-restaurar"')}${btn('aleatorio', 'Surpresa: cores ao acaso', 'g r', 'data-a="tema-surpresa"')}${btn('confirmar', 'Pronto', 'g r cheio', 'data-folha="ok"')}</div>`,
@@ -4910,12 +4910,12 @@
           <div class="rede" id="rede">${g.nos.length ? '<canvas id="rede-canvas"></canvas>' : vazio('memoria', 'Ainda não aprendi nada. Converse comigo e conte sobre você.')}</div>
           <div class="legenda">${Object.entries(TIPOS_MEM).filter(([k]) => g.nos.some(n => n.tipo === k)).map(([k, v]) => `<span><i class="ponto t-${k}"></i>${v[1]}</span>`).join('')}</div></section>
         <section class="cartao vidro c4">${cab('memoria', 'Lembrança', sel ? btn('apagar', 'Esquecer esta lembrança', 'p r perigo', `data-esquecer="${esc(sel.id)}"`) : '')}
-          ${sel ? `<div class="col"><b style="font-size:22px">${esc(sel.rotulo)}</b><span class="suave">${esc((TIPOS_MEM[sel.tipo] || ['', 'Outros'])[1])} · força ${Math.round(sel.forca || 1)}</span><div>${esc(sel.texto)}</div>
+          ${sel ? `<div class="col"><b class="u-fs-lg">${esc(sel.rotulo)}</b><span class="suave">${esc((TIPOS_MEM[sel.tipo] || ['', 'Outros'])[1])} · força ${Math.round(sel.forca || 1)}</span><div>${esc(sel.texto)}</div>
             ${vizinhos.length ? `<h4 class="sub">${I('conexoes', 'p')}Conexões</h4><div class="col">${vizinhos.sort((a, b) => b.l.peso - a.l.peso).map(x => `<button class="item toque" data-mem="${esc(x.n.id)}" style="min-height:48px"><div class="meio"><b>${esc(x.n.rotulo)}</b><span>${esc(!x.l.rel || x.l.rel === 'associado' ? 'aparecem juntos' : x.l.a === sel.id ? sel.rotulo + ' ' + x.l.rel + ' ' + x.n.rotulo : x.n.rotulo + ' ' + x.l.rel + ' ' + sel.rotulo)}</span></div>${barra(Math.min(100, x.l.peso * 10), 'fina')}</button>`).join('')}</div>` : ''}</div>`
             : `<div class="suave">Toque num ponto da rede para ver o que eu sei. Quanto maior o ponto e mais grossa a linha, mais forte é a lembrança.</div>`}
           <div class="col u-mt14"><div class="campo"><input id="mem-ensinar" placeholder="Me ensine algo sobre você…" aria-label="Ensinar algo">${btn('enviar', 'Ensinar', 'p r cheio', 'data-a="ensinar"')}</div></div></section>
         <section class="cartao vidro c12">${cab('buscar', 'Todas as lembranças', btn('lixeira', 'Apagar toda a memória', 'p r perigo', 'data-a="memoria-apagar-tudo"' + (g.nos.length ? '' : ' disabled')))}
-          <div class="campo" style="margin-bottom:10px"><input id="mem-busca" value="${esc(memoriaBusca)}" placeholder="Buscar" aria-label="Buscar lembrança"></div>
+          <div class="campo u-mb10"><input id="mem-busca" value="${esc(memoriaBusca)}" placeholder="Buscar" aria-label="Buscar lembrança"></div>
           <div class="lista">${nos.map(n => `<button class="item toque ${n.id === memoriaSel ? 'sel' : ''}" data-mem="${esc(n.id)}"><div class="ico"><i class="ponto t-${esc(n.tipo)}"></i></div><div class="meio"><b>${esc(n.rotulo)}</b><span>${esc(n.texto)}</span></div></button>`).join('') || vazio('buscar', 'Nada encontrado')}</div></section>
       </div>`;
     },
@@ -5034,7 +5034,7 @@
         ${ch('data-pref="travaAcoes"', prefs.travaAcoes, 'seguranca', 'Confirmar ações perigosas')}
         <div class="campo u-mt8">${I('uptime', 'p')}<select id="trava-tempo" aria-label="Travar de novo após">
           ${[[0, 'Travar ao sair do app'], [1, 'Travar após 1 min fora'], [5, 'Travar após 5 min fora'], [15, 'Travar após 15 min fora']].map(o => `<option value="${o[0]}" ${+prefs.travaTempo === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
-        <div class="linha" style="justify-content:flex-end;margin-top:10px">${btn('pin', 'Trocar PIN', '', 'data-a="trava-pin"')}</div>
+        <div class="linha u-end u-mt10">${btn('pin', 'Trocar PIN', '', 'data-a="trava-pin"')}</div>
         ${bio ? `<div class="linha peq suave u-mt6">${I('info', 'p')}${Trava.modoBiometria() === 'prf' ? 'A biometria protege a chave dos dados (proteção máxima).' : 'Neste aparelho a biometria funciona como porta de entrada; o PIN protege a chave dos dados.'}</div>` : ''}`
         : `<div class="linha peq suave u-mt6">${I('info', 'p')}Com a trava, o código do PC e a conversa ficam criptografados neste aparelho.</div>`}
       ${ch('data-pref="confirmacaoDupla"', prefs.confirmacaoDupla, 'seguranca', 'Confirmação dupla (Modo Assistivo)')}
@@ -5072,7 +5072,7 @@
           <button class="chave ${ativo ? 'on' : ''}" data-a="${ativo ? 'avisos-desligar' : 'avisos-ligar'}" role="switch" aria-checked="${ativo}" aria-label="Avisos neste aparelho"></button></div>
         ${ch('alertas', 'alerta', 'Alertas de saúde')}${ch('energia', 'energia', 'Ligou, desligou ou caiu')}${ch('resumo', 'relatorio', 'Resumo diário')}
         ${pr.resumo && ativo ? `<div class="campo u-mt6">${I('uptime', 'p')}<select id="aviso-hora" aria-label="Hora do resumo">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${pr.hora_resumo === h ? 'selected' : ''}>Resumo às ${String(h).padStart(2, '0')}:00</option>`).join('')}</select></div>` : ''}
-        ${ativo ? `<div class="linha" style="justify-content:flex-end;margin-top:10px">${btn('aviso_teste', 'Enviar aviso de teste', '', 'data-a="aviso-teste"')}</div>` : ''}
+        ${ativo ? `<div class="linha u-end u-mt10">${btn('aviso_teste', 'Enviar aviso de teste', '', 'data-a="aviso-teste"')}</div>` : ''}
         ${!pcLigado() ? `<div class="linha peq suave u-mt6">${I('info', 'p')}Ligue o PC para mudar os avisos.</div>` : ''}`;
     }
     return `<section class="cartao vidro c6">${cab('avisos', 'Avisos no celular')}${corpo}</section>`;
@@ -5165,13 +5165,13 @@
         <span class="linha"><span class="titulo-folha">${I('qrcode', 'g')}</span><h3>Conectar Celular</h3></span>
         ${btn('confirmar', 'Pronto', 'r cheio', 'data-folha="ok"')}
       </div>
-      <div class="col" style="align-items:center;text-align:center">
-        <div id="qr-box-container" style="background:#ffffff;padding:12px;border-radius:20px;margin:8px 0 14px;box-shadow:0 8px 30px rgba(0,0,0,0.5);max-width:250px;width:100%;box-sizing:border-box;position:relative">
-          <img id="qr-img-tag" src="${qrImg}" alt="QR Code Conectar Celular" style="width:100%;height:auto;display:block;border-radius:12px" onerror="this.onerror=null;this.src='/api/qr?t=' + encodeURIComponent('${esc(link)}')">
+      <div class="col u-tc u-items-center">
+        <div id="qr-box-container" class="u-qr-card">
+          <img id="qr-img-tag" src="${qrImg}" alt="QR Code Conectar Celular" class="u-qr-img">
         </div>
-        <p class="suave peq" style="margin:0 0 14px;line-height:1.4">Aponte a <b>câmera do seu iPhone 16</b> ou <b>Android</b> para este QR Code para conectar e controlar o PC imediatamente.</p>
+        <p class="suave peq u-mb14-lh">Aponte a <b>câmera do seu iPhone 16</b> ou <b>Android</b> para este QR Code para conectar e controlar o PC imediatamente.</p>
         
-        <div style="width:100%;text-align:left;margin-bottom:10px">
+        <div class="u-w100 u-tl u-mb10">
           <span class="rotulo-campo peq suave">Link direto (copiar e abrir no celular)</span>
           <div class="campo u-mt4">
             <input readonly value="${esc(link)}" id="qr-input-link" style="font-size:12px" aria-label="Link de conexão">
@@ -5179,7 +5179,7 @@
           </div>
         </div>
 
-        <div style="width:100%;text-align:left">
+        <div class="u-w100 u-tl">
           <span class="rotulo-campo peq suave">Código de pareamento manual</span>
           <div class="campo u-mt4">
             <input readonly value="${esc(codigo)}" id="qr-input-cod" style="font-size:11px" aria-label="Código de pareamento">
@@ -5187,7 +5187,7 @@
           </div>
         </div>
 
-        <div class="linha" style="gap:8px;width:100%;margin-top:14px">
+        <div class="linha u-g8 u-w100 u-mt14">
           ${btn('ponte', 'Ligar / Conectar Ponte USB', 'p r cheio', 'id="bt-ligar-ponte" style="flex:1"')}
           ${btn('nuvem', 'Atualizar QR Code & Rota', 'p r', 'id="bt-atualizar-servidor" style="flex:1"')}
         </div>
@@ -5200,6 +5200,12 @@
         </div>
       </div>
     `, raiz => {
+      const imgInit = raiz.querySelector('#qr-img-tag');
+      if (imgInit && link) {
+        imgInit.addEventListener('error', () => {
+          imgInit.src = '/api/qr?t=' + encodeURIComponent(link);
+        }, { once: true });
+      }
       function aplicarDados(novoLink, novoCod) {
         const inpL = raiz.querySelector('#qr-input-link');
         const inpC = raiz.querySelector('#qr-input-cod');
@@ -5292,11 +5298,11 @@
       const procs = d.processos || [];
 
       const html = `
-        <div class="linha sep" style="margin-bottom:14px; align-items:flex-start;">
-          <div class="linha" style="gap:10px;">
+        <div class="linha sep u-mb12 u-items-start">
+          <div class="linha u-g10">
             <div class="titulo-folha">${I('ram')}</div>
             <div>
-              <h3 style="margin:0; font-size:19px;">Diagnóstico de Recursos & Memória</h3>
+              <h3 class="u-m0 u-fs-md">Diagnóstico de Recursos & Memória</h3>
               <span class="suave peq">Consumo detalhado de memória RAM e processador com sugestões inteligentes.</span>
             </div>
           </div>
@@ -5305,7 +5311,7 @@
 
         <div class="banner-otimizacao">
           <div class="col" style="gap:4px; flex:1; min-width:200px;">
-            <div class="linha" style="gap:8px; flex-wrap:wrap;">
+            <div class="linha u-g8 u-wrap">
               <b>Uso Total de RAM:</b>
               <span class="chip on" style="height:26px; font-weight:700;">${ram.pct}%</span>
               <span class="suave peq">(${bytes(ram.usada)} de ${bytes(ram.total)})</span>
@@ -5493,11 +5499,11 @@
     `).join('');
 
     folha(`
-      <div class="linha sep" style="margin-bottom:14px; align-items:flex-start;">
-        <div class="linha" style="gap:10px;">
+      <div class="linha sep u-mb12 u-items-start">
+        <div class="linha u-g10">
           <div class="titulo-folha">${I('android')}</div>
           <div>
-            <h3 style="margin:0; font-size:19px;">Instalar Ponte no Celular</h3>
+            <h3 class="u-m0 u-fs-md">Instalar Ponte no Celular</h3>
             <span class="suave peq">Configure este celular para ligar seu PC à distância via Wake-on-LAN.</span>
           </div>
         </div>
@@ -6146,7 +6152,7 @@
         if (cx && (par || cx.demo)) return ligar();
         folha(`<div class="grande"><div class="ico">${I('ligar')}</div><h3>Ligar PC à distância</h3>
           <div class="suave">Para enviar o sinal Wake-on-LAN pelo navegador, o app precisa do seu <b>código de pareamento</b> salvo uma única vez (ou abra o <b>App Permanente</b> já pareado enviado pelo bot do Telegram).</div></div>
-          <div class="acoes" style="margin-top:14px;flex-wrap:wrap">
+          <div class="acoes u-mt14 u-wrap">
             <button type="button" class="bt cheio" data-a="guia-iphone">${I('qrcode', 'p')}<span>Ver / Salvar link fixo</span></button>
             <button type="button" class="bt" data-folha="nao">Voltar e colar código</button>
           </div>`);

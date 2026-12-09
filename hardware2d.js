@@ -751,18 +751,18 @@
         <!-- Barra de Abas e Ações (somente ícones com dica por hover/pressão longa) -->
         <div class="diagrama-hw-abas">
           <div class="diagrama-hw-abas-esq">
-            <button type="button" class="btn-hw-aba icone-so ${abaEfetiva === 'setup' ? 'ativo' : ''}" data-aba="setup" data-dica="Setup (Mesa 3D)" aria-label="Setup (Mesa 3D)" onclick="window.Hardware2D.alternarAba('setup', '${containerId}')">🖥️</button>
-            <button type="button" class="btn-hw-aba icone-so ${abaEfetiva === 'gabinete' ? 'ativo' : ''}" data-aba="gabinete" data-dica="Gabinete" aria-label="Gabinete" onclick="window.Hardware2D.alternarAba('gabinete', '${containerId}')">🪟</button>
-            <button type="button" class="btn-hw-aba icone-so ${abaEfetiva === 'placa_mae' ? 'ativo' : ''}" data-aba="placa_mae" data-dica="Placa-Mãe" aria-label="Placa-Mãe" onclick="window.Hardware2D.alternarAba('placa_mae', '${containerId}')">🎛️</button>
-            <button type="button" class="btn-hw-aba icone-so ${abaEfetiva === 'painel_traseiro' ? 'ativo' : ''}" data-aba="painel_traseiro" data-dica="Painel Traseiro" aria-label="Painel Traseiro" onclick="window.Hardware2D.alternarAba('painel_traseiro', '${containerId}')">🔌</button>
-            <button type="button" class="btn-hw-aba icone-so ${abaEfetiva === 'conectores' ? 'ativo' : ''}" data-aba="conectores" data-dica="Lista de Pinos" aria-label="Lista de Pinos" onclick="window.Hardware2D.alternarAba('conectores', '${containerId}')">📋</button>
+            <button type="button" class="btn-hw-aba icone-so ${abaEfetiva === 'setup' ? 'ativo' : ''}" data-aba="setup" data-hw-container="${containerId}" data-dica="Setup (Mesa 3D)" aria-label="Setup (Mesa 3D)">🖥️</button>
+            <button type="button" class="btn-hw-aba icone-so ${abaEfetiva === 'gabinete' ? 'ativo' : ''}" data-aba="gabinete" data-hw-container="${containerId}" data-dica="Gabinete" aria-label="Gabinete">🪟</button>
+            <button type="button" class="btn-hw-aba icone-so ${abaEfetiva === 'placa_mae' ? 'ativo' : ''}" data-aba="placa_mae" data-hw-container="${containerId}" data-dica="Placa-Mãe" aria-label="Placa-Mãe">🎛️</button>
+            <button type="button" class="btn-hw-aba icone-so ${abaEfetiva === 'painel_traseiro' ? 'ativo' : ''}" data-aba="painel_traseiro" data-hw-container="${containerId}" data-dica="Painel Traseiro" aria-label="Painel Traseiro">🔌</button>
+            <button type="button" class="btn-hw-aba icone-so ${abaEfetiva === 'conectores' ? 'ativo' : ''}" data-aba="conectores" data-hw-container="${containerId}" data-dica="Lista de Pinos" aria-label="Lista de Pinos">📋</button>
           </div>
           <div class="diagrama-hw-abas-dir">
             <div class="hw-modo-grupo" role="group" aria-label="Modo de visualização">
-              <button type="button" class="btn-hw-aba btn-hw-modo icone-so ${em3d ? 'ativo' : ''}" data-modo="3d" data-dica="Visualização 3D Interativa" aria-label="Modo 3D" onclick="window.Hardware2D.alternarModo('3d', '${containerId}')">🧊</button>
-              <button type="button" class="btn-hw-aba btn-hw-modo icone-so ${!em3d ? 'ativo' : ''}" data-modo="2d" data-dica="Diagrama Esquemático 2D" aria-label="Modo 2D" onclick="window.Hardware2D.alternarModo('2d', '${containerId}')">📐</button>
+              <button type="button" class="btn-hw-aba btn-hw-modo icone-so ${em3d ? 'ativo' : ''}" data-modo="3d" data-hw-container="${containerId}" data-dica="Visualização 3D Interativa" aria-label="Modo 3D">🧊</button>
+              <button type="button" class="btn-hw-aba btn-hw-modo icone-so ${!em3d ? 'ativo' : ''}" data-modo="2d" data-hw-container="${containerId}" data-dica="Diagrama Esquemático 2D" aria-label="Modo 2D">📐</button>
             </div>
-            <button type="button" class="btn-hw-aba btn-hw-baixar icone-so" data-dica="${tituloBaixar}" aria-label="${tituloBaixar}" onclick="window.Hardware2D.baixarSvg('${containerId}')">${labelBaixar}</button>
+            <button type="button" class="btn-hw-aba btn-hw-baixar icone-so" data-hw-acao="baixar" data-hw-container="${containerId}" data-dica="${tituloBaixar}" aria-label="${tituloBaixar}">${labelBaixar}</button>
           </div>
         </div>
 
@@ -919,6 +919,19 @@
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     if (window.aviso) window.aviso('baixar', 'Imagem 2D do Hardware baixada com sucesso!');
+  }
+
+  if (typeof document !== 'undefined' && !window.__gpcHw2dDelegado) {
+    window.__gpcHw2dDelegado = true;
+    document.addEventListener('click', ev => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest('[data-hw-container]') : null;
+      if (!btn) return;
+      const cid = btn.dataset.hwContainer;
+      if (!cid) return;
+      if (btn.dataset.aba) alternarAba(btn.dataset.aba, cid);
+      else if (btn.dataset.modo) alternarModo(btn.dataset.modo, cid);
+      else if (btn.dataset.hwAcao === 'baixar') baixarSvg(cid);
+    });
   }
 
   window.Hardware2D = {
