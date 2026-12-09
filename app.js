@@ -1182,9 +1182,21 @@
     if (mesmaPagina && scrollAnterior > 0) {
       requestAnimationFrame(() => { if (pagina === ultimaPaginaRenderizada) window.scrollTo(0, scrollAnterior); });
     }
-    // Auto-indexação silenciosa de botões do painel na memória do NEXUS (adiada para tempo ocioso para não atrasar o boot)
+    // Auto-indexação silenciosa de botões do painel na memória do NEXUS + prefetch ocioso de módulos secundários (zero bloqueio no boot)
     if (cx && !cx.demo && cx.online && pcLigado()) {
       const agendarSync = () => {
+        if (!window._gpcPrefetchOk && document.head) {
+          window._gpcPrefetchOk = true;
+          ['financas.js?v=7', 'hardware2d.js?v=7'].forEach(href => {
+            if (!document.head.querySelector(`link[rel="prefetch"][href="${href}"]`)) {
+              const lk = document.createElement('link');
+              lk.rel = 'prefetch';
+              lk.as = 'script';
+              lk.href = href;
+              document.head.appendChild(lk);
+            }
+          });
+        }
         if (window.GPCNexus) {
           window.GPCNexus.sincronizarBotoesPainel(cx, pagina);
         } else {

@@ -5353,5 +5353,13 @@ html[data-modo="claro"][data-formato="pc"] #trilho .nav.ativo {
   html[data-formato="celular"] .luz-ponte-bat .ponte-contagem { display: none; }
 }
 @media (max-width: 380px) {
-  html[data-formato="celular"][data-escala="extra"] .atalhos-polegar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-formato="celular"][data-escala="extra"] .heroi { padding: 12px 12px; gap: 8px; }
+  html[data-formato="celular"][data-escala="extra"] .heroi .orbe { width: 120px; height: 120px; }
+  html[data-formato="celular"][data-escala="extra"] .heroi .orbe .miolo { width: 88px; height: 88px; }
+  html[data-formato="celular"][data-escala="extra"] .heroi .info-heroi { gap: 6px; }
+  html[data-formato="celular"][data-escala="extra"] .acoes-energia { gap: 6px; }
+  html[data-formato="celular"][data-escala="extra"] .acoes-energia .bt { height: 54px; min-height: 54px; padding: 5px 4px; }
+  html[data-formato="celular"][data-escala="extra"] .atalhos-polegar-box { padding: 8px; }
+  html[data-formato="celular"][data-escala="extra"] .atalhos-polegar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  html[data-formato="celular"][data-escala="extra"] .atalho-pol { min-height: 44px; padding: 6px 8px; flex-direction: row; gap: 6px; }
 }
