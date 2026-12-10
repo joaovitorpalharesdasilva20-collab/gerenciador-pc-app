@@ -1,5 +1,5 @@
 /* Guarda o painel no aparelho para abrir rápido e funcionar mesmo com internet ruim */
-const VERSAO = 'gpc-2.10.1';
+const VERSAO = 'gpc-2.11.0';
 const ARQUIVOS = [
   './', 'index.html', 'app.css', 'app.js', 'conexao.js', 'voz.js', 'trava.js',
   'icones.js', 'tema.js', 'nexus.js', 'tela_webrtc.js', 'financas.js',

@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.10.0';
+  const VERSAO = '2.11.0';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
@@ -20,7 +20,7 @@
     _scriptsCarregados.set(src, p);
     return p;
   }
-  const garantirTelaWebRTC = () => (window.TelaWebRTC && window.WebcamWebRTC) ? Promise.resolve() : carregarScript('tela_webrtc.js?v=13');
+  const garantirTelaWebRTC = () => (window.TelaWebRTC && window.WebcamWebRTC) ? Promise.resolve() : carregarScript('tela_webrtc.js?v=14');
   const garantirHardware2D = () => window.Hardware2D ? Promise.resolve() : carregarScript('hardware2d.js?v=7');
   async function garantirHardware3D() {
     if (window.Hardware3D) return;
@@ -481,7 +481,7 @@
     const el = $('#trava');
     el.innerHTML = `<div class="caixa-trava">
       <div class="orbe ligado gpc-u-56935c"><div class="miolo gpc-u-30bea2">${I('trava', 'gg')}</div></div>
-      <b class="u-fs-lg">Gerenciador PC</b>${htmlTeclado(Trava.temBiometria())}
+      <b class="u-fs-lg">NOPC</b>${htmlTeclado(Trava.temBiometria())}
       <button type="button" class="link-suave" data-esqueci="1">Esqueci o PIN</button></div>`;
     el.classList.add('on');
     document.body.classList.add('travado');
@@ -931,7 +931,7 @@
     folha(`<div class="grande">
         <div class="ico">${I('qrcode')}</div>
         <h3>Instalar como App no iPhone</h3>
-        <p class="suave u-mt6-0">Tenha o ícone do Gerenciador PC na Tela de Início sem barras do navegador.</p>
+        <p class="suave u-mt6-0">Tenha o ícone do NOPC na Tela de Início sem barras do navegador.</p>
       </div>
       ${ehTemp ? `<div class="ponte-bat-alerta u-my12">⚠️ Você abriu pelo túnel temporário <b>trycloudflare.com</b> (ele cai quando o PC desliga). Use o <b>link fixo permanente</b> abaixo no Safari!</div>` : ''}
       <ol class="guia-iphone-passos">
@@ -1053,7 +1053,7 @@
         <div class="trilho-brand-wrap">
           <span class="trilho-logo-mark" aria-hidden="true">${I('nopc')}</span>
           <div class="trilho-marca pc-rotulo">
-            <div class="trilho-marca-linha"><b>NOPC</b><span class="trilho-ver">v2.10.0</span></div>
+            <div class="trilho-marca-linha"><b>NOPC</b><span class="trilho-ver">v2.11.0</span></div>
           </div>
         </div>
         <button type="button" class="trilho-colapsar" data-a="sidebar-toggle" data-dica="Recolher ou expandir menu" title="Recolher ou expandir menu" aria-label="Recolher ou expandir menu">${I('menu', 'p')}</button>
@@ -3803,50 +3803,50 @@
     };
     const GESTOS_SO_2MAOS = new Set(['pinca_esq_vert', 'duas_maos_zoom', 'duas_maos_abrir', 'duas_maos_abaixar']);
     const GUIA_GESTOS_1MAO = [
-      {
-        icone: '✊',
-        titulo: 'Acordar ou Pausar',
-        como: 'Feche a mão em punho firme de frente para a câmera e segure parada por 0,8s.',
-        acao: 'Destrava o modo DORMINDO ou pausa os gestos.',
-      },
-      {
-        icone: '✌️',
-        titulo: 'Trocar Aba / Slide',
-        como: 'Erga 2 dedos juntos (indicador + médio) e faça um deslize rápido ← ou →.',
-        acao: 'Próxima aba / aba anterior (ou slides).',
-      },
-      {
-        icone: '✌️',
-        titulo: 'Rolagem Suave (Scroll)',
-        como: 'Com os mesmos 2 dedos levantados, mova a mão para cima ↑ ou para baixo ↓ sem correr.',
-        acao: 'Rola a página verticalmente com precisão.',
-      },
-      {
-        icone: '🤟',
-        titulo: 'Mover Janela de Monitor',
-        como: 'Erga 3 dedos (indicador + médio + anelar) e deslize rápido para ← ou →.',
-        acao: 'Envia a janela atual p/ monitor esquerdo ou direito.',
-      },
-      {
-        icone: '🤏',
-        titulo: 'Volume Contínuo',
-        como: 'Encoste as pontas do polegar + indicador (pinça) e suba ↑ ou desça ↓ a mão.',
-        acao: 'Ajusta o volume do Windows em tempo real (qualquer mão).',
-      },
-      {
-        icone: '✋',
-        titulo: 'Play / Pause Mídia',
-        como: 'Abra a palma inteira (5 dedos abertos, sinal de "pare") e segure parada 0,55s.',
-        acao: 'Pausa ou dá play no vídeo ou música atual.',
-      },
-      {
-        icone: '🤙',
-        titulo: 'Modo Air Mouse',
-        como: 'Faça o sinal Hang Loose (polegar + mindinho) por 0,6s para ligar/sair. Nele: 1 dedo move · pinça clica.',
-        acao: 'Controla o cursor do mouse direto no ar.',
-      },
+      { demo: 'pointer', alvo: 'ponteiro', titulo: 'Mover o cursor', dica: 'Indicador para cima · mova a mão', acao: 'O cursor acompanha sua mão.' },
+      { demo: 'left', alvo: 'clique_esquerdo', titulo: 'Clique esquerdo', dica: 'Toque polegar + indicador', acao: 'Solte para clicar · segure para arrastar.' },
+      { demo: 'right', alvo: 'clique_direito', titulo: 'Clique direito', dica: 'Toque polegar + dedo médio', acao: 'Abre o menu do botão direito.' },
+      { demo: 'drag', alvo: 'arrastar', titulo: 'Arrastar', dica: 'Pinça · espere · mova · solte', acao: 'Segure o botão enquanto move.' },
+      { demo: 'scroll', alvo: 'rolagem', titulo: 'Rolar a página', dica: 'Indicador + médio · suba ou desça', acao: 'Role sem sair do Air Mouse.' },
+      { demo: 'hang', alvo: 'air_mouse_on', titulo: 'Entrar / sair', dica: 'Sinal 🤙 · segure por 0,6 s', acao: 'Ativa o controle do cursor.' },
+      { demo: 'fist', alvo: 'punho_pausa', titulo: 'Pausar / acordar', dica: 'Punho fechado · segure por 0,8 s', acao: 'Pausa os gestos ou acorda o sensor.' },
+      { demo: 'tabs', alvo: 'abas', titulo: 'Trocar de aba', dica: '2 dedos · deslize para os lados', acao: 'Avança ou volta uma aba / slide.' },
+      { demo: 'monitor', alvo: 'monitor', titulo: 'Mover janela', dica: '3 dedos · deslize para os lados', acao: 'Envia a janela ao monitor vizinho.' },
+      { demo: 'palm', alvo: 'palma_parada', titulo: 'Play / pausa', dica: 'Palma aberta · segure por 0,55 s', acao: 'Controla a mídia atual.' },
+      { demo: 'zoom', alvo: 'zoom', titulo: 'Zoom com 2 mãos', dica: 'Aproxime ou afaste as mãos', acao: 'Amplia ou reduz a tela.' },
+      { demo: 'volume', alvo: 'pinca_dir_vert', titulo: 'Volume', dica: 'Pinça · mova para cima ou para baixo', acao: 'Disponível fora do Air Mouse.' },
     ];
-    let previewAtivo = false;
+    const svgDemoMao = (demo) => {
+      const dedos = {
+        pointer: ['index'], left: ['thumb', 'index'], right: ['thumb', 'middle'],
+        drag: ['thumb', 'index'], scroll: ['index', 'middle'], hang: ['thumb', 'pinky'],
+        fist: [], tabs: ['index', 'middle'], monitor: ['index', 'middle', 'ring'],
+        palm: ['thumb', 'index', 'middle', 'ring', 'pinky'], zoom: ['thumb', 'index', 'middle', 'ring', 'pinky'],
+        volume: ['thumb', 'index'],
+      }[demo] || ['index'];
+      const linhas = [
+        ['thumb', 'M34 49 L20 39', 33, 48, 20, 39], ['index', 'M38 41 L37 12', 38, 41, 37, 12],
+        ['middle', 'M46 40 L46 8', 46, 40, 46, 8], ['ring', 'M54 41 L55 15', 54, 41, 55, 15],
+        ['pinky', 'M62 45 L65 24', 62, 45, 65, 24],
+      ];
+      const paths = linhas.map(([nome, _d, x1, y1, x2, y2]) => {
+        const ativo = dedos.includes(nome);
+        const fecha = ['fist'].includes(demo) || (demo === 'hang' && !['thumb', 'pinky'].includes(nome));
+        const ex = ativo && !fecha ? x2 : x1 + (nome === 'thumb' ? -2 : 0);
+        const ey = ativo && !fecha ? y2 : y1 - 4;
+        return `<path class="gst-demo-finger ${ativo && !fecha ? 'aberto' : ''}" d="M${x1} ${y1} L${ex} ${ey}"/>`;
+      }).join('');
+      const seta = demo === 'scroll'
+        ? '<path class="gst-demo-seta" d="M76 21v34 M72 25l4-4 4 4 M72 51l4 4 4-4"/>'
+        : ['tabs', 'monitor'].includes(demo) ? '<path class="gst-demo-seta gst-demo-horizontal" d="M71 25h14 M71 25l4-4 M71 25l4 4 M85 48H71 M85 48l-4-4 M85 48l-4 4"/>'
+          : demo === 'zoom' ? '<path class="gst-demo-seta gst-demo-horizontal" d="M70 37H84 M70 37l4-4 M70 37l-4 4 M84 37l-4-4 M84 37l4 4"/>'
+        : demo === 'drag' ? '<path class="gst-demo-seta gst-demo-trilha" d="M69 43h15 M80 39l4 4-4 4"/>'
+          : demo === 'volume' ? '<path class="gst-demo-seta" d="M77 50V22 M73 26l4-4 4 4 M73 46l4 4 4-4"/>'
+            : demo === 'pointer' ? '<path class="gst-demo-cursor" d="M67 8l15 17-7 1 4 8-4 2-4-8-4 5z"/>' : '';
+      const pulso = ['left', 'right', 'drag'].includes(demo) ? '<circle class="gst-demo-pulso" cx="29" cy="40" r="8"/>' : demo === 'palm' ? '<circle class="gst-demo-pulso" cx="48" cy="45" r="27"/>' : '';
+      return `<svg class="gst-demo-mao" data-demo="${demo}" viewBox="0 0 92 76" role="img" aria-label="Demonstração do gesto ${demo}"><rect class="gst-demo-palma" x="29" y="37" width="38" height="31" rx="14"/>${paths}${seta}${pulso}</svg>`;
+    };
+    let previewAtivo = !!st.ativo;
     let timerPreview = null;
     let timerSlider = null;
 
@@ -3876,10 +3876,9 @@
       }).join('');
 
       const cardsGuia = GUIA_GESTOS_1MAO.map(g => `
-        <div class="gst-guia-card">
-          <div class="gst-guia-topo"><span class="gst-guia-ico" aria-hidden="true">${g.icone}</span><b>${esc(g.titulo)}</b></div>
-          <p class="gst-guia-como">${esc(g.como)}</p>
-          <span class="gst-guia-acao">→ ${esc(g.acao)}</span>
+        <div class="gst-guia-card" data-gst-demo="${g.alvo}" data-demo="${g.demo}">
+          <div class="gst-guia-visual">${svgDemoMao(g.demo)}</div>
+          <div class="gst-guia-copy"><b>${esc(g.titulo)}</b><span class="gst-guia-como">${esc(g.dica)}</span><span class="gst-guia-acao">${esc(g.acao)}</span></div>
         </div>`).join('');
 
       const sensSwipe = Number(cfg.sensibilidade_swipe || 1.0);
@@ -3914,20 +3913,21 @@
             </div>
           </div>
 
+          <div class="gst-guia-live" id="gst-guia-live" data-acao="${esc(st.acao_air_mouse || 'ponteiro')}" data-disp="${st.ativo ? 'flex' : 'none'}">
+            <span class="gst-guia-live-icone" id="gst-guia-live-icone">${svgDemoMao('pointer')}</span>
+            <span class="col"><b id="gst-guia-live-titulo">${st.ativo ? 'Aguardando sua mão' : 'Ative os gestos para começar'}</b><span class="suave peq" id="gst-guia-live-sub">${esc(st.dica || 'Faça um gesto e veja a resposta aparecer aqui.')}</span></span>
+            <span class="gst-guia-ponto" aria-hidden="true"></span>
+          </div>
+
           <div id="gst-preview-box" class="gst-preview-box" data-disp="${previewAtivo ? 'block' : 'none'}">
+            <div class="gst-preview-titulo">Sua mão ao vivo · pontos detectados</div>
             <img class="gpc-u-fb5eea" id="gst-preview-img" alt="Laboratório Esqueleto 21 pontos">
           </div>
 
-          <details class="gpc-disclosure gst-guia">
-            <summary>Guia de gestos (1 mão)</summary>
+          <details class="gpc-disclosure gst-guia" open>
+            <summary>Gestos ilustrados · acompanhe a câmera</summary>
             <div class="col gpc-u-134915">
-              <div class="gst-dicas-ouro">
-                <b>Boas práticas:</b>
-                <span>1) Use <b>1 mão</b> entre <b>40 cm e 1,5 m</b> com a palma voltada para a lente.</span>
-                <span>2) Mantenha a mão acima da linha guia do Lab 21 pts.</span>
-                <span>3) Em <b>DORMINDO</b>, segure o <b>punho fechado por 0,8s</b> ou use o botão de acordar.</span>
-                <span>4) Para abas, scroll e volume, deixe o <b>Air Mouse</b> desligado (ou alterne no ar).</span>
-              </div>
+              <div class="gst-dicas-ouro"><span>Palma voltada para a câmera · boa luz · mão dentro do quadro</span><span>Mantenha a mão acima da linha guia no preview</span><span>O card em destaque acompanha o gesto reconhecido ao vivo</span></div>
               <div class="gst-guia-grid">${cardsGuia}</div>
             </div>
           </details>
@@ -3936,7 +3936,7 @@
             <div class="linha sep u-py6"><span>Foco em apenas 1 mão (recomendado · mais rápido e preciso)</span><button type="button" class="chave ${modo1 ? 'on' : ''}" id="gst-chk-1mao" role="switch" aria-checked="${modo1}"></button></div>
             <div class="linha sep u-py6"><span>Realce automático para baixa luz (quarto escuro)</span><button type="button" class="chave ${cfg.modo_baixa_luz !== false ? 'on' : ''}" data-gst-cfg="modo_baixa_luz" role="switch" aria-checked="${cfg.modo_baixa_luz !== false}"></button></div>
             <div class="linha sep u-py6"><span>HUD flutuante holográfico (click-through)</span><button type="button" class="chave ${cfg.hud_ativo !== false ? 'on' : ''}" data-gst-cfg="hud_ativo" role="switch" aria-checked="${cfg.hud_ativo !== false}"></button></div>
-            <div class="linha sep u-py6"><span>Modo Air Mouse exclusivo (1 dedo move · pinça clica · pausa swipes/volume)</span><button type="button" class="chave ${cfg.air_mouse ? 'on' : ''}" data-gst-cfg="air_mouse" role="switch" aria-checked="${!!cfg.air_mouse}"></button></div>
+            <div class="linha sep u-py6"><span>Air Mouse (cursor, clique, arrastar e rolagem)</span><button type="button" class="chave ${cfg.air_mouse ? 'on' : ''}" data-gst-cfg="air_mouse" role="switch" aria-checked="${!!cfg.air_mouse}"></button></div>
             <div class="linha sep u-py6"><span>Adaptação inteligente por app (Chrome, Slides, 3 Telas)</span><button type="button" class="chave ${cfg.contexto_por_app !== false ? 'on' : ''}" data-gst-cfg="contexto_por_app" role="switch" aria-checked="${cfg.contexto_por_app !== false}"></button></div>
             <div class="linha sep u-py6"><span>Auto-pausa em calls (Zoom, Discord, Teams, Meet, OBS)</span><button type="button" class="chave ${cfg.auto_pausa_calls !== false ? 'on' : ''}" data-gst-cfg="auto_pausa_calls" role="switch" aria-checked="${cfg.auto_pausa_calls !== false}"></button></div>
           </div>
@@ -3953,6 +3953,14 @@
             <div class="col u-g4">
               <div class="linha sep peq"><span>Sensibilidade de Volume e Scroll</span><b id="gst-val-vol">${sensVol.toFixed(1).replace('.', ',')}×</b></div>
               <input type="range" id="gst-sl-vol" min="0.5" max="2.0" step="0.1" value="${sensVol}" aria-label="Sensibilidade de Volume e Scroll">
+            </div>
+            <div class="col u-g4">
+              <div class="linha sep peq"><span>Velocidade do cursor no ar</span><b id="gst-val-air-sens">${Number(cfg.air_mouse_sensibilidade || 1).toFixed(1).replace('.', ',')}×</b></div>
+              <input type="range" id="gst-sl-air-sens" min="0.65" max="1.45" step="0.05" value="${Number(cfg.air_mouse_sensibilidade || 1)}" aria-label="Velocidade do cursor no ar">
+            </div>
+            <div class="col u-g4">
+              <div class="linha sep peq"><span>Estabilidade do cursor</span><b id="gst-val-air-smooth">${Math.round(Number(cfg.air_mouse_suavidade ?? 0.72) * 100)}%</b></div>
+              <input type="range" id="gst-sl-air-smooth" min="0.2" max="0.95" step="0.05" value="${Number(cfg.air_mouse_suavidade ?? 0.72)}" aria-label="Estabilidade do cursor">
             </div>
           </div>
 
@@ -3974,6 +3982,10 @@
         const chipC = raizF.querySelector('#gst-chip-call');
         const txtU = raizF.querySelector('#gst-txt-ultimo');
         const txtD = raizF.querySelector('#gst-txt-dica');
+        const live = raizF.querySelector('#gst-guia-live');
+        const liveTitle = raizF.querySelector('#gst-guia-live-titulo');
+        const liveSub = raizF.querySelector('#gst-guia-live-sub');
+        const liveIcon = raizF.querySelector('#gst-guia-live-icone');
         const btT = raizF.querySelector('#gst-bt-toggle');
         const btD = raizF.querySelector('#gst-bt-dormir');
         const btL = raizF.querySelector('#gst-bt-lab');
@@ -3990,6 +4002,17 @@
           txtD.style.display = (st.ativo && st.dica) ? 'block' : 'none';
           txtD.textContent = st.dica || '';
         }
+        const posturaAlvo = ({ um_dedo: 'ponteiro', dois_dedos: (st.ultimo_gesto_id === 'dois_dedos_esq' || st.ultimo_gesto_id === 'dois_dedos_dir') ? 'abas' : 'rolagem', tres_dedos: 'monitor', pinca: 'clique_esquerdo', hang_loose: 'air_mouse_on', punho: 'punho_pausa', palma: 'palma_parada' })[st.postura] || '';
+        const acaoAtual = st.estado === 'air_mouse' ? (st.acao_air_mouse || 'ponteiro') : posturaAlvo;
+        const demoAtual = ({ ponteiro: 'pointer', clique_esquerdo: 'left', clique_direito: 'right', arrastar: 'drag', rolagem: 'scroll', air_mouse_on: 'hang', punho_pausa: 'fist', pinca_dir_vert: 'volume', abas: 'tabs', monitor: 'monitor', palma_parada: 'palm', zoom: 'zoom' })[acaoAtual] || 'pointer';
+        const rotulosAoVivo = ({ ponteiro: ['Cursor acompanhando sua mão', 'Aponte o indicador e mova a mão'], clique_esquerdo: ['Clique esquerdo', 'Toque polegar + indicador e solte'], clique_direito: ['Clique direito', 'Toque polegar + dedo médio'], arrastar: ['Arrastando', 'Mova a mão e abra a pinça para soltar'], rolagem: ['Rolagem ativa', 'Mova dois dedos para cima ou para baixo'], soltar: ['Arraste concluído', 'Pinça aberta · botão liberado'], sem_mao: ['Mão não detectada', 'Volte para o quadro para continuar'], air_mouse_on: ['Air Mouse', 'Faça 🤙 e segure por 0,6 s'], punho_pausa: ['Pausar ou acordar', 'Feche o punho e segure por 0,8 s'], pinca_dir_vert: ['Volume', 'Pinça e mova a mão para cima ou para baixo'], abas: ['Trocar de aba', 'Dois dedos · deslize para os lados'], monitor: ['Mover janela', 'Três dedos · deslize para os lados'], palma_parada: ['Play / pausa', 'Palma aberta e parada'], zoom: ['Zoom com duas mãos', 'Aproxime ou afaste as mãos'] })[acaoAtual] || [st.ativo ? (st.postura || 'Mão detectada') : 'Ative os gestos para começar', st.dica || 'Veja os desenhos e acompanhe sua mão ao vivo.'];
+        if (live) { live.style.display = st.ativo ? 'flex' : 'none'; live.dataset.acao = acaoAtual || 'ponteiro'; }
+        if (liveTitle) liveTitle.textContent = rotulosAoVivo[0];
+        if (liveSub) liveSub.textContent = rotulosAoVivo[1];
+        if (liveIcon) liveIcon.innerHTML = svgDemoMao(demoAtual);
+        raizF.querySelectorAll('[data-gst-demo]').forEach(card => {
+          card.classList.toggle('is-current', !!st.ativo && card.dataset.gstDemo === acaoAtual);
+        });
         if (btT) {
           const dT = st.ativo ? 'Desligar Gestos' : 'Ativar Gestos';
           btT.className = 'bt bt-icone-so ' + (st.ativo ? 'perigo' : 'cheio');
@@ -4056,6 +4079,22 @@
         if (lbl) lbl.textContent = `${v.toFixed(1).replace('.', ',')}×`;
         salvarParcial({ sensibilidade_volume: v, sensibilidade_scroll: v });
       });
+      const slAirSens = raizF.querySelector('#gst-sl-air-sens');
+      if (slAirSens) slAirSens.addEventListener('input', () => {
+        const v = Number(slAirSens.value);
+        cfg.air_mouse_sensibilidade = v;
+        const lbl = raizF.querySelector('#gst-val-air-sens');
+        if (lbl) lbl.textContent = `${v.toFixed(1).replace('.', ',')}×`;
+        salvarParcial({ air_mouse_sensibilidade: v });
+      });
+      const slAirSmooth = raizF.querySelector('#gst-sl-air-smooth');
+      if (slAirSmooth) slAirSmooth.addEventListener('input', () => {
+        const v = Number(slAirSmooth.value);
+        cfg.air_mouse_suavidade = v;
+        const lbl = raizF.querySelector('#gst-val-air-smooth');
+        if (lbl) lbl.textContent = `${Math.round(v * 100)}%`;
+        salvarParcial({ air_mouse_suavidade: v });
+      });
 
       const iniciarPollPreview = () => {
         limparTimer();
@@ -4086,8 +4125,12 @@
         try {
           const r = await pedirG('gestos_alternar', { ativo: !st.ativo }, 12000);
           st = (r && r.status) || r || {};
-          if (!st.ativo) { previewAtivo = false; limparTimer(); const pb = raizF.querySelector('#gst-preview-box'); if (pb) pb.style.display = 'none'; }
+          previewAtivo = !!st.ativo;
+          const pb = raizF.querySelector('#gst-preview-box');
+          if (pb) pb.style.display = previewAtivo ? 'block' : 'none';
+          if (!st.ativo) { limparTimer(); }
           atualizarUI();
+          if (previewAtivo) iniciarPollPreview();
           aviso(st.ativo ? 'ok' : 'info', st.ativo ? 'Gestos Tony Stark ativados! Erga a mão frente à câmera.' : 'Gestos Espaciais desativados.');
         } catch (e) { erro(e); } finally { btToggle.disabled = false; }
       });
@@ -4166,6 +4209,7 @@
           aviso('ok', `${NOMES_GESTOS[gid] || gid} → ${novoRotulo}`, 2200);
         } catch (e) { erro(e); }
       }));
+      if (previewAtivo && st.ativo) iniciarPollPreview();
     });
   }
 
@@ -4741,7 +4785,7 @@
             <div class="col peq u-py8"><div class="campo"><input readonly value="${esc(base)}?cmd=ligar" id="url-ligar" class="mono-val" aria-label="Endereço do atalho">${btn('copiar', 'Copiar', 'p r', 'data-a="copiar-atalho"')}</div></div>
           </details>
         </section>
-        <section class="cartao vidro c12"><div class="linha sep"><span class="linha suave">${I('seguranca')}Gerenciador PC ${VERSAO} · criptografia ponta a ponta AES-256-GCM</span>${btn('demo', cx && cx.demo ? 'Sair da demonstração' : 'Demonstração', cx && cx.demo ? 'ativo' : '', 'data-a="demo"')}</div></section>
+        <section class="cartao vidro c12"><div class="linha sep"><span class="linha suave">${I('seguranca')}NOPC ${VERSAO} · criptografia ponta a ponta AES-256-GCM</span>${btn('demo', cx && cx.demo ? 'Sair da demonstração' : 'Demonstração', cx && cx.demo ? 'ativo' : '', 'data-a="demo"')}</div></section>
       </div>`;
     },
     montar() {

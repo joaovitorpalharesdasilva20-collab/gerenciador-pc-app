@@ -1473,16 +1473,35 @@
       if (camRtc.saudeTimer) { clearInterval(camRtc.saudeTimer); camRtc.saudeTimer = null; }
     };
 
+    let ultimoSampleLum = null;
     const amostrarQuadroUtil = v => {
       if (!v || !v.videoWidth || !v.videoHeight) return { ok: false, preto: true };
       if (!ctxProbe) return { ok: true, preto: false };
       try {
         ctxProbe.drawImage(v, 0, 0, 16, 9);
         const px = ctxProbe.getImageData(0, 0, 16, 9).data;
+        const n = px.length / 4;
+        const lums = new Float32Array(n);
         let soma = 0;
-        for (let i = 0; i < px.length; i += 4) soma += (px[i] + px[i + 1] + px[i + 2]);
-        const media = soma / ((px.length / 4) * 3);
-        return { ok: media > 3.0, preto: media <= 3.0 };
+        for (let i = 0, j = 0; i < px.length; i += 4, j += 1) {
+          const lum = (px[i] + px[i + 1] + px[i + 2]) / 3;
+          lums[j] = lum;
+          soma += lum;
+        }
+        const media = soma / n;
+        let varSoma = 0;
+        let deltaSoma = 0;
+        for (let j = 0; j < n; j += 1) {
+          const d = lums[j] - media;
+          varSoma += d * d;
+          if (ultimoSampleLum) deltaSoma += Math.abs(lums[j] - ultimoSampleLum[j]);
+        }
+        const variancia = varSoma / n;
+        const delta = ultimoSampleLum ? (deltaSoma / n) : 0;
+        ultimoSampleLum = lums;
+        // Distingue câmera real em quarto escuro (ruído/variância/delta) de tela preta sintética congelada (tudo zero)
+        const quadroSinteticoPreto = media <= 2.5 && variancia < 1.0 && delta < 0.6;
+        return { ok: !quadroSinteticoPreto, preto: quadroSinteticoPreto };
       } catch (_) {
         return { ok: true, preto: false };
       }
@@ -1517,10 +1536,10 @@
     const marcarConectado = () => {
       if (pc !== camRtc.pc || camRtc.conectado) return;
       const v = camRtc.videoEl;
-      // Só declara "AO VIVO · WebRTC" quando há quadro real não-preto (evita tela preta falsa)
+      // Só declara "AO VIVO · WebRTC" quando há quadro útil real (nunca aceita quadro preto sintético)
       if (!v || !v.videoWidth || !v.videoHeight) return;
       const probe = amostrarQuadroUtil(v);
-      if (probe.preto && quadrosRecebidos < 3) return;
+      if (probe.preto) return;
       clearTimeout(camRtc.timeoutTimer);
       if (frameWatchdog) { clearTimeout(frameWatchdog); frameWatchdog = null; }
       camRtc.conectando = false;
