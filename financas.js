@@ -399,6 +399,19 @@
       }).join('')
       : `<div class="vazio gpc-m-19e3e9"><span class="suave peq">Nenhuma transação encontrada para este filtro.</span></div>`;
 
+    const dataBaseSaldo = k.saldo_manual_ts
+      ? new Date(Number(k.saldo_manual_ts) * 1000).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
+      : '';
+    const avisoApiParcial = (!d.modo_demo && cfg.tem_token && k.saldo_api_status === 403)
+      ? `<div class="c12 fin-vale-alerta aviso">
+           <span class="linha gpc-m-ba8ba5">${I('info', 'p')}<span>A API do Mercado Pago bloqueia saldo em conta (403) e Pix enviados pelo app — só envia pagamentos/cobranças. Para 100% do extrato real, ajuste o saldo ou importe o CSV do Mercado Pago.</span></span>
+           <div class="linha gpc-m-076239">
+             <button type="button" class="bt p" data-fin-acao="config-saldo">Ajustar saldo</button>
+             <button type="button" class="bt p cheio" data-fin-acao="importar">Importar CSV</button>
+           </div>
+         </div>`
+      : '';
+
     raiz.innerHTML = `<div class="grade fin-wrap">
       ${bannerDemo ? `<div class="c12">${bannerDemo}</div>` : ''}
       ${state.erro ? `<div class="c12 fin-vale-alerta aviso"><span class="linha gpc-m-ba8ba5">${I('alerta', 'p')}<span>${esc(state.erro)}</span></span></div>` : ''}
@@ -416,13 +429,18 @@
           </div>
         </div>
       </section>
+      ${avisoApiParcial}
 
       <section class="c12 fin-kpis">
         <div class="cartao vidro fin-kpi">
-          <span class="suave peq">Saldo Mercado Pago ${k.saldo_origem === 'manual_atualizado' ? '<span class="fin-pill-mini" title="Atualizado automaticamente após o saldo base informado">Auto</span>' : ''}</span>
+          <span class="suave peq">Saldo Mercado Pago ${k.saldo_origem === 'api_mp'
+            ? '<span class="fin-pill-mini" title="Saldo oficial em tempo real via API do Mercado Pago">API MP</span>'
+            : (k.saldo_origem === 'manual_atualizado'
+              ? `<button type="button" class="fin-pill-mini" data-fin-acao="config-saldo" data-dica="Base manual (${esc(dataBaseSaldo || 'anterior')}) + pagamentos API. Clique para ajustar ao saldo real do app MP">${dataBaseSaldo ? `Base ${esc(dataBaseSaldo)}` : 'Estimado'} · Ajustar</button>`
+              : '')}</span>
           ${k.saldo_origem === 'indisponivel_403'
             ? `<button type="button" class="bt fin-bt-txt cheio gpc-m-381a2a" data-fin-acao="config-saldo">Informar saldo atual</button>
-               <small class="suave">API MP bloqueia saldo (403) · informe 1× p/ acompanhar automático</small>`
+               <small class="suave">API MP bloqueia saldo (403) · informe 1× ou importe CSV</small>`
             : `<b class="fin-kpi-val fin-num-tab">${esc(fmtBRL(k.saldo_atual))}</b>
                <small class="suave">Projeção +30d: <b class="fin-num-tab">${esc(fmtBRL(proj.saldo_dia_30))}</b></small>`}
         </div>
@@ -448,7 +466,7 @@
           <span class="linha gpc-m-4999dd">${I('historico')}<span class="cab-titulo">Fluxo de Caixa &amp; Projeção 30 Dias</span></span>
           <div class="linha gpc-m-35ecb1">
             ${d.ambiguos_qtd > 0 ? `<button type="button" class="bt fin-bt-txt" data-fin-acao="classificar-ia" data-dica="Classificar ${d.ambiguos_qtd} movimentações ambíguas com IA" ${state.classificandoIA ? 'disabled' : ''}>${I('analisar', 'p')}<span>${d.ambiguos_qtd}</span></button>` : ''}
-            <button type="button" class="bt p r bt-icone-so" data-fin-acao="analisar-ia" data-dica="Analisar meu fluxo de caixa com IA (Claude)" aria-label="Analisar fluxo de caixa com IA" ${state.analisandoIA ? 'disabled' : ''}>${I('analisar', 'p')}</button>
+            <button type="button" class="bt p r bt-icone-so" data-fin-acao="analisar-ia" data-dica="Analisar meu fluxo de caixa com IA" aria-label="Analisar fluxo de caixa com IA" ${state.analisandoIA ? 'disabled' : ''}>${I('analisar', 'p')}</button>
           </div>
         </div>
         ${alertaVale}
@@ -459,7 +477,7 @@
           <span><i class="gpc-m-0821e8"></i>Saldo real</span>
           <span><i class="gpc-m-97cddd"></i>Projeção 30d</span>
         </div>
-        ${state.analisandoIA ? `<div class="fin-ia-box"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq">Analisando receitas, taxas e projeção de 30 dias com Claude…</span></div>` : ''}
+        ${state.analisandoIA ? `<div class="fin-ia-box"><span class="digitando"><i></i><i></i><i></i></span><span class="suave peq">Analisando receitas, taxas e projeção de 30 dias com IA…</span></div>` : ''}
         ${state.analiseIA && !state.analisandoIA ? `<div class="fin-ia-box"><div class="linha sep gpc-m-e7b130"><b>✨ Diagnóstico do CFO IA</b><button type="button" class="bt p r" data-fin-acao="limpar-ia" aria-label="Fechar análise">✕</button></div><div class="fin-ia-txt">${esc(state.analiseIA)}</div></div>` : ''}
       </section>
 

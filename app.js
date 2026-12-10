@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.12.0';
+  const VERSAO = '2.13.0';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
@@ -29,7 +29,7 @@
     await carregarScript('hardware3d.js?v=10');
   }
   const garantirCapitulosAjuda = () => (window.GPC_CAPITULOS && window.GPC_CAPITULOS.length) ? Promise.resolve() : carregarScript('video/capitulos.js');
-  const garantirFinancas = () => window.GPCFinancas ? Promise.resolve() : carregarScript('financas.js?v=7');
+  const garantirFinancas = () => window.GPCFinancas ? Promise.resolve() : carregarScript('financas.js?v=8');
   const garantirNexus = () => window.GPCNexus ? Promise.resolve() : carregarScript('nexus.js?v=2');
   window.GPC_GARANTIR_3D = garantirHardware3D;
 
@@ -1538,7 +1538,7 @@
       if (r.audio) Voz.guardarAudio(r.texto, r.audio);
       chat.push({ papel: 'assistant', texto: r.texto, pendentes: (r.pendentes || []).map(p => Object.assign({ estado: 'aguardando' }, p)), viuTela: r.viu_tela, acoes: r.acoes || [], aprendeu: r.aprendeu || [], ts: Date.now() });
       salvarChat();
-      if ((r.aprendeu || []).length) { memoriaCache = null; }
+      if ((r.aprendeu || []).length) { memoriaCache = null; gravarSnap('memoria', null); }
       if (!porVoz && vaiFalar) Voz.falar(r.texto);
       if (pagina !== 'assistente' && !$('#voz').classList.contains('on')) aviso('assistente', r.texto, 8000);
       return r;
@@ -3038,9 +3038,9 @@
           try {
             await garantirNexus();
             const rn = await window.GPCNexus.executarComando(cx, t, { origem: 'painel_texto', delegarIa: false, tocarAudio: false }, apiNexus());
-            if (rn && !rn.nao_local) {
+            if (rn && rn.ok !== false && !rn.erro && !rn.nao_local && (rn.fala || rn.acao_painel || rn.requer_confirmacao)) {
               chat.push({ papel: 'user', texto: t, ts: Date.now() });
-              const respTxt = rn.fala || 'Comando executado.';
+              const respTxt = rn.fala || 'Pronto.';
               if (rn.mp3) Voz.guardarAudio(respTxt, rn.mp3);
               chat.push({ papel: 'assistant', texto: respTxt, ts: Date.now() });
               salvarChat(); render();
@@ -5188,7 +5188,7 @@
       const sel = memoriaSel && g.nos.find(n => n.id === memoriaSel);
       const vizinhos = sel ? g.ligacoes.filter(l => l.a === sel.id || l.b === sel.id).map(l => ({ l, n: g.nos.find(n => n.id === (l.a === sel.id ? l.b : l.a)) })).filter(x => x.n) : [];
       return `<div class="grade">
-        <section class="cartao vidro c8 rede-cartao">${cab('conexoes', 'Rede de lembranças', `<span class="chip">${g.nos.length} lembranças · ${g.ligacoes.length} conexões</span>`)}
+        <section class="cartao vidro c8 rede-cartao">${cab('conexoes', 'Rede de lembranças', `<span class="linha"><span class="chip">${g.nos.length} lembranças · ${g.ligacoes.length} conexões</span>${btn('recarregar', 'Atualizar memória', 'p r', 'data-a="memoria-recarregar"')}</span>`)}
           <div class="rede" id="rede">${g.nos.length ? '<canvas id="rede-canvas"></canvas>' : vazio('memoria', 'Ainda não aprendi nada. Converse comigo e conte sobre você.')}</div>
           <div class="legenda">${Object.entries(TIPOS_MEM).filter(([k]) => g.nos.some(n => n.tipo === k)).map(([k, v]) => `<span><i class="ponto t-${k}"></i>${v[1]}</span>`).join('')}</div></section>
         <section class="cartao vidro c4">${cab('memoria', 'Lembrança', sel ? btn('apagar', 'Esquecer esta lembrança', 'p r perigo', `data-esquecer="${esc(sel.id)}"`) : '')}
@@ -5202,7 +5202,7 @@
       </div>`;
     },
     montar() {
-      carregarMemoria(false);
+      carregarMemoria(true);
       const b = $('#mem-busca'); if (b) b.addEventListener('input', () => { memoriaBusca = b.value; const pos = b.selectionStart; render(); const nb = $('#mem-busca'); nb.focus(); nb.setSelectionRange(pos, pos); });
       const e = $('#mem-ensinar'); if (e) e.addEventListener('keydown', ev => { if (ev.key === 'Enter') ensinarMemoria(); });
       desenharRede();
@@ -5212,8 +5212,30 @@
     const i = $('#mem-ensinar'), t = i && i.value.trim(); if (!t) return;
     if (!pcLigado() || cx.demo) return erro(new Error('A memória fica no PC: ligue o PC para ensinar.'));
     i.value = ''; aviso('aprendeu', 'Guardando…');
+    try {
+      const r = await cx.pedir('memoria_ensinar', { texto: t }, { tempo: 35000 });
+      if (r && r.grafo && Array.isArray(r.grafo.nos)) {
+        memoriaCache = r.grafo;
+        gravarSnap('memoria', r.grafo);
+        if (r.aprendeu && r.aprendeu.length) {
+          const novo = r.grafo.nos.find(n => n.rotulo === r.aprendeu[0]);
+          if (novo) memoriaSel = novo.id;
+          aviso('aprendeu', 'Aprendi: ' + r.aprendeu.join(', '));
+        } else {
+          aviso('ok', 'Memória atualizada');
+        }
+        if (pagina === 'memoria') render();
+        return;
+      }
+    } catch (e) {
+      const msg = String((e && e.message) || '');
+      if (!/desconhecid/i.test(msg)) {
+        erro(e);
+        return;
+      }
+    }
     const r = await perguntarIA('Guarde na memória o que eu vou contar, ligando com o que você já sabe: ' + t, false);
-    memoriaCache = null; carregarMemoria(true);
+    memoriaCache = null; gravarSnap('memoria', null); carregarMemoria(true);
     if (r && r.aprendeu && r.aprendeu.length) aviso('aprendeu', 'Aprendi: ' + r.aprendeu.join(', '));
   }
   async function apagarMemoria() {
@@ -5229,6 +5251,7 @@
     const cv = $('#rede-canvas'); if (!cv || !memoriaCache) return;
     const g = memoriaCache, caixa = cv.parentElement, dpr = window.devicePixelRatio || 1;
     const W = caixa.clientWidth, H = caixa.clientHeight;
+    if (W < 10 || H < 10) { redeAnim = requestAnimationFrame(desenharRede); return; }
     cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
     const c = cv.getContext('2d'); c.scale(dpr, dpr);
     const css = getComputedStyle(document.documentElement), rgb = v => css.getPropertyValue(v).trim();
@@ -5236,8 +5259,9 @@
     const cores = { pessoa: ds, preferencia: rgb('--br'), rotina: rgb('--br2'), projeto: ds, lugar: rgb('--f4'), objetivo: ds, saude: rgb('--br'), trabalho: rgb('--br2'), fato: tx };
     const ant = desenharRede.pos || {};
     const nos = g.nos.map((n, i) => {
-      const a = (i / g.nos.length) * Math.PI * 2, p = ant[n.id];
-      return Object.assign({}, n, { x: p ? p.x : W / 2 + Math.cos(a) * W * .3, y: p ? p.y : H / 2 + Math.sin(a) * H * .3, vx: 0, vy: 0, r: 7 + Math.min(16, (n.forca || 1) * 1.6) });
+      const a = (i / Math.max(1, g.nos.length)) * Math.PI * 2, p = ant[n.id];
+      const raioInit = g.nos.length === 1 ? 0 : 0.3;
+      return Object.assign({}, n, { x: p ? p.x : W / 2 + Math.cos(a) * W * raioInit, y: p ? p.y : H / 2 + Math.sin(a) * H * raioInit, vx: 0, vy: 0, r: 7 + Math.min(16, (n.forca || 1) * 1.6) });
     });
     const porId = Object.fromEntries(nos.map(n => [n.id, n]));
     const ligs = g.ligacoes.filter(l => porId[l.a] && porId[l.b]);
@@ -6309,6 +6333,7 @@
         return;
       }
       case 'ensinar': return ensinarMemoria();
+      case 'memoria-recarregar': return carregarMemoria(true);
       case 'memoria-apagar-tudo': return apagarMemoria();
       case 'copiar-atalho': try { await navigator.clipboard.writeText($('#url-ligar').value); aviso('copiar', 'Copiado'); } catch (err) { $('#url-ligar').select(); } return;
       case 'demo': return alternarDemo();
