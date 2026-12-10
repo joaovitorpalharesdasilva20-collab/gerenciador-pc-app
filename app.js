@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.3.0';
+  const VERSAO = '2.10.0';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
@@ -20,7 +20,7 @@
     _scriptsCarregados.set(src, p);
     return p;
   }
-  const garantirTelaWebRTC = () => (window.TelaWebRTC && window.WebcamWebRTC) ? Promise.resolve() : carregarScript('tela_webrtc.js?v=12');
+  const garantirTelaWebRTC = () => (window.TelaWebRTC && window.WebcamWebRTC) ? Promise.resolve() : carregarScript('tela_webrtc.js?v=13');
   const garantirHardware2D = () => window.Hardware2D ? Promise.resolve() : carregarScript('hardware2d.js?v=7');
   async function garantirHardware3D() {
     if (window.Hardware3D) return;
@@ -203,9 +203,9 @@
   const ha = ts => { const s = (Date.now() - ts) / 1000; return s < 60 ? 'agora' : 'há ' + duracao(s); };
   const ehFormatoPC = () => window.GPCFormato ? window.GPCFormato.ehPC() : window.innerWidth >= 860;
   const ehFormatoCelular = () => !ehFormatoPC();
-  const btn = (ic, dica, cls, attrs) => `<button class="bt ${cls || ''}" data-dica="${esc(dica)}" aria-label="${esc(dica)}" ${attrs || ''}>${I(ic)}</button>`;
-  const btnLbl = (ic, rotulo, dica, cls, attrs) => `<button type="button" class="bt bt-icone-so bt-rot-pc ${cls || ''}" data-dica="${esc(dica || rotulo)}" aria-label="${esc(dica || rotulo)}" ${attrs || ''}>${I(ic)}<span class="pc-rotulo">${esc(rotulo || dica || '')}</span></button>`;
-  const btnRow = (ic, rotulo, dica, cls, attrs) => `<button type="button" class="bt bt-icone-so bt-row-pc ${cls || ''}" data-dica="${esc(dica || rotulo)}" aria-label="${esc(dica || rotulo)}" ${attrs || ''}>${I(ic)}<span class="pc-rotulo">${esc(rotulo || dica || '')}</span></button>`;
+  const btn = (ic, dica, cls, attrs) => `<button class="bt ${cls || ''}" data-dica="${esc(dica)}" title="${esc(dica)}" aria-label="${esc(dica)}" ${attrs || ''}>${I(ic)}</button>`;
+  const btnLbl = (ic, rotulo, dica, cls, attrs) => `<button type="button" class="bt bt-icone-so bt-rot-pc ${cls || ''}" data-dica="${esc(dica || rotulo)}" title="${esc(dica || rotulo)}" aria-label="${esc(dica || rotulo)}" ${attrs || ''}>${I(ic)}<span class="pc-rotulo">${esc(rotulo || dica || '')}</span></button>`;
+  const btnRow = (ic, rotulo, dica, cls, attrs) => `<button type="button" class="bt bt-icone-so bt-row-pc ${cls || ''}" data-dica="${esc(dica || rotulo)}" title="${esc(dica || rotulo)}" aria-label="${esc(dica || rotulo)}" ${attrs || ''}>${I(ic)}<span class="pc-rotulo">${esc(rotulo || dica || '')}</span></button>`;
   const faixaNivel = (pct, warn, crit) => pct == null ? '' : (pct >= (crit || 85) ? 'nivel-critico' : (pct >= (warn || 65) ? 'nivel-aviso' : 'nivel-ok'));
   const barra = (pct, cls) => `<div class="barra ${cls || ''}"><i data-w="${Math.max(0, Math.min(100, pct || 0))}%"></i></div>`;
   const cab = (ic, dica, direita) => `<div class="cab"><div class="titulo" data-dica="${esc(dica)}" aria-hidden="true">${I(ic)}</div><h3 class="cab-txt">${esc(dica)}</h3><div class="esp"></div>${direita || ''}</div>`;
@@ -1053,7 +1053,7 @@
         <div class="trilho-brand-wrap">
           <span class="trilho-logo-mark" aria-hidden="true">${I('nopc')}</span>
           <div class="trilho-marca pc-rotulo">
-            <div class="trilho-marca-linha"><b>NOPC</b><span class="trilho-ver">v2.9.0</span></div>
+            <div class="trilho-marca-linha"><b>NOPC</b><span class="trilho-ver">v2.10.0</span></div>
           </div>
         </div>
         <button type="button" class="trilho-colapsar" data-a="sidebar-toggle" data-dica="Recolher ou expandir menu" title="Recolher ou expandir menu" aria-label="Recolher ou expandir menu">${I('menu', 'p')}</button>
@@ -1082,7 +1082,6 @@
     const blocoEsq = ehPC
       ? `<div class="nome topo-waves-head">
           <b title="${esc(tituloPag)}">${esc(tituloPag)}</b>
-          <span class="topo-sub-waves">${esc(SUBTITULOS_PAG[pagina] || subTitulo)}</span>
         </div>`
       : `<div class="pag" data-dica="${esc(nomePagina(pagina))}" role="img" aria-label="${esc(nomePagina(pagina))}">${I(iconePagina(pagina))}</div>
         <div class="nome">
@@ -1899,7 +1898,6 @@
       return `<section class="cartao vidro c12 u-p14">
         <div class="linha sep u-mb12 u-wrap u-g8">
           <div class="linha u-g6 u-wrap">
-            <span class="chip on">${I('camera', 'p')}<b>Webcam</b></span>
             <span class="chip cam-badge-modo ${camModoFluxo === 'webrtc' ? 'on rtc' : ''}" id="cam-modo-badge">${camModoFluxo === 'webrtc' ? `${I('raio', 'p')}WebRTC 30 FPS` : `${I('conexao', 'p')}MQTT`}</span>
             <span class="chip">${esc(p.rotulo)}</span>
           </div>
@@ -1940,25 +1938,24 @@
           </div>
         </div>
         <div class="cam-acoes-mobile">
-          <button type="button" class="bt bt-icone-so ${camAuto ? 'ativo cheio' : ''}" data-a="cam-auto" data-dica="${camAuto ? 'Pausar transmissão' : 'Retomar ao vivo'}" aria-label="${camAuto ? 'Pausar transmissão' : 'Retomar ao vivo'}">${I(camAuto ? 'pausar' : 'ao_vivo')}<span class="pc-rotulo">${camAuto ? 'Pausar' : 'Ao vivo'}</span></button>
-          <button type="button" class="bt bt-icone-so ${camFlip ? 'ativo cheio' : ''}" data-a="cam-flip" data-dica="Espelhar horizontal" aria-label="Espelhar horizontal">${I('espelhar')}<span class="pc-rotulo">Espelhar</span></button>
-          <button type="button" class="bt bt-icone-so ${camZoom > 1 ? 'ativo cheio' : ''}" data-a="cam-zoom" data-dica="Zoom ${camZoom}x (toque para alternar)" aria-label="Zoom ${camZoom}x">${I('zoom')}<span class="pc-rotulo">Zoom ${camZoom}x</span></button>
-          <button type="button" class="bt bt-icone-so" data-a="cam-tela-cheia" data-dica="Abrir em Tela Cheia" aria-label="Abrir em Tela Cheia">${I('expandir')}<span class="pc-rotulo">Tela cheia</span></button>
-          <button type="button" class="bt bt-icone-so" data-a="cam-snap" data-dica="Atualizar Foto" aria-label="Atualizar Foto">${I('recarregar')}<span class="pc-rotulo">Foto</span></button>
-          <button type="button" class="bt bt-icone-so" data-a="cam-baixar" data-dica="Salvar Foto" aria-label="Salvar Foto">${I('baixar')}<span class="pc-rotulo">Salvar</span></button>
+          <button type="button" class="bt bt-icone-so ${camAuto ? 'ativo cheio' : ''}" data-a="cam-auto" data-dica="${camAuto ? 'Pausar transmissão' : 'Retomar ao vivo'}" title="${camAuto ? 'Pausar transmissão' : 'Retomar ao vivo'}" aria-label="${camAuto ? 'Pausar transmissão' : 'Retomar ao vivo'}">${I(camAuto ? 'pausar' : 'ao_vivo')}<span class="sr-only">${camAuto ? 'Pausar' : 'Ao vivo'}</span></button>
+          <button type="button" class="bt bt-icone-so ${camFlip ? 'ativo cheio' : ''}" data-a="cam-flip" data-dica="Espelhar horizontal" title="Espelhar horizontal" aria-label="Espelhar horizontal">${I('espelhar')}<span class="sr-only">Espelhar</span></button>
+          <button type="button" class="bt bt-icone-so ${camZoom > 1 ? 'ativo cheio' : ''}" data-a="cam-zoom" data-dica="Zoom ${camZoom}x (toque para alternar)" title="Zoom ${camZoom}x" aria-label="Zoom ${camZoom}x">${I('zoom')}<span class="sr-only">Zoom ${camZoom}x</span></button>
+          <button type="button" class="bt bt-icone-so" data-a="cam-tela-cheia" data-dica="Abrir em Tela Cheia" title="Abrir em Tela Cheia" aria-label="Abrir em Tela Cheia">${I('expandir')}<span class="sr-only">Tela cheia</span></button>
+          <button type="button" class="bt bt-icone-so" data-a="cam-snap" data-dica="Atualizar Foto" title="Atualizar Foto" aria-label="Atualizar Foto">${I('recarregar')}<span class="sr-only">Foto</span></button>
+          <button type="button" class="bt bt-icone-so" data-a="cam-baixar" data-dica="Salvar Foto" title="Salvar Foto" aria-label="Salvar Foto">${I('baixar')}<span class="sr-only">Salvar</span></button>
         </div>
         <div class="cam-sentinela-card ${sentinelaEst.ativo ? 'ativo' : ''}" id="cam-sentinela-card">
           <div class="sentinela-linha">
-            <button type="button" class="bt bt-icone-so ${sentinelaEst.ativo ? 'ativo cheio' : ''}" data-a="sentinela-toggle" data-dica="${sentinelaEst.ativo ? 'Sentinela: ATIVO (toque para desativar)' : 'Ativar Modo Sentinela'}" aria-label="${sentinelaEst.ativo ? 'Sentinela: ATIVO' : 'Ativar Modo Sentinela'}">${I('seguranca')}<span class="pc-rotulo">${sentinelaEst.ativo ? 'Sentinela Ativo' : 'Ativar Sentinela'}</span></button>
+            <button type="button" class="bt bt-icone-so ${sentinelaEst.ativo ? 'ativo cheio' : ''}" data-a="sentinela-toggle" data-dica="${sentinelaEst.ativo ? 'Sentinela: ATIVO (toque para desativar)' : 'Ativar Modo Sentinela'}" title="${sentinelaEst.ativo ? 'Sentinela: ATIVO' : 'Ativar Modo Sentinela'}" aria-label="${sentinelaEst.ativo ? 'Sentinela: ATIVO' : 'Ativar Modo Sentinela'}">${I('seguranca')}<span class="sr-only">${sentinelaEst.ativo ? 'Sentinela Ativo' : 'Ativar Sentinela'}</span></button>
             <div class="segmentos" role="group" aria-label="Sensibilidade do Modo Sentinela">
               <button type="button" class="bt ${sentinelaEst.sensibilidade === 'baixa' ? 'ativo' : ''}" data-sentinela-sens="baixa"><b>Baixa</b></button>
               <button type="button" class="bt ${sentinelaEst.sensibilidade === 'media' ? 'ativo' : ''}" data-sentinela-sens="media"><b>Média</b></button>
               <button type="button" class="bt ${sentinelaEst.sensibilidade === 'alta' ? 'ativo' : ''}" data-sentinela-sens="alta"><b>Alta</b></button>
             </div>
           </div>
-          <p class="suave peq u-mt8-0" id="sentinela-info-txt">${sentinelaEst.ativo ? `Vigiando movimento · foto automática no Telegram${detTxt}${ultTxt}` : `Desligado · avisa no Telegram com foto ao detectar movimento${detTxt}`}</p>
+          <p class="suave peq u-mt8-0" id="sentinela-info-txt">${sentinelaEst.ativo ? `Sentinela ativo · alerta no Telegram${detTxt}${ultTxt}` : `Sentinela desligado${detTxt}`}</p>
         </div>
-        <p class="suave peq u-mt10-0">${I('seguranca', 'p')} ${camZoom > 1 ? 'Arraste a imagem para explorar os cantos em Zoom 2x · ' : ''}WebRTC 30 FPS automático com fallback MQTT criptografado.</p>
       </section>`;
     },
     montar() {
@@ -2136,22 +2133,20 @@
         <section class="cartao vidro c12 gpc-u-c74152">
           <div class="linha gpc-u-aff2cb">
             <div class="linha gpc-u-f17001">
-              <span class="chip on">${I('camera', 'p')}<b>Webcam ao Vivo</b></span>
-              <span class="chip ${camFullHD ? 'on' : ''} u-bold">${camFullHD ? 'Full HD 1080p' : 'HD 720p'}</span>
-              <span class="suave peq">Verificação visual do computador e ambiente</span>
+              <span class="chip on">${I('camera', 'p')}<b>${camFullHD ? '1080p' : '720p'}</b></span>
             </div>
             <div class="linha gpc-u-920aa3">
-              <button type="button" class="bt bt-icone-so ${camFullHD ? 'ativo cheio' : ''}" data-a="cam-fullhd" data-dica="${camFullHD ? 'Full HD 1080p (toque p/ HD)' : 'Ativar Full HD 1080p'}" aria-label="Alternar Full HD">
+              <button type="button" class="bt bt-icone-so ${camFullHD ? 'ativo cheio' : ''}" data-a="cam-fullhd" data-dica="${camFullHD ? 'Full HD 1080p (toque p/ HD)' : 'Ativar Full HD 1080p'}" title="${camFullHD ? 'Full HD 1080p' : 'HD 720p'}" aria-label="Alternar Full HD">
                 ${I('expandir')}
               </button>
-              <button type="button" class="bt bt-icone-so" data-a="cam-tela-cheia" data-dica="Abrir câmera em tela cheia Full HD" aria-label="Tela Cheia">
+              <button type="button" class="bt bt-icone-so" data-a="cam-tela-cheia" data-dica="Abrir câmera em tela cheia" title="Tela cheia" aria-label="Tela Cheia">
                 ${I('ver_tela')}
               </button>
-              ${btn('recarregar', 'Atualizar Foto', '', 'data-a="cam-snap"')}
-              <button type="button" class="bt bt-icone-so ${camAuto ? 'ativo cheio' : ''}" data-a="cam-auto" data-dica="${camAuto ? 'Pausar transmissão da webcam' : 'Retomar ao vivo'}" aria-label="${camAuto ? 'Pausar webcam' : 'Ao vivo'}">
+              ${btn('recarregar', 'Atualizar Foto', 'bt-icone-so', 'data-a="cam-snap"')}
+              <button type="button" class="bt bt-icone-so ${camAuto ? 'ativo cheio' : ''}" data-a="cam-auto" data-dica="${camAuto ? 'Pausar transmissão' : 'Retomar ao vivo'}" title="${camAuto ? 'Pausar' : 'Ao vivo'}" aria-label="${camAuto ? 'Pausar webcam' : 'Ao vivo'}">
                 ${I(camAuto ? 'pausar' : 'ao_vivo')}
               </button>
-              <button type="button" class="bt bt-icone-so" data-a="cam-fechar" data-dica="Ocultar webcam" aria-label="Ocultar webcam">${I('cancelar')}</button>
+              <button type="button" class="bt bt-icone-so" data-a="cam-fechar" data-dica="Ocultar webcam" title="Ocultar webcam" aria-label="Ocultar webcam">${I('cancelar')}</button>
             </div>
           </div>
           <div class="painel-cam gpc-u-74fa97" id="box-cam-inicio" data-a="cam-tela-cheia" aria-label="Toque para abrir a webcam em tela cheia">
@@ -2176,13 +2171,12 @@
         <section class="cartao vidro c12 heroi waves-deck">
           <div class="waves-deck-topo">
             <div class="waves-deck-esq">
-              <button type="button" class="waves-orbe-mini ${cls}" data-a="orbe" aria-label="${esc(rotulo)}" data-dica="${on ? 'Opções de energia' : 'Ligar o PC'}">${I(ic, 'p')}</button>
+              <button type="button" class="waves-orbe-mini ${cls}" data-a="orbe" aria-label="${esc(rotulo)}" title="${on ? 'Opções de energia' : 'Ligar o PC'}" data-dica="${on ? 'Opções de energia' : 'Ligar o PC'}">${I(ic, 'p')}</button>
               <span class="waves-est-lbl">${esc(rotulo)}</span>
               <span class="waves-pill-status ${cls}"><i class="status-ponto ${clsPonto}" aria-hidden="true"></i><span data-live="uptime">${esc(subt || rotulo)}</span></span>
-              <span class="chip" data-dica="Conexão segura">${I('seguranca', 'p')}${cx && cx.demo ? 'demo' : 'AES-256'}</span>
               <span class="chip" data-dica="Ponte de ligação">${I('ponte', 'p')}${espOnline() ? 'online' : 'offline'}</span>
               ${rr && rr.bateria ? `<span class="chip" data-dica="Bateria">${I('bateria', 'p')}${rr.bateria.pct}%</span>` : ''}
-              ${on ? `<button type="button" class="chip chip-icone-so ${camAtiva ? 'on' : ''} gpc-u-74fa97" data-a="cam-toggle" data-dica="Abrir ou ocultar Webcam" aria-label="Abrir ou ocultar Webcam">${I('camera', 'p')}</button>` : ''}
+              ${on ? `<button type="button" class="chip chip-icone-so ${camAtiva ? 'on' : ''} gpc-u-74fa97" data-a="cam-toggle" title="Abrir ou ocultar Webcam" data-dica="Abrir ou ocultar Webcam" aria-label="Abrir ou ocultar Webcam">${I('camera', 'p')}</button>` : ''}
             </div>
             ${on
               ? `<button type="button" class="bt cheio waves-cta-pri" data-ir="tela" aria-label="Abrir Tela 60 FPS">${I('raio', 'p')}<span>Abrir Tela</span></button>`
@@ -2194,10 +2188,10 @@
               ${acoes}
               <span class="waves-vsep" aria-hidden="true"></span>
               <div class="atalhos-polegar">
-                <button type="button" class="atalho-pol icone-so" data-ir="tela" data-dica="Tela 60 FPS" aria-label="Tela 60 FPS">${I('tela')}<span class="pc-rotulo">Tela 60fps</span></button>
-                <button type="button" class="atalho-pol icone-so" data-ir="mouse" data-dica="Mouse e Teclado" aria-label="Mouse e Teclado">${I('mouse')}<span class="pc-rotulo">Mouse</span></button>
-                <button type="button" class="atalho-pol icone-so" data-ir="webcam" data-dica="Webcam ao Vivo" aria-label="Webcam ao Vivo">${I('camera')}<span class="pc-rotulo">Webcam</span></button>
-                <button type="button" class="atalho-pol icone-so" data-a="ir-setup-3d" data-dica="Setup 3D do PC" aria-label="Setup 3D do PC">${I('saude')}<span class="pc-rotulo">Setup 3D</span></button>
+                <button type="button" class="atalho-pol icone-so" data-ir="tela" title="Tela 60 FPS" data-dica="Tela 60 FPS" aria-label="Tela 60 FPS">${I('tela')}<span class="pc-rotulo">Tela 60fps</span></button>
+                <button type="button" class="atalho-pol icone-so" data-ir="mouse" title="Mouse e Teclado" data-dica="Mouse e Teclado" aria-label="Mouse e Teclado">${I('mouse')}<span class="pc-rotulo">Mouse</span></button>
+                <button type="button" class="atalho-pol icone-so" data-ir="webcam" title="Webcam ao Vivo" data-dica="Webcam ao Vivo" aria-label="Webcam ao Vivo">${I('camera')}<span class="pc-rotulo">Webcam</span></button>
+                <button type="button" class="atalho-pol icone-so" data-a="ir-setup-3d" title="Setup 3D do PC" data-dica="Setup 3D do PC" aria-label="Setup 3D do PC">${I('saude')}<span class="pc-rotulo">Setup 3D</span></button>
               </div>
             </div>
           </div>
@@ -2510,7 +2504,7 @@
       const a = cache.arm;
       if (!a) return skeleton('arm');
       const clsPart = a.particoes.length === 1 ? 'c12' : 'c6';
-      const parts = a.particoes.map(p => `<section class="cartao vidro ${clsPart}">${cab('disco', 'Unidade ' + p.unidade, `<b class="u-fs-lg">${esc(p.unidade.replace(/\\$/, ''))}</b>`)}
+      const parts = a.particoes.map(p => `<section class="cartao vidro ${clsPart}">${cab('disco', 'Unidade ' + p.unidade.replace(/\\$/, ''))}
         <div class="linha sep"><div class="num">${n1(p.pct)}<small>%</small></div><span class="suave">${bytes(p.livre)} livres de ${bytes(p.total)}</span></div>
         <div class="u-mt10">${barra(p.pct)}</div>${p.pct >= 85 ? `<div class="linha peq u-mt10">${I('alerta', 'p')}Pouco espaço livre</div>` : ''}</section>`).join('');
       const pd = pastaDados;
@@ -2972,8 +2966,8 @@
             <span class="suave peq">${esc((cx && cx.estado && cx.estado.ip) || 'Remoto')}</span>
           </div>
           <div class="mouse-cab-acoes">
-            <button class="bt bt-icone-so cheio" data-ir="tela" type="button" data-dica="Abrir Tela Remota" aria-label="Abrir Tela Remota">${I('tela')}</button>
-            <button class="bt bt-icone-so" id="btn-visao" type="button" data-dica="Gestos Espaciais Tony Stark (Webcam 21 pontos)" aria-label="Gestos Espaciais Tony Stark">${I('camera')}</button>
+            <button class="bt bt-icone-so cheio" data-ir="tela" type="button" title="Abrir Tela Remota" data-dica="Abrir Tela Remota" aria-label="Abrir Tela Remota">${I('tela')}</button>
+            <button class="bt bt-icone-so" id="btn-visao" type="button" title="Gestos Espaciais (Webcam)" data-dica="Gestos Espaciais (Webcam)" aria-label="Gestos Espaciais">${I('camera')}</button>
             <label class="mouse-sens-box" for="mouse-sens" data-dica="Sensibilidade do cursor">
               ${I('mouse', 'p')}
               <select id="mouse-sens" aria-label="Sensibilidade do cursor">
@@ -2988,8 +2982,7 @@
         <div class="trackpad-area" id="trackpad">
           <div class="trackpad-centro">
             ${I('mouse')}
-            <b class="u-fs-base">Deslize para mover o cursor do PC</b>
-            <span class="suave peq">1 dedo move e clica · 2 dedos rolam ou dão zoom</span>
+            <span class="suave peq">1 dedo move · 2 dedos rolam</span>
           </div>
           <div id="trackpad-scroll-badge" class="trackpad-scroll-badge u-hide">
             <span class="gpc-u-cff2ec" id="trackpad-scroll-icone">↕</span>
@@ -3440,9 +3433,8 @@
           </div></section>
         <section class="cartao vidro c12">${cab('site', 'Abrir site no PC')}
           <form class="linha" id="form-site"><div class="campo u-f1">${I('site', 'p')}<input id="site" type="url" inputmode="url" placeholder="youtube.com" aria-label="Endereço"></div>${btn('abrir', 'Abrir no PC', '', 'type="submit"' + (on ? '' : ' disabled'))}</form></section>
-        <section class="cartao vidro c12">${cab('hardware', 'Google Chrome Remote Desktop (Área de Trabalho Remota)', `<span class="chip on">60 FPS</span>`)}
+        <section class="cartao vidro c12">${cab('hardware', 'Chrome Remote Desktop', `<span class="chip">60 FPS</span>`)}
           <div class="linha gpc-u-813db3">
-            <span class="suave peq">Controle o PC pelo Google com áudio e vídeo fluidos em tempo real. O Windows é destrancado automaticamente.</span>
             <div class="linha u-g8">
               ${btn('hardware', 'Abrir Remote Desktop', '', 'data-a="abrir-google-remote"' + (on ? '' : ' disabled'))}
               ${btn('recarregar', 'Reiniciar Serviço Google', '', 'data-a="reiniciar-google-remote"' + (on ? '' : ' disabled'))}
@@ -3453,7 +3445,7 @@
             <div class="meio"><b>${esc(j.titulo)}</b><span>${esc(j.programa || '')}${j.minimizada ? ' · minimizada' : ''}${j.titulo === janelasPC.ativa ? ' · na frente' : ''}</span></div>
             ${btn('abrir', 'Trazer para frente', 'p r', `data-jan="focar" data-jan-i="${i}"`)}${btn('minimizar', 'Minimizar', 'p r', `data-jan="minimizar" data-jan-i="${i}"`)}${btn('fechar_janela', 'Fechar', 'p r perigo', `data-jan="fechar" data-jan-i="${i}"`)}</div>`).join('') || vazio('janela', 'Nenhuma janela aberta')}</div></section>
         <section class="cartao vidro c6">${cab('teclado', 'Escrever no PC')}
-          <div class="col"><span class="suave peq">Escreve na janela que está na frente do PC (ou traga uma janela para frente na lista ao lado).</span>
+          <div class="col">
           <textarea class="campo" id="digitar-txt" rows="3" placeholder="Texto para escrever no PC" aria-label="Texto para escrever no PC"></textarea>
           <div class="linha gpc-u-4578ea">${btnRow('teclado', 'Escrever', 'Escrever no PC', '', 'data-a="digitar"' + (on ? '' : ' disabled'))}${btnRow('enviar', 'Enviar', 'Escrever e enviar (Enter)', 'cheio', 'data-a="digitar-enviar"' + (on ? '' : ' disabled'))}</div></div></section>
         ${htmlCardBrilhoVolume(true)}
@@ -3824,7 +3816,7 @@
         acao: 'Próxima aba / aba anterior (ou slides).',
       },
       {
-        icone: '✌️↕️',
+        icone: '✌️',
         titulo: 'Rolagem Suave (Scroll)',
         como: 'Com os mesmos 2 dedos levantados, mova a mão para cima ↑ ou para baixo ↓ sem correr.',
         acao: 'Rola a página verticalmente com precisão.',
@@ -3859,7 +3851,7 @@
     let timerSlider = null;
 
     const limparTimer = () => {
-      if (timerPreview) { clearInterval(timerPreview); timerPreview = null; }
+      if (timerPreview) { clearTimeout(timerPreview); timerPreview = null; }
       if (timerSlider) { clearTimeout(timerSlider); timerSlider = null; }
     };
 
@@ -3894,10 +3886,14 @@
       const zonaPct = Math.round(Number(cfg.zona_ativa_y_max || 0.88) * 100);
       const sensVol = Number(cfg.sensibilidade_volume || 1.0);
 
+      const dToggle = st.ativo ? 'Desligar Gestos' : 'Ativar Gestos';
+      const dDormir = dormindo ? 'Acordar Gestos' : 'Pausar Gestos';
+      const dLab = previewAtivo ? 'Ocultar Lab 21 pts' : 'Abrir Lab 21 pts';
+
       return `
         <div class="linha sep u-mb12">
-          <span class="linha u-g8">${I('camera', 'g')}<div class="col u-g4"><h3 class="u-m0">Gestos Espaciais · Stark</h3><span class="suave peq" id="gst-subtitulo">LIVE_STREAM · ${modo1 ? '1 mão (alta precisão)' : '2 mãos'} · Baixa luz · Ctrl+Alt+G</span></div></span>
-          <button type="button" class="bt p r" data-folha="nao" aria-label="Fechar">✕</button>
+          <span class="linha u-g8">${I('camera', 'g')}<div class="col u-g4"><h3 class="u-m0">Gestos · Stark</h3><span class="suave peq" id="gst-subtitulo">${modo1 ? '1 mão' : '2 mãos'} · Ctrl+Alt+G</span></div></span>
+          <button type="button" class="bt p r" data-folha="nao" title="Fechar" aria-label="Fechar">${I('cancelar', 'p')}</button>
         </div>
         <div class="col u-g10">
           <div class="linha sep u-box-card u-wrap u-g10">
@@ -3905,16 +3901,16 @@
               <div class="linha u-g6 u-wrap">
                 <span class="chip ${st.ativo ? 'on' : ''}" id="gst-chip-est">${st.ativo ? esc(String(st.estado || 'armado').toUpperCase()) : 'DESLIGADO'}</span>
                 <span class="chip" id="gst-chip-fps">${st.ativo ? `${st.fps || 0}/${st.fps_alvo || 30} FPS · ${st.maos || 0}/${modo1 ? 1 : 2} mão` : 'Câmera livre'}</span>
-                <span class="chip gst-chip-luz" id="gst-chip-luz" data-disp="${st.baixa_luz_ativa ? 'inline-flex' : 'none'}">🌙 Baixa luz+</span>
+                <span class="chip gst-chip-luz" id="gst-chip-luz" data-disp="${st.baixa_luz_ativa ? 'inline-flex' : 'none'}">Baixa luz</span>
                 <span class="chip gst-chip-call" id="gst-chip-call" data-disp="${st.call_ativa_app ? 'inline-flex' : 'none'}">${st.call_ativa_app ? `Call: ${esc(st.call_ativa_app)}` : ''}</span>
               </div>
-              <span class="suave peq" id="gst-txt-ultimo">${esc(st.ultimo_gesto || 'Ative para comandar abas, janelas, volume e mídia com 1 mão')}</span>
+              <span class="suave peq" id="gst-txt-ultimo">${esc(st.ultimo_gesto || 'Pronto')}</span>
               <span class="peq gst-dica-live" id="gst-txt-dica" data-disp="${st.ativo && st.dica ? 'block' : 'none'}">${esc(st.dica || '')}</span>
             </div>
-            <div class="linha u-g8 u-wrap">
-              <button type="button" class="bt ${st.ativo ? 'perigo' : 'cheio'} u-px14" id="gst-bt-toggle">${I(st.ativo ? 'pausar' : 'play', 'p')}<span>${st.ativo ? 'Desligar' : 'Ativar Gestos'}</span></button>
-              <button type="button" class="bt ${dormindo ? 'cheio' : ''} gpc-u-b9a328" id="gst-bt-dormir" ${st.ativo ? '' : 'disabled'}><span>${dormindo ? '☀️ Acordar' : '🌙 Pausar'}</span></button>
-              <button type="button" class="bt ${previewAtivo ? 'ativo cheio' : ''} gpc-u-b9a328" id="gst-bt-lab" ${st.ativo ? '' : 'disabled'}>${I('ver_tela', 'p')}<span>Lab 21 pts</span></button>
+            <div class="linha u-g8 u-wrap gst-acoes-ico">
+              <button type="button" class="bt bt-icone-so ${st.ativo ? 'perigo' : 'cheio'}" id="gst-bt-toggle" data-dica="${dToggle}" title="${dToggle}" aria-label="${dToggle}">${I(st.ativo ? 'pausar' : 'play')}<span class="sr-only">${dToggle}</span></button>
+              <button type="button" class="bt bt-icone-so ${dormindo ? 'cheio' : ''}" id="gst-bt-dormir" data-dica="${dDormir}" title="${dDormir}" aria-label="${dDormir}" ${st.ativo ? '' : 'disabled'}>${I(dormindo ? 'energia' : 'suspender')}<span class="sr-only">${dDormir}</span></button>
+              <button type="button" class="bt bt-icone-so ${previewAtivo ? 'ativo cheio' : ''}" id="gst-bt-lab" data-dica="${dLab}" title="${dLab}" aria-label="${dLab}" ${st.ativo ? '' : 'disabled'}>${I('ver_tela')}<span class="sr-only">${dLab}</span></button>
             </div>
           </div>
 
@@ -3922,15 +3918,15 @@
             <img class="gpc-u-fb5eea" id="gst-preview-img" alt="Laboratório Esqueleto 21 pontos">
           </div>
 
-          <details class="gpc-disclosure gst-guia" open>
-            <summary>📖 Como fazer cada gesto passo a passo (1 mão)</summary>
+          <details class="gpc-disclosure gst-guia">
+            <summary>Guia de gestos (1 mão)</summary>
             <div class="col gpc-u-134915">
               <div class="gst-dicas-ouro">
-                <b>Dicas de ouro para reconhecer sua mão de primeira:</b>
-                <span>1) Use <b>apenas 1 mão</b> (qualquer uma) entre <b>40 cm e 1,5 m</b> da webcam.</span>
-                <span>2) Mantenha a mão <b>acima da linha azul</b> do Lab 21 pts, com a <b>palma virada para a lente</b>.</span>
-                <span>3) Se estiver em <b>DORMINDO</b>, clique em <b>☀️ Acordar</b> acima ou segure o <b>punho fechado por 0,8s</b>.</span>
-                <span>4) Para usar abas, scroll, volume e mídia, mantenha o <b>Modo Air Mouse desligado</b> (ou alterne na hora com 🤙).</span>
+                <b>Boas práticas:</b>
+                <span>1) Use <b>1 mão</b> entre <b>40 cm e 1,5 m</b> com a palma voltada para a lente.</span>
+                <span>2) Mantenha a mão acima da linha guia do Lab 21 pts.</span>
+                <span>3) Em <b>DORMINDO</b>, segure o <b>punho fechado por 0,8s</b> ou use o botão de acordar.</span>
+                <span>4) Para abas, scroll e volume, deixe o <b>Air Mouse</b> desligado (ou alterne no ar).</span>
               </div>
               <div class="gst-guia-grid">${cardsGuia}</div>
             </div>
@@ -3981,7 +3977,7 @@
         const btT = raizF.querySelector('#gst-bt-toggle');
         const btD = raizF.querySelector('#gst-bt-dormir');
         const btL = raizF.querySelector('#gst-bt-lab');
-        if (sub) sub.textContent = `LIVE_STREAM · ${modo1 ? '1 mão (alta precisão)' : '2 mãos'} · Baixa luz · Ctrl+Alt+G`;
+        if (sub) sub.textContent = `${modo1 ? '1 mão' : '2 mãos'} · Ctrl+Alt+G`;
         if (chipE) { chipE.textContent = st.ativo ? String(st.estado || 'armado').toUpperCase() : 'DESLIGADO'; chipE.classList.toggle('on', !!st.ativo && !dormindo); }
         if (chipF) chipF.textContent = st.ativo ? `${st.fps || 0}/${st.fps_alvo || 30} FPS · ${st.maos || 0}/${modo1 ? 1 : 2} mão` : 'Câmera livre';
         if (chipL) chipL.style.display = st.baixa_luz_ativa ? 'inline-flex' : 'none';
@@ -3995,15 +3991,31 @@
           txtD.textContent = st.dica || '';
         }
         if (btT) {
-          btT.className = 'bt ' + (st.ativo ? 'perigo' : 'cheio');
-          btT.innerHTML = `${I(st.ativo ? 'pausar' : 'play', 'p')}<span>${st.ativo ? 'Desligar' : 'Ativar Gestos'}</span>`;
+          const dT = st.ativo ? 'Desligar Gestos' : 'Ativar Gestos';
+          btT.className = 'bt bt-icone-so ' + (st.ativo ? 'perigo' : 'cheio');
+          btT.setAttribute('data-dica', dT);
+          btT.setAttribute('title', dT);
+          btT.setAttribute('aria-label', dT);
+          btT.innerHTML = `${I(st.ativo ? 'pausar' : 'play')}<span class="sr-only">${dT}</span>`;
         }
         if (btD) {
+          const dD = dormindo ? 'Acordar Gestos' : 'Pausar Gestos';
           btD.disabled = !st.ativo;
-          btD.className = 'bt ' + (dormindo ? 'cheio' : '');
-          btD.innerHTML = `<span>${dormindo ? '☀️ Acordar' : '🌙 Pausar'}</span>`;
+          btD.className = 'bt bt-icone-so ' + (dormindo ? 'cheio' : '');
+          btD.setAttribute('data-dica', dD);
+          btD.setAttribute('title', dD);
+          btD.setAttribute('aria-label', dD);
+          btD.innerHTML = `${I(dormindo ? 'energia' : 'suspender')}<span class="sr-only">${dD}</span>`;
         }
-        if (btL) { btL.disabled = !st.ativo; btL.classList.toggle('ativo', previewAtivo); btL.classList.toggle('cheio', previewAtivo); }
+        if (btL) {
+          const dL = previewAtivo ? 'Ocultar Lab 21 pts' : 'Abrir Lab 21 pts';
+          btL.disabled = !st.ativo;
+          btL.classList.toggle('ativo', previewAtivo);
+          btL.classList.toggle('cheio', previewAtivo);
+          btL.setAttribute('data-dica', dL);
+          btL.setAttribute('title', dL);
+          btL.setAttribute('aria-label', dL);
+        }
         raizF.querySelectorAll('[data-gst-2maos]').forEach(el => { el.style.display = modo1 ? 'none' : ''; });
         if (typeof aoMudarEstado === 'function') aoMudarEstado(!!st.ativo);
       };
@@ -4047,15 +4059,25 @@
 
       const iniciarPollPreview = () => {
         limparTimer();
-        timerPreview = setInterval(async () => {
+        const cicloSerial = async () => {
           if (!document.body.contains(raizF) || !previewAtivo || !st.ativo) { limparTimer(); return; }
+          if (document.hidden) {
+            timerPreview = setTimeout(cicloSerial, 400);
+            return;
+          }
           try {
-            const p = await pedirG('gestos_preview', {}, 3500);
+            const p = await pedirG('gestos_preview', {}, 3000);
+            if (!document.body.contains(raizF) || !previewAtivo || !st.ativo) { limparTimer(); return; }
             if (p && p.status) { st = p.status; atualizarUI(); }
             const img = raizF.querySelector('#gst-preview-img');
             if (img && p && p.jpeg) img.src = 'data:image/jpeg;base64,' + p.jpeg;
           } catch (_) {}
-        }, 160);
+          if (document.body.contains(raizF) && previewAtivo && st.ativo) {
+            const pausaMs = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') ? 110 : 260;
+            timerPreview = setTimeout(cicloSerial, pausaMs);
+          }
+        };
+        cicloSerial();
       };
 
       const btToggle = raizF.querySelector('#gst-bt-toggle');
@@ -4525,8 +4547,8 @@
     html() {
       if (!pcLigado() && !relatorio && !(cx && cx.demo)) return offline();
       const seg = `<div class="segmentos nao-imprimir u-mb12" role="tablist">
-        <button type="button" class="bt ${relatorioAba === 'setup' ? 'ativo' : ''}" data-rel-aba="setup"><b>🖥️ Meu Setup & Links</b></button>
-        <button type="button" class="bt ${relatorioAba === 'saude' ? 'ativo' : ''}" data-rel-aba="saude"><b>📊 Relatório de Saúde</b></button>
+        <button type="button" class="bt ${relatorioAba === 'setup' ? 'ativo' : ''}" data-rel-aba="setup"><b>Meu Setup &amp; Links</b></button>
+        <button type="button" class="bt ${relatorioAba === 'saude' ? 'ativo' : ''}" data-rel-aba="saude"><b>Relatório de Saúde</b></button>
       </div>`;
       if (relatorioAba === 'setup') return seg + htmlMeuSetupLinks();
       if (!relatorio) return seg + `<section class="cartao vidro"><div class="vazio">${I('relatorio', 'gg')}<span>Relatório completo da saúde, discos e programas.</span>${btn('relatorio', 'Gerar relatório', 'g cheio r', 'data-a="gerar-relatorio"')}</div></section>`;
@@ -4707,18 +4729,16 @@
           ${vozes.length ? `<div class="campo u-mt8">${I('conversa', 'p')}<select id="voz-nome" aria-label="Voz">${['<option value="">Automática</option>'].concat(vozes.map(v => `<option ${v.name === prefs.vozNome ? 'selected' : ''}>${esc(v.name)}</option>`)).join('')}</select>${btn('play', 'Testar voz', 'p r', 'type="button" data-a="testar-voz"')}</div>` : ''}
           ${!Voz.suportaOuvir ? `<div class="linha peq suave u-mt10">${I('info', 'p')}Este navegador não reconhece voz. Use o microfone do teclado para ditar.</div>` : ''}</section>
         ${cartaoIA()}${cartaoFerramentas()}${cartaoAparencia()}${cartaoTrava()}${cartaoAvisos()}${cartaoPonte()}${cartaoAtualizacao()}
-        <section class="cartao vidro c12">${cab('celular', 'Guias e Atalhos de Voz')}
+        <section class="cartao vidro c12">${cab('celular', 'Guias e Atalhos')}
           <details class="gpc-disclosure">
-            <summary>📲 Como instalar como App (iPhone, Android e PC)</summary>
-            <div class="col peq u-py8"><div class="linha">${I('celular', 'p')}<b>iPhone</b></div><span class="suave">No Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início".</span>
-            <div class="linha">${I('celular', 'p')}<b>Android</b></div><span class="suave">No Chrome, toque no menu ⋮ e depois em "Instalar app".</span>
-            <div class="linha">${I('ajustes', 'p')}<b>PC</b></div><span class="suave">No Chrome ou Edge, clique no ícone de instalar na barra de endereço.</span></div>
+            <summary>Instalar como App (iPhone, Android e PC)</summary>
+            <div class="col peq u-py8"><div class="linha">${I('celular', 'p')}<b>iPhone</b></div><span class="suave">Safari → Compartilhar → Adicionar à Tela de Início.</span>
+            <div class="linha">${I('celular', 'p')}<b>Android</b></div><span class="suave">Chrome → Menu ⋮ → Instalar app.</span>
+            <div class="linha">${I('ajustes', 'p')}<b>PC</b></div><span class="suave">Chrome/Edge → ícone de instalar na barra de endereço.</span></div>
           </details>
           <details class="gpc-disclosure">
-            <summary>🎙️ Atalho Siri / Google Assistente (Ligar por voz)</summary>
-            <div class="col peq u-py8"><span class="suave">Para dizer "E aí Siri, ligar máquina" ou criar uma rotina no Google Assistente, use este endereço na ação "Abrir URL":</span>
-            <div class="campo"><input readonly value="${esc(base)}?cmd=ligar" id="url-ligar" class="mono-val" aria-label="Endereço do atalho">${btn('copiar', 'Copiar', 'p r', 'data-a="copiar-atalho"')}</div>
-            <span class="suave">No Android, segure o ícone do app instalado: o atalho "Ligar o PC" aparece no menu.</span></div>
+            <summary>Atalho Siri / Google Assistente (Ligar por voz)</summary>
+            <div class="col peq u-py8"><div class="campo"><input readonly value="${esc(base)}?cmd=ligar" id="url-ligar" class="mono-val" aria-label="Endereço do atalho">${btn('copiar', 'Copiar', 'p r', 'data-a="copiar-atalho"')}</div></div>
           </details>
         </section>
         <section class="cartao vidro c12"><div class="linha sep"><span class="linha suave">${I('seguranca')}Gerenciador PC ${VERSAO} · criptografia ponta a ponta AES-256-GCM</span>${btn('demo', cx && cx.demo ? 'Sair da demonstração' : 'Demonstração', cx && cx.demo ? 'ativo' : '', 'data-a="demo"')}</div></section>
@@ -4738,7 +4758,7 @@
   function cartaoIA() {
     const tem = infoPC && infoPC.ia;
     return `<section class="cartao vidro c6">${cab('assistente', 'Inteligência do assistente', `<span class="chip">${I(tem ? 'ok' : 'alerta', 'p')}${tem ? 'ativa' : 'sem chave'}</span>`)}
-      <div class="col peq"><span class="suave">O assistente usa o Claude (Anthropic) para conversar, aprender e agir no PC. A chave fica guardada só no PC.</span>
+      <div class="col peq">
       <div class="campo"><input id="ia-chave" type="password" autocomplete="off" placeholder="${tem ? 'Chave salva (cole outra para trocar)' : 'Cole a chave (sk-ant-…) de console.anthropic.com'}" aria-label="Chave da API da Anthropic">
         ${btn('confirmar', 'Salvar a chave no PC', 'p r', 'data-a="ia-chave"' + (pcLigado() && cx && !cx.demo ? '' : ' disabled'))}</div></div></section>`;
   }
@@ -4757,7 +4777,6 @@
     return `<section class="cartao vidro c6">${cab('ajustes', 'Ferramentas do Painel', btn('ajustes', 'Personalizar', 'p r', 'data-a="personalizar-ferramentas"'))}
       <div class="col peq">
         <div class="linha sep"><span class="suave">Ferramentas ativas</span><b>${visiveis} de ${TODAS_FERRAMENTAS.length}</b></div>
-        <span class="suave u-mt4">Oculte ferramentas que você não usa para deixar o painel limpo e minimalista.</span>
         <div class="linha gpc-u-cf1807">
           ${TODAS_FERRAMENTAS.map(f => {
             const vis = !ocultas.includes(f.id);
@@ -5031,7 +5050,7 @@
         <section class="cartao vidro c4">${cab('memoria', 'Lembrança', sel ? btn('apagar', 'Esquecer esta lembrança', 'p r perigo', `data-esquecer="${esc(sel.id)}"`) : '')}
           ${sel ? `<div class="col"><b class="u-fs-lg">${esc(sel.rotulo)}</b><span class="suave">${esc((TIPOS_MEM[sel.tipo] || ['', 'Outros'])[1])} · força ${Math.round(sel.forca || 1)}</span><div>${esc(sel.texto)}</div>
             ${vizinhos.length ? `<h4 class="sub">${I('conexoes', 'p')}Conexões</h4><div class="col">${vizinhos.sort((a, b) => b.l.peso - a.l.peso).map(x => `<button class="item toque gpc-u-a095d4" data-mem="${esc(x.n.id)}"><div class="meio"><b>${esc(x.n.rotulo)}</b><span>${esc(!x.l.rel || x.l.rel === 'associado' ? 'aparecem juntos' : x.l.a === sel.id ? sel.rotulo + ' ' + x.l.rel + ' ' + x.n.rotulo : x.n.rotulo + ' ' + x.l.rel + ' ' + sel.rotulo)}</span></div>${barra(Math.min(100, x.l.peso * 10), 'fina')}</button>`).join('')}</div>` : ''}</div>`
-            : `<div class="suave">Toque num ponto da rede para ver o que eu sei. Quanto maior o ponto e mais grossa a linha, mais forte é a lembrança.</div>`}
+            : `<div class="suave peq">Toque em um nó da rede para inspecionar conexões.</div>`}
           <div class="col u-mt14"><div class="campo"><input id="mem-ensinar" placeholder="Me ensine algo sobre você…" aria-label="Ensinar algo">${btn('enviar', 'Ensinar', 'p r cheio', 'data-a="ensinar"')}</div></div></section>
         <section class="cartao vidro c12">${cab('buscar', 'Todas as lembranças', btn('lixeira', 'Apagar toda a memória', 'p r perigo', 'data-a="memoria-apagar-tudo"' + (g.nos.length ? '' : ' disabled')))}
           <div class="campo u-mb10"><input id="mem-busca" value="${esc(memoriaBusca)}" placeholder="Buscar" aria-label="Buscar lembrança"></div>

@@ -5035,9 +5035,20 @@ html[data-modo="claro"][data-formato="pc"] #trilho .nav.ativo {
   }
 }
 
-/* --- Guia visual passo a passo de Gestos Stark (1 mão) --- */
+/* --- Guia visual passo a passo de Gestos Stark (1 mão) — superfície unificada ao fundo --- */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 .gst-dica-live {
-  color: var(--cor-info-suave);
+  color: var(--branco-80);
   font-weight: 600;
   line-height: 1.35;
 }
@@ -5047,8 +5058,8 @@ html[data-modo="claro"][data-formato="pc"] #trilho .nav.ativo {
   gap: 4px;
   padding: 10px 12px;
   border-radius: var(--raio-p);
-  background: var(--cor-info-bg);
-  border: 1px solid var(--cor-info-bg-forte);
+  background: var(--marinho-0);
+  border: 1px solid var(--borda);
   font-size: var(--fs-xs);
   line-height: 1.4;
 }
@@ -5071,7 +5082,7 @@ html[data-modo="claro"][data-formato="pc"] #trilho .nav.ativo {
   gap: 4px;
   padding: 10px 11px;
   border-radius: var(--raio-p);
-  background: var(--branco-05);
+  background: var(--marinho-0);
   border: 1px solid var(--borda);
   min-width: 0;
 }
@@ -5089,12 +5100,12 @@ html[data-modo="claro"][data-formato="pc"] #trilho .nav.ativo {
 .gst-guia-como {
   margin: 0;
   font-size: var(--fs-xs);
-  color: var(--branco-75);
+  color: var(--branco-80);
   line-height: 1.38;
 }
 .gst-guia-acao {
   font-size: var(--fs-xs);
-  color: var(--cor-info-suave);
+  color: var(--branco-60);
   font-weight: 600;
   line-height: 1.32;
 }
@@ -5181,9 +5192,9 @@ html[data-modo="claro"][data-formato="pc"] #trilho .nav.ativo {
 .u-pad-chip { padding: 1px 6px; font-size: var(--fs-2xs); }
 .u-lh145 { line-height: 1.45; }
 .u-col-gap { display: flex; flex-direction: column; gap: 6px; }
-.u-box-card { padding: 12px; border-radius: var(--raio-m); background: var(--branco-05); border: 1px solid var(--borda); }
-.u-box-card-sm { padding: 8px 12px; border-radius: var(--raio-m); background: var(--branco-05); border: 1px solid var(--borda); }
-.u-box-card-md { padding: 10px 12px; border-radius: var(--raio-m); background: var(--branco-05); border: 1px solid var(--borda); gap: 10px; }
+.u-box-card { padding: 12px; border-radius: var(--raio-m); background: var(--marinho-0); border: 1px solid var(--borda); }
+.u-box-card-sm { padding: 8px 12px; border-radius: var(--raio-m); background: var(--marinho-0); border: 1px solid var(--borda); }
+.u-box-card-md { padding: 10px 12px; border-radius: var(--raio-m); background: var(--marinho-0); border: 1px solid var(--borda); gap: 10px; }
 .u-sep-row { gap: 6px; padding: 8px 0; border-bottom: 1px solid rgba(var(--tx), 0.06); }
 .u-campo-sel { height: 40px; padding: 0 10px; }
 .u-px14 { padding-left: 14px; padding-right: 14px; }
@@ -5346,7 +5357,7 @@ html[data-modo="claro"][data-formato="pc"] #trilho .nav.ativo {
 .cam-err-pad { padding: 36px 16px; }
 .cam-load-ini { padding: 36px 0; }
 .gst-row-sep { gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--branco-08); }
-.gst-chip-luz { border-color: var(--cor-info-bd); color: var(--cor-info); }
+.gst-chip-luz { border-color: var(--borda); color: var(--branco-80); }
 .gst-chip-call { border-color: var(--cor-aviso-bd); color: var(--cor-aviso); }
 .gst-preview-box { border-radius: var(--raio-m); overflow: hidden; border: 1px solid var(--borda); background: var(--cor-sup-escura); }
 @media (max-width: 420px) {
@@ -6163,6 +6174,7 @@ html[data-modo="claro"] .ponte-bat-ico.critico {
   border-radius: 0;
   color: var(--cor-erro);
 }
+html[data-estilo="waves"] .chip.chip-icone-so,
 .chip.chip-icone-so {
   background: transparent;
   border-color: transparent;
@@ -6332,9 +6344,107 @@ html[data-formato="celular"] .waves-monitor {
   padding: 14px;
   gap: 12px;
 }
+/* --- MODO SOMENTE ÍCONES NAS BARRAS DE CONTROLE + CAIXAS DE TEXTO DA MESMA COR DO FUNDO (v2.10.0) --- */
+.waves-deck .acoes-energia .bt .pc-rotulo,
+.waves-deck .atalho-pol .pc-rotulo,
+.grupo-bt .bt-rot-pc .pc-rotulo {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+html[data-formato="pc"] .waves-deck .acoes-energia .bt,
+html[data-formato="pc"] .waves-deck .atalho-pol.icone-so {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  justify-content: center;
+}
+html[data-formato="pc"] .waves-deck .acoes-energia .bt .ic,
+html[data-formato="pc"] .waves-deck .atalho-pol.icone-so .ic {
+  width: 17px;
+  height: 17px;
+}
+.gst-acoes-ico .bt.bt-icone-so {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+.grupo-bt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.grupo-bt .bt-rot-pc,
+.grupo-bt .bt-rot-pc.perigo {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+  color: var(--branco-80);
+}
+.grupo-bt .bt-rot-pc:hover {
+  background: var(--branco-08);
+  border-color: transparent;
+  color: var(--branco);
+}
+.grupo-bt .bt-rot-pc.perigo:hover {
+  background: var(--cor-erro-bg);
+  color: var(--cor-erro);
+}
+.grupo-bt .bt-rot-pc.cheio {
+  background: var(--destaque);
+  border-color: var(--destaque);
+  color: var(--sobre-destaque);
+}
+.campo,
+textarea.campo,
+.campo:focus-within,
+html[data-estilo="waves"] .campo,
+html[data-estilo="waves"] textarea.campo,
+.fin-select,
+.mouse-sens-box,
+.trackpad-area,
+.cam-sentinela-card,
+html[data-estilo="waves"] #folha.vidro {
+  background: var(--marinho-0);
+  border-color: var(--borda);
+}
+.campo:focus-within,
+textarea.campo:focus {
+  background: var(--marinho-0);
+  border-color: var(--destaque);
+}
+html[data-modo="claro"] .campo,
+html[data-modo="claro"] textarea.campo,
+html[data-modo="claro"] .campo:focus-within,
+html[data-modo="claro"] .u-box-card,
+html[data-modo="claro"] .u-box-card-sm,
+html[data-modo="claro"] .u-box-card-md,
+html[data-modo="claro"] .gst-dicas-ouro,
+html[data-modo="claro"] .gst-guia-card,
+html[data-modo="claro"] .fin-select,
+html[data-modo="claro"] .mouse-sens-box,
+html[data-modo="claro"] .trackpad-area {
+  background: var(--marinho-0);
+  border-color: var(--borda);
+}
 @media (max-width: 380px) {
   html[data-formato="celular"][data-escala="extra"] .waves-deck { padding: 12px; gap: 10px; }
-  html[data-formato="celular"][data-escala="extra"] .waves-deck .atalhos-polegar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  html[data-formato="celular"][data-escala="extra"] .waves-deck .atalho-pol { min-height: 44px; padding: 6px 8px; flex-direction: row; gap: 6px; }
-  html[data-formato="celular"][data-escala="extra"] .waves-deck .acoes-energia .bt { height: 52px; min-height: 52px; padding: 4px 4px; }
+  html[data-formato="celular"][data-escala="extra"] .waves-deck .atalhos-polegar { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  html[data-formato="celular"][data-escala="extra"] .waves-deck .atalho-pol { min-height: 44px; padding: 0; justify-content: center; }
+  html[data-formato="celular"][data-escala="extra"] .waves-deck .acoes-energia .bt { height: 44px; min-height: 44px; padding: 0; }
 }

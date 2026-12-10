@@ -1414,8 +1414,10 @@
   function camDesconectar(avisarServidor) {
     clearTimeout(camRtc.timeoutTimer);
     clearInterval(camRtc.pingTimer);
+    clearInterval(camRtc.saudeTimer);
     camRtc.timeoutTimer = null;
     camRtc.pingTimer = null;
+    camRtc.saudeTimer = null;
     const tinhaSessao = !!(camRtc.pc || camRtc.conectado || camRtc.conectando);
     const cxRef = camRtc.cx;
     try { if (camRtc.dc) camRtc.dc.close(); } catch (_) {}
@@ -1457,17 +1459,73 @@
     camRtc.pc = pc;
 
     let frameWatchdog = null;
-    const limparWatchdog = () => { if (frameWatchdog) { clearTimeout(frameWatchdog); frameWatchdog = null; } };
+    let quadrosRecebidos = 0;
+    let ultimoFrameCount = 0;
+    let checksPretoSeguidos = 0;
+    let checksTravadoSeguidos = 0;
+    const canvasProbe = document.createElement('canvas');
+    canvasProbe.width = 16;
+    canvasProbe.height = 9;
+    const ctxProbe = canvasProbe.getContext ? canvasProbe.getContext('2d', { willReadFrequently: true }) : null;
+
+    const limparWatchdog = () => {
+      if (frameWatchdog) { clearTimeout(frameWatchdog); frameWatchdog = null; }
+      if (camRtc.saudeTimer) { clearInterval(camRtc.saudeTimer); camRtc.saudeTimer = null; }
+    };
+
+    const amostrarQuadroUtil = v => {
+      if (!v || !v.videoWidth || !v.videoHeight) return { ok: false, preto: true };
+      if (!ctxProbe) return { ok: true, preto: false };
+      try {
+        ctxProbe.drawImage(v, 0, 0, 16, 9);
+        const px = ctxProbe.getImageData(0, 0, 16, 9).data;
+        let soma = 0;
+        for (let i = 0; i < px.length; i += 4) soma += (px[i] + px[i + 1] + px[i + 2]);
+        const media = soma / ((px.length / 4) * 3);
+        return { ok: media > 3.0, preto: media <= 3.0 };
+      } catch (_) {
+        return { ok: true, preto: false };
+      }
+    };
+
+    const agendarMonitorContinuo = () => {
+      if (camRtc.saudeTimer) clearInterval(camRtc.saudeTimer);
+      camRtc.saudeTimer = setInterval(() => {
+        if (pc !== camRtc.pc || !camRtc.conectado) { limparWatchdog(); return; }
+        const v = camRtc.videoEl;
+        if (!v || !v.videoWidth || !v.videoHeight) {
+          checksTravadoSeguidos += 1;
+        } else {
+          const probe = amostrarQuadroUtil(v);
+          checksPretoSeguidos = probe.preto ? (checksPretoSeguidos + 1) : 0;
+          if (quadrosRecebidos > ultimoFrameCount) {
+            ultimoFrameCount = quadrosRecebidos;
+            checksTravadoSeguidos = 0;
+          } else if (typeof v.requestVideoFrameCallback === 'function') {
+            checksTravadoSeguidos += 1;
+          }
+        }
+        if (checksPretoSeguidos >= 2 || checksTravadoSeguidos >= 3) {
+          limparWatchdog();
+          const cbEstado = camRtc.onEstado;
+          camDesconectar(true);
+          if (cbEstado) cbEstado('desconectado', null);
+        }
+      }, 2500);
+    };
 
     const marcarConectado = () => {
       if (pc !== camRtc.pc || camRtc.conectado) return;
       const v = camRtc.videoEl;
-      // Só declara "AO VIVO · WebRTC" quando há quadro de vídeo real (videoWidth > 0), evitando tela preta falsa
+      // Só declara "AO VIVO · WebRTC" quando há quadro real não-preto (evita tela preta falsa)
       if (!v || !v.videoWidth || !v.videoHeight) return;
+      const probe = amostrarQuadroUtil(v);
+      if (probe.preto && quadrosRecebidos < 3) return;
       clearTimeout(camRtc.timeoutTimer);
-      limparWatchdog();
+      if (frameWatchdog) { clearTimeout(frameWatchdog); frameWatchdog = null; }
       camRtc.conectando = false;
       camRtc.conectado = true;
+      agendarMonitorContinuo();
       if (camRtc.onEstado) camRtc.onEstado('conectado', stream);
     };
 
@@ -1486,23 +1544,54 @@
     const stream = new MediaStream();
     camRtc.stream = stream;
     pc.ontrack = ev => {
+      // Latência baixa e cadência suave (estilo Google Meet) quando suportado pelo navegador
+      if (ev.receiver) {
+        try { if ('playoutDelayHint' in ev.receiver) ev.receiver.playoutDelayHint = 0.05; } catch (_) {}
+        try { if ('jitterBufferTarget' in ev.receiver) ev.receiver.jitterBufferTarget = 50; } catch (_) {}
+      }
       if (ev.streams && ev.streams[0]) {
         ev.streams[0].getTracks().forEach(t => stream.addTrack(t));
       } else {
         stream.addTrack(ev.track);
       }
+      if (ev.track) {
+        ev.track.onended = () => {
+          if (pc !== camRtc.pc) return;
+          limparWatchdog();
+          const estavaOn = camRtc.conectado;
+          const cbEstado = camRtc.onEstado;
+          if (!estavaOn) acionarFallback('Track da webcam encerrado no PC');
+          else {
+            camDesconectar(false);
+            if (cbEstado) cbEstado('desconectado', null);
+          }
+        };
+      }
       if (camRtc.videoEl) {
-        camRtc.videoEl.srcObject = stream;
-        camRtc.videoEl.style.display = 'block';
-        camRtc.videoEl.onloadeddata = () => marcarConectado();
-        camRtc.videoEl.onplaying = () => marcarConectado();
-        camRtc.videoEl.play().catch(() => {});
-        limparWatchdog();
+        const v = camRtc.videoEl;
+        v.autoplay = true;
+        v.playsInline = true;
+        v.muted = true;
+        v.srcObject = stream;
+        v.style.display = 'block';
+        if (typeof v.requestVideoFrameCallback === 'function') {
+          const contarFrame = () => {
+            if (pc !== camRtc.pc) return;
+            quadrosRecebidos += 1;
+            if (!camRtc.conectado) marcarConectado();
+            try { v.requestVideoFrameCallback(contarFrame); } catch (_) {}
+          };
+          try { v.requestVideoFrameCallback(contarFrame); } catch (_) {}
+        }
+        v.onloadeddata = () => marcarConectado();
+        v.onplaying = () => marcarConectado();
+        v.play().catch(() => {});
+        if (frameWatchdog) clearTimeout(frameWatchdog);
         frameWatchdog = setTimeout(() => {
-          const v = camRtc.videoEl;
-          const semVideo = !v || !v.videoWidth || !v.videoHeight;
+          const vAtual = camRtc.videoEl;
+          const semVideo = !vAtual || !vAtual.videoWidth || !vAtual.videoHeight || amostrarQuadroUtil(vAtual).preto;
           if (!camRtc.conectado || semVideo) {
-            acionarFallback('Webcam sem quadros reais no WebRTC — alternando modo');
+            acionarFallback('Webcam sem quadros úteis no WebRTC — alternando modo');
           }
         }, 4200);
       }
