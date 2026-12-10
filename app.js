@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.11.0';
+  const VERSAO = '2.12.0';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
@@ -50,7 +50,7 @@
   const cache = {};
   const cacheTs = {};
   let hw3dLimparTimer = null, hw3dObserver = null, forcar3dImediato = false, preaquecendoCache = false;
-  let ultimaFoiVoz = false, pensando = false;
+  let ultimaFoiVoz = false, pensando = false, reiniciandoServidor = false;
 
   /* Cache instantâneo stale-while-revalidate (localStorage por device_id; bloqueado sob Trava PIN) */
   const _snapChave = k => (par && par.d) ? `gpc_snap_${par.d}_${k}` : null;
@@ -1053,7 +1053,7 @@
         <div class="trilho-brand-wrap">
           <span class="trilho-logo-mark" aria-hidden="true">${I('nopc')}</span>
           <div class="trilho-marca pc-rotulo">
-            <div class="trilho-marca-linha"><b>NOPC</b><span class="trilho-ver">v2.11.0</span></div>
+            <div class="trilho-marca-linha"><b>NOPC</b><span class="trilho-ver">v${esc(VERSAO)}</span></div>
           </div>
         </div>
         <button type="button" class="trilho-colapsar" data-a="sidebar-toggle" data-dica="Recolher ou expandir menu" title="Recolher ou expandir menu" aria-label="Recolher ou expandir menu">${I('menu', 'p')}</button>
@@ -1102,6 +1102,7 @@
         <button type="button" class="luz ajuda ocultar-mobile ${viuAjuda() ? '' : 'chamando'}" data-a="ajuda" data-dica="Ajuda em vídeo" aria-label="Ajuda em vídeo">${I('ajuda')}</button>
         <div class="luz luz-nuvem-topo ${cx && cx.online ? 'on' : ''}" data-dica="${cx && cx.online ? 'Conexão segura ativa' : 'Sem conexão com o servidor'}" role="img" aria-label="Conexão">${I('conexao')}</div>
         <div class="luz ocultar-mobile ${espOnline() ? 'on' : ''}" data-dica="${espOnline() ? 'Ponte de ligação online' : 'Ponte de ligação offline'}" role="img" aria-label="Ponte">${I('ponte')}</div>
+        <button type="button" class="luz luz-reiniciar-srv ${reiniciandoServidor ? 'girando' : ''}" data-a="servidor-reiniciar" data-dica="Reiniciar servidor NOPC" title="Reiniciar servidor NOPC" aria-label="Reiniciar servidor NOPC" ${reiniciandoServidor ? 'disabled' : ''}>${I('reiniciar')}</button>
       </div>`;
   }
 
@@ -1343,6 +1344,105 @@
       const msgs = { desligar: 'Desligando o PC', reiniciar: 'Reiniciando o PC', hibernar: 'Hibernando o PC', suspender: 'Suspendendo o PC', bloquear: 'Tela bloqueada', agendar: `Desliga em ${minutos} min`, cancelar: 'Desligamento cancelado' };
       aviso(ic, msgs[modo]); falarSe(msgs[modo] + '.');
     } catch (e) { erro(e); }
+  }
+
+  async function acaoReiniciarServidor() {
+    if (reiniciandoServidor) return;
+    if (!await confirmar(
+      'reiniciar',
+      'Reiniciar servidor NOPC?',
+      'Reinicia WebRTC/Webcam, Gestos, Bot Telegram, Ponte e o núcleo do NOPC sem desligar o PC nem perder o pareamento.'
+    )) return;
+
+    reiniciandoServidor = true;
+    renderTopo();
+    aviso('reiniciar', 'Reiniciando servidor NOPC...');
+
+    const dormir = ms => new Promise(r => setTimeout(r, ms));
+    const ehLocalHost = typeof location !== 'undefined' &&
+      (location.hostname === '127.0.0.1' || location.hostname === 'localhost') &&
+      location.protocol !== 'file:';
+
+    try {
+      if (cx && cx.demo) {
+        await dormir(900);
+        aviso('ok', 'Modo Demo: servidor NOPC reiniciado!');
+        return;
+      }
+
+      if (ehLocalHost && (!cx || !cx.modoRemotoEstatico)) {
+        const hdrs = typeof window.gpcAuthHeaders === 'function'
+          ? window.gpcAuthHeaders({ 'Content-Type': 'application/json' })
+          : { 'Content-Type': 'application/json' };
+        let viaFallback = false;
+        let resp = await fetch('/api/servidor/reiniciar', {
+          method: 'POST',
+          headers: hdrs,
+          body: JSON.stringify({ incluir_core: true }),
+          cache: 'no-store',
+        });
+        if (resp.status === 404) {
+          viaFallback = true;
+          resp = await fetch('http://127.0.0.1:8767/servidor/reiniciar', {
+            method: 'POST',
+            headers: hdrs,
+            body: JSON.stringify({ incluir_core: false }),
+            cache: 'no-store',
+          });
+        }
+        let dados = {};
+        try { dados = await resp.json(); } catch (_) { }
+        if (!resp.ok || dados.ok === false) {
+          throw new Error(dados.erro || `Falha ao reiniciar servidor (HTTP ${resp.status})`);
+        }
+
+        await dormir(1600);
+        let voltouCore = false, voltouRtc = false;
+        for (let i = 0; i < 18; i++) {
+          try {
+            const r1 = await fetch('/api/health?t=' + Date.now(), { cache: 'no-store' });
+            voltouCore = r1.ok;
+          } catch (_) { voltouCore = false; }
+          try {
+            const r2 = await fetch('http://127.0.0.1:8767/health?t=' + Date.now(), { cache: 'no-store' });
+            voltouRtc = r2.ok;
+          } catch (_) { voltouRtc = false; }
+          if (voltouCore && voltouRtc) break;
+          await dormir(1000);
+        }
+
+        if (cx && typeof cx._tentarPulso === 'function') {
+          cx._tentarPulso().catch(() => { });
+        }
+        if (cx && typeof cx.pedir === 'function') {
+          cx.pedir('resumo').then(r => { if (r) { cache.resumo = r; render(); } }).catch(() => { });
+        }
+        if (voltouCore && voltouRtc) {
+          aviso('ok', viaFallback
+            ? 'Serviços NOPC reiniciados! (Rode ATUALIZAR_EXE_NOPC.bat para reiniciar também o núcleo :8766)'
+            : 'Servidor NOPC reiniciado e online!');
+        } else {
+          aviso('info', 'Reinício disparado; serviços ainda reconectando.');
+        }
+        return;
+      }
+
+      if (!cx || typeof cx.pedir !== 'function') {
+        throw new Error('Conecte ao PC primeiro para reiniciar o servidor.');
+      }
+      const resRemoto = await cx.pedir('servidor_reiniciar', { incluir_core: true });
+      if (resRemoto && resRemoto.erro) throw new Error(resRemoto.erro);
+      await dormir(4000);
+      if (typeof cx.pedir === 'function') {
+        cx.pedir('resumo').then(r => { if (r) { cache.resumo = r; render(); } }).catch(() => { });
+      }
+      aviso('ok', 'Servidor NOPC reiniciado!');
+    } catch (e) {
+      erro(e);
+    } finally {
+      reiniciandoServidor = false;
+      renderTopo();
+    }
   }
 
   let midiaTocando = false;
@@ -6258,6 +6358,7 @@
         par = null; salvarPar(); chat = []; salvarChat(); infoPC = null; gravar('gpc_info', null); cx && cx.sair(); cx = null; return render();
       case 'qr-celular': return folhaConectarCelular();
       case 'ponte-detalhe': return folhaPonteDetalhe();
+      case 'servidor-reiniciar': return acaoReiniciarServidor();
       case 'sidebar-toggle': {
         const compacta = document.documentElement.dataset.sidebar === 'compacta';
         if (compacta) {

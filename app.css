@@ -6494,3 +6494,7 @@ html[data-modo="claro"] .trackpad-area {
   html[data-formato="celular"][data-escala="extra"] .waves-deck .atalho-pol { min-height: 44px; padding: 0; justify-content: center; }
   html[data-formato="celular"][data-escala="extra"] .waves-deck .acoes-energia .bt { height: 44px; min-height: 44px; padding: 0; }
 }
+@keyframes girar360 { to { transform: rotate(360deg); } }
+#topo .luz-reiniciar-srv:hover { color: var(--destaque); }
+#topo .luz-reiniciar-srv.girando { color: var(--destaque); opacity: 0.9; pointer-events: none; }
+#topo .luz-reiniciar-srv.girando svg { animation: girar360 0.85s linear infinite; }
