@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.13.0';
+  const VERSAO = '2.14.0';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
@@ -1528,15 +1528,116 @@
     return '';
   }
 
+  let streamStatus = '';
+  let streamTexto = '';
+  let nexusHelperOfflineAte = 0;
+
+  function pareceAtalhoLocalNexus(texto) {
+    const t = String(texto || '').trim().toLowerCase();
+    if (!t || t.length > 72 || t.includes('?')) return false;
+    return /^(abrir|abre|ir para|mostrar|mostra|ativar|ativa|desativar|desativa|ligar|liga|desligar|desliga|volume|brilho|pausar|pausa|tocar|toca|mutar|mudo|minimizar|fechar|fecha|gesto|webcam|tela|mouse|financas|finanças|memoria|memória|saude|saúde|ajustes|relatorio|relatório|modo|bot[aã]o|clicar|clica)\b/.test(t);
+  }
+
+  function atualizarBolhaStream() {
+    const elSt = document.getElementById('nx-stream-status');
+    const elTxt = document.getElementById('nx-stream-txt');
+    const elDots = document.getElementById('nx-stream-dots');
+    if (elSt) {
+      elSt.textContent = streamStatus || 'Conectando ao NEXUS…';
+      elSt.classList.toggle('u-hide', !!streamTexto && !streamStatus);
+    }
+    if (elTxt) elTxt.textContent = streamTexto;
+    if (elDots) elDots.classList.toggle('u-hide', !!streamTexto);
+    const box = document.getElementById('chat');
+    if (box) box.scrollTop = box.scrollHeight;
+  }
+
+  async function pedirAssistenteSSE(payload) {
+    const podeSSE = cx && !cx.demo && !cx.modoRemotoEstatico && (
+      cx.httpAtivo || (typeof location !== 'undefined' && /^(127\.0\.0\.1|localhost)$/i.test(location.hostname))
+    );
+    if (!podeSSE || typeof ReadableStream === 'undefined') return null;
+    const hdrs = typeof window.gpcAuthHeaders === 'function'
+      ? window.gpcAuthHeaders({ 'Content-Type': 'application/json', 'Accept': 'text/event-stream' })
+      : { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' };
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 145000);
+    try {
+      const resp = await fetch('/api/assistente/stream', {
+        method: 'POST',
+        headers: hdrs,
+        body: JSON.stringify(payload),
+        signal: ctrl.signal,
+      });
+      if (resp.status === 404 || resp.status === 405) return null;
+      if (!resp.ok || !resp.body) {
+        let msg = 'Falha HTTP ' + resp.status;
+        try { const j = await resp.json(); if (j && j.erro) msg = j.erro; } catch (_) { }
+        throw new Error(msg);
+      }
+      const reader = resp.body.getReader();
+      const dec = new TextDecoder('utf-8');
+      let buf = '';
+      let resultadoFinal = null;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let idx;
+        while ((idx = buf.indexOf('\n\n')) !== -1) {
+          const bloco = buf.slice(0, idx);
+          buf = buf.slice(idx + 2);
+          for (const ln of bloco.split('\n')) {
+            if (!ln.startsWith('data:')) continue;
+            const jsonTxt = ln.slice(5).trim();
+            if (!jsonTxt) continue;
+            let ev;
+            try { ev = JSON.parse(jsonTxt); } catch (_) { continue; }
+            if (ev.tipo === 'status') {
+              streamStatus = ev.texto || '';
+              atualizarBolhaStream();
+            } else if (ev.tipo === 'delta') {
+              streamStatus = '';
+              streamTexto += ev.texto || '';
+              atualizarBolhaStream();
+            } else if (ev.tipo === 'final') {
+              resultadoFinal = ev.dados || {};
+            } else if (ev.tipo === 'erro') {
+              throw new Error(ev.erro || 'Erro no streaming do NEXUS');
+            }
+          }
+        }
+      }
+      if (resultadoFinal) {
+        if (resultadoFinal.erro) throw new Error(resultadoFinal.erro);
+        return resultadoFinal;
+      }
+      if (streamTexto.trim()) return { texto: streamTexto.trim(), pendentes: [], acoes: [], aprendeu: [] };
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function perguntarIA(texto, porVoz) {
     chat.push({ papel: 'user', texto, ts: Date.now() }); salvarChat();
+    streamStatus = 'Conectando ao NEXUS…';
+    streamTexto = '';
     pensando = true; if (pagina === 'assistente') render();
     try {
       const msgs = chat.slice(-20).map(m => ({ papel: m.papel, texto: m.texto }));
       const vaiFalar = prefs.voz && (porVoz ? prefs.falarRespostas : prefs.falarSempre);
-      const r = await cx.pedir('assistente', { mensagens: msgs, voz: !!porVoz, ver_tela: prefs.verTela, internet: prefs.internet, aprender: prefs.aprender, voz_premium: !!(vaiFalar && prefs.vozPremium) }, { tempo: 150000 });
+      const payload = { mensagens: msgs, voz: !!porVoz, ver_tela: prefs.verTela, internet: prefs.internet, aprender: prefs.aprender, voz_premium: !!(vaiFalar && prefs.vozPremium) };
+      let r = await pedirAssistenteSSE(payload);
+      if (!r) r = await cx.pedir('assistente', payload, { tempo: 150000 });
       if (r.audio) Voz.guardarAudio(r.texto, r.audio);
-      chat.push({ papel: 'assistant', texto: r.texto, pendentes: (r.pendentes || []).map(p => Object.assign({ estado: 'aguardando' }, p)), viuTela: r.viu_tela, acoes: r.acoes || [], aprendeu: r.aprendeu || [], ts: Date.now() });
+      chat.push({
+        papel: 'assistant', texto: r.texto,
+        pendentes: (r.pendentes || []).map(p => Object.assign({ estado: 'aguardando' }, p)),
+        viuTela: r.viu_tela, acoes: r.acoes || [], aprendeu: r.aprendeu || [],
+        modelo: r.modelo || '', perfil: r.perfil || '', latenciaMs: r.latencia_ms || 0,
+        ts: Date.now()
+      });
       salvarChat();
       if ((r.aprendeu || []).length) { memoriaCache = null; gravarSnap('memoria', null); }
       if (!porVoz && vaiFalar) Voz.falar(r.texto);
@@ -1546,7 +1647,7 @@
       chat.push({ papel: 'assistant', texto: e.message, erro: true, ts: Date.now() }); salvarChat();
       if (pagina !== 'assistente') erro(e);
       return { texto: e.message };
-    } finally { pensando = false; if (pagina === 'assistente') render(); }
+    } finally { pensando = false; streamStatus = ''; streamTexto = ''; if (pagina === 'assistente') render(); }
   }
 
   async function executarPendente(i, j) {
@@ -2994,11 +3095,16 @@
         const pend = (m.pendentes || []).map((p, j) => `<div class="pendente">${I(MODOS[p.acao] ? MODOS[p.acao][0] : p.acao === 'desinstalar' ? 'desinstalar' : p.acao === 'encerrar' ? 'encerrar' : p.acao === 'limpar_temp' ? 'limpar' : p.acao === 'esvaziar_lixeira' ? 'lixeira' : 'atualizar')}<span>${esc(p.descricao || p.acao)}</span>
           ${p.estado === 'aguardando' ? btn('cancelar', 'Cancelar', 'p r', `data-pend-nao="${i}:${j}"`) + btn('confirmar', 'Confirmar', 'p r cheio', `data-pend="${i}:${j}"`) : I(p.estado === 'feito' ? 'ok' : p.estado === 'erro' ? 'erro' : 'cancelar')}</div>`).join('');
         const icAcao = { escrever_texto: 'teclado', enviar: 'enviar', apertar_teclas: 'teclado', focar_janela: 'janela', fechar: 'fechar_janela', controlar_janela: 'janela',
-          abrir_arquivo_ou_pasta: 'pasta', criar_documento: 'documento', copiar_texto: 'copiar', definir_volume: 'vol_mais', pesquisar_no_navegador: 'buscar',
-          criar_lembrete: 'lembrete', abrir_programa: 'abrir', abrir_site: 'site', midia: 'play', esquecer: 'apagar' };
+          abrir_arquivo_ou_pasta: 'pasta', criar_documento: 'documento', copiar_texto: 'copiar', definir_volume: 'vol_mais', definir_brilho: 'vidro_ef', pesquisar_no_navegador: 'buscar',
+          criar_lembrete: 'lembrete', abrir_programa: 'abrir', abrir_site: 'site', midia: 'play', esquecer: 'apagar',
+          pesquisar_web: 'internet', financas_resumo: 'financas', financas_lancar: 'financas', setup_hardware: 'hardware',
+          enviar_telegram: 'enviar', capturar_webcam: 'camera', controlar_gestos: 'controle' };
         const feitos = (m.acoes || []).map(a => `<span class="chip-acao ${a.ok ? '' : 'falhou'}">${I(icAcao[a.acao] || 'ok', 'p')}${esc(a.texto)}</span>`).join('');
         const aprendeu = (m.aprendeu || []).map(r => `<span class="chip-acao memo" data-ir="memoria">${I('aprendeu', 'p')}${esc(r)}</span>`).join('');
-        return `<div class="balao ia">${m.erro ? I('erro', 'p') : ''}${esc(m.texto)}${pend}${feitos || aprendeu ? `<div class="chips-acao">${feitos}${aprendeu}</div>` : ''}${m.viuTela ? `<div class="mini">${I('ver_tela', 'p')}</div>` : ''}</div>`;
+        const seg = m.latenciaMs ? ((m.latenciaMs / 1000).toFixed(1).replace('.', ',') + 's') : '';
+        const modCurto = m.modelo ? m.modelo.replace(/^gemini-/, '').replace(/-latest$/, '').replace(/-preview$/, '') : '';
+        const meta = (seg || modCurto) ? `<div class="nx-meta-chip">${esc([seg, modCurto, m.perfil === 'inteligente' ? 'análise' : ''].filter(Boolean).join(' · '))}</div>` : '';
+        return `<div class="balao ia">${m.erro ? I('erro', 'p') : ''}${esc(m.texto)}${pend}${feitos || aprendeu ? `<div class="chips-acao">${feitos}${aprendeu}</div>` : ''}${m.viuTela ? `<div class="mini">${I('ver_tela', 'p')}</div>` : ''}${meta}</div>`;
       }).join('');
       const toggle = (ic, k, dicaT) => btn(ic, dicaT, prefs[k] ? 'ativo' : '', `data-pref="${k}"`);
       const heroVazio = `<div class="nx-chat-hero">
@@ -3021,7 +3127,7 @@
           ${toggle('internet', 'internet', prefs.internet ? 'Internet ativada' : 'Internet desativada')}
           <div class="u-f1"></div>${btn('lixeira', 'Apagar conversa', 'perigo', 'data-a="limpar-chat"')}
         </div>
-        <div class="chat" id="chat">${msgs || heroVazio}${pensando ? '<div class="balao ia"><span class="digitando"><i></i><i></i><i></i></span></div>' : ''}</div>
+        <div class="chat" id="chat">${msgs || heroVazio}${pensando ? `<div class="balao ia nx-stream-bolha" id="nx-stream-bolha"><div class="nx-stream-status${streamTexto && !streamStatus ? ' u-hide' : ''}" id="nx-stream-status">${esc(streamStatus || 'Conectando ao NEXUS…')}</div><div class="nx-stream-txt" id="nx-stream-txt">${esc(streamTexto)}</div><span class="digitando${streamTexto ? ' u-hide' : ''}" id="nx-stream-dots"><i></i><i></i><i></i></span></div>` : ''}</div>
         <form class="entrada" id="form-chat" autocomplete="off">
           ${prefs.voz ? btn('conversa', 'Conversa por voz com NEXUS', 'r g cheio', 'type="button" data-a="conversa"') : ''}
           <div class="campo"><input id="msg" placeholder="${pcLigado() ? 'Fale ou digite para o NEXUS…' : 'Diga ou digite: ligar máquina'}" aria-label="Mensagem" enterkeyhint="send"></div>
@@ -3034,10 +3140,13 @@
       $('#form-chat').addEventListener('submit', async e => {
         e.preventDefault(); const t = $('#msg').value.trim(); if (!t) return;
         ultimaFoiVoz = false; $('#msg').value = '';
-        if (pcLigado() && cx && !cx.demo && cx.online) {
+        if (pcLigado() && cx && !cx.demo && cx.online && Date.now() > nexusHelperOfflineAte && pareceAtalhoLocalNexus(t)) {
           try {
             await garantirNexus();
             const rn = await window.GPCNexus.executarComando(cx, t, { origem: 'painel_texto', delegarIa: false, tocarAudio: false }, apiNexus());
+            if (rn && rn.erro && /indispon|timeout|fetch|conectar|network/i.test(String(rn.erro))) {
+              nexusHelperOfflineAte = Date.now() + 60000;
+            }
             if (rn && rn.ok !== false && !rn.erro && !rn.nao_local && (rn.fala || rn.acao_painel || rn.requer_confirmacao)) {
               chat.push({ papel: 'user', texto: t, ts: Date.now() });
               const respTxt = rn.fala || 'Pronto.';
@@ -3047,7 +3156,7 @@
               if (prefs.voz && prefs.falarSempre) Voz.falar(respTxt);
               return;
             }
-          } catch (_) { }
+          } catch (_) { nexusHelperOfflineAte = Date.now() + 60000; }
         }
         if (Voz.interpretar(t) || !pcLigado()) { chat.push({ papel: 'user', texto: t, ts: Date.now() }); salvarChat(); render(); const r = await executarFrase(t); if (r) { chat.push({ papel: 'assistant', texto: r, ts: Date.now() }); salvarChat(); render(); } return; }
         perguntarIA(t, false);
