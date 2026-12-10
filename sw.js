@@ -1,5 +1,5 @@
 /* Guarda o painel no aparelho para abrir rápido e funcionar mesmo com internet ruim */
-const VERSAO = 'gpc-2.10.0';
+const VERSAO = 'gpc-2.10.1';
 const ARQUIVOS = [
   './', 'index.html', 'app.css', 'app.js', 'conexao.js', 'voz.js', 'trava.js',
   'icones.js', 'tema.js', 'nexus.js', 'tela_webrtc.js', 'financas.js',
@@ -40,7 +40,7 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = { texto: e.data ? e.data.text() : '' }; }
-  const titulo = d.titulo || 'Gerenciador PC';
+  const titulo = d.titulo || 'NOPC';
   e.waitUntil(self.registration.showNotification(titulo, {
     body: (d.pc ? d.pc + ': ' : '') + (d.texto || ''),
     icon: 'img/icone-192.png', badge: 'img/badge.png', tag: d.tag || 'gpc', renotify: true,
