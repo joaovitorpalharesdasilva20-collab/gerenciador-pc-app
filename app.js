@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.14.0';
+  const VERSAO = '2.14.1';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
@@ -271,13 +271,21 @@
     const box = $('#avisos');
     if (!box) return;
     const ehErro = ic === 'erro';
-    // Evita empilhamento de toasts informativos cobrindo a tela no celular
+    // Evita empilhamento de toasts informativos e deduplica alertas de erro idênticos
     if (!ehErro) {
       box.querySelectorAll('.aviso:not(.erro-persist)').forEach(n => n.remove());
+    } else {
+      const txtNorm = String(texto || '').trim();
+      box.querySelectorAll('.aviso.erro-persist').forEach(n => {
+        if ((n.dataset.msg || '') === txtNorm) n.remove();
+      });
+      const atuais = box.querySelectorAll('.aviso.erro-persist');
+      if (atuais.length >= 2) atuais[0].remove();
     }
     const el = document.createElement('div');
     const icCls = (ic === 'ok' || ic === 'confirmar') ? 'ic-bounce' : '';
     el.className = 'aviso' + (ehErro ? ' erro-persist' : '');
+    if (ehErro) el.dataset.msg = String(texto || '').trim();
     el.setAttribute('role', ehErro ? 'alert' : 'status');
     el.innerHTML = `<span class="${icCls} u-ifx">${I(ic)}</span><span class="u-f1">${esc(texto)}</span>`
       + (ehErro ? `<button type="button" class="aviso-fechar" aria-label="Fechar alerta">✕</button>` : '');
@@ -560,12 +568,16 @@
     dica.classList.remove('on', 'toque-on');
   };
 
-  // Desktop: passar o mouse mostra o nome da função
+  // Desktop: passar o mouse mostra o nome da função (suprime title nativo para evitar tooltip duplo)
   document.addEventListener('pointerover', e => {
     if (e.pointerType !== 'mouse') return;
     clearTimeout(dicaTimer);
     const el = e.target.closest('[data-dica]');
     if (!el) { esconderDica(); return; }
+    if (el.hasAttribute('title')) {
+      if (!el.hasAttribute('aria-label')) el.setAttribute('aria-label', el.getAttribute('title'));
+      el.removeAttribute('title');
+    }
     dicaTimer = setTimeout(() => mostrarDica(el, false), 650);
   });
   document.addEventListener('pointerout', e => {
@@ -578,6 +590,7 @@
     if (e.pointerType === 'mouse') esconderDica();
   }, { passive: true });
   document.addEventListener('scroll', esconderDica, { passive: true, capture: true });
+  window.addEventListener('blur', esconderDica);
 
   // Celular (touch): pressionar um pouco (~380ms) mostra o nome da função SEM disparar o clique ao soltar
   document.addEventListener('touchstart', e => {
@@ -1153,6 +1166,7 @@
   let estadoDesenhado = null;  // estado do PC quando a página foi desenhada
   let ultimaPaginaRenderizada = null;
   function render() {
+    esconderDica();
     const mesmaPagina = pagina === ultimaPaginaRenderizada;
     const scrollAnterior = mesmaPagina ? window.scrollY : 0;
     ultimaPaginaRenderizada = pagina;
@@ -1614,6 +1628,12 @@
       }
       if (streamTexto.trim()) return { texto: streamTexto.trim(), pendentes: [], acoes: [], aprendeu: [] };
       return null;
+    } catch (errSse) {
+      const mSse = String((errSse && errSse.message) || '');
+      if ((errSse && errSse.name === 'AbortError') || /failed to fetch|networkerror|load failed|network/i.test(mSse)) {
+        return null; // Cai automaticamente para o canal criptografado MQTT (cx.pedir)
+      }
+      throw errSse;
     } finally {
       clearTimeout(timer);
     }
@@ -1629,7 +1649,11 @@
       const vaiFalar = prefs.voz && (porVoz ? prefs.falarRespostas : prefs.falarSempre);
       const payload = { mensagens: msgs, voz: !!porVoz, ver_tela: prefs.verTela, internet: prefs.internet, aprender: prefs.aprender, voz_premium: !!(vaiFalar && prefs.vozPremium) };
       let r = await pedirAssistenteSSE(payload);
-      if (!r) r = await cx.pedir('assistente', payload, { tempo: 150000 });
+      if (!r) {
+        streamStatus = 'Conectando via canal seguro…';
+        atualizarBolhaStream();
+        r = await cx.pedir('assistente', payload, { tempo: 150000 });
+      }
       if (r.audio) Voz.guardarAudio(r.texto, r.audio);
       chat.push({
         papel: 'assistant', texto: r.texto,
@@ -1644,9 +1668,13 @@
       if (pagina !== 'assistente' && !$('#voz').classList.contains('on')) aviso('assistente', r.texto, 8000);
       return r;
     } catch (e) {
-      chat.push({ papel: 'assistant', texto: e.message, erro: true, ts: Date.now() }); salvarChat();
-      if (pagina !== 'assistente') erro(e);
-      return { texto: e.message };
+      const msgBruta = String((e && e.message) || e || '');
+      const msgLimpa = /failed to fetch|networkerror|load failed/i.test(msgBruta)
+        ? 'Sem conexão com o servidor do PC agora. Aguarde alguns segundos ou reinicie o NOPC.'
+        : msgBruta;
+      chat.push({ papel: 'assistant', texto: msgLimpa, erro: true, ts: Date.now() }); salvarChat();
+      if (pagina !== 'assistente') erro(new Error(msgLimpa));
+      return { texto: msgLimpa };
     } finally { pensando = false; streamStatus = ''; streamTexto = ''; if (pagina === 'assistente') render(); }
   }
 
@@ -2697,13 +2725,18 @@
   }
 
   let pastaAtual = null, pastaDados = null, pastaCarregando = false;
-  let armBuscando = false, armTimer = null;
+  let armBuscando = false, armTimer = null, armErro = '';
   let saudeBuscando = false;
   PAG.armazenamento = {
     html() {
       if (!pcLigado()) return offline();
       const a = cache.arm;
-      if (!a) return skeleton('arm');
+      if (!a) {
+        if (armErro) {
+          return `<section class="cartao vidro erro-bloco">${I('alerta', 'g')}<span class="erro-bloco-msg">${esc(armErro)}</span><button type="button" class="bt cheio r" data-a="recarregar-arm">${I('recarregar', 'p')}<span>Tentar novamente</span></button></section>`;
+        }
+        return skeleton('arm');
+      }
       const clsPart = a.particoes.length === 1 ? 'c12' : 'c6';
       const parts = a.particoes.map(p => `<section class="cartao vidro ${clsPart}">${cab('disco', 'Unidade ' + p.unidade.replace(/\\$/, ''))}
         <div class="linha sep"><div class="num">${n1(p.pct)}<small>%</small></div><span class="suave">${bytes(p.livre)} livres de ${bytes(p.total)}</span></div>
@@ -2731,11 +2764,19 @@
       const stale = !cacheTs.arm || (Date.now() - cacheTs.arm > 45000);
       if (!pcLigado() || armBuscando || (cache.arm && !stale && (cache.arm.fisicos != null || armTimer))) return;
       armBuscando = true;
+      armErro = '';
       cx.pedir('armazenamento').then(a => {
-        armBuscando = false; cache.arm = a; cacheTs.arm = Date.now(); gravarSnap('arm', a);
+        armBuscando = false; armErro = ''; cache.arm = a; cacheTs.arm = Date.now(); gravarSnap('arm', a);
         if (a.fisicos == null) armTimer = setTimeout(() => { armTimer = null; if (pagina === 'armazenamento') PAG.armazenamento.montar(); }, 5000);
         if (pagina === 'armazenamento') render();
-      }).catch(e => { armBuscando = false; if (!cache.arm) erro(e); });
+      }).catch(e => {
+        armBuscando = false;
+        if (!cache.arm) {
+          armErro = (e && e.message) || 'Não foi possível ler os discos agora.';
+          erro(e);
+          if (pagina === 'armazenamento') render();
+        }
+      });
     }
   };
   async function analisarPasta(caminho) {
@@ -2746,6 +2787,7 @@
 
   let abaApps = 'instalados', buscaApps = '';
   const appsBuscando = { instalados: false, atualizacoes: false, atalhos: false };
+  const appsErro = { instalados: '', atualizacoes: '', atalhos: '' };
   function htmlCorpoApps() {
     let corpo = skeleton('apps');
     const filtro = l => buscaApps ? l.filter(a => a.nome.toLowerCase().includes(buscaApps.toLowerCase())) : l;
@@ -2763,6 +2805,8 @@
     } else if (abaApps === 'atalhos' && cache.atalhos) {
       const l = filtro(cache.atalhos.lista);
       corpo = `<div class="atalhos">${l.map(a => `<div class="item toque" data-abrir="${esc(a.id)}" data-nome="${esc(a.nome)}" data-dica="Abrir no PC"><div class="meio"><b>${esc(a.nome)}</b></div>${I('abrir', 'p')}</div>`).join('') || vazio('buscar', 'Nada encontrado')}</div>`;
+    } else if (appsErro[abaApps]) {
+      corpo = `<div class="erro-bloco">${I('alerta', 'g')}<span class="erro-bloco-msg">${esc(appsErro[abaApps])}</span><button type="button" class="bt cheio r" data-a="recarregar-apps">${I('recarregar', 'p')}<span>Tentar novamente</span></button></div>`;
     }
     return corpo;
   }
@@ -2795,18 +2839,21 @@
     };
     if (abaApps === 'instalados' && !appsBuscando.instalados && (forcar || !cache.apps)) {
       appsBuscando.instalados = true;
+      appsErro.instalados = '';
       if (forcar) { cache.apps = null; fim(); }
-      cx.pedir('apps', {}, { tempo: 40000 }).then(r => { cache.apps = r; cacheTs.apps = Date.now(); gravarSnap('apps', r); fim(); }).catch(erro).finally(() => { appsBuscando.instalados = false; });
+      cx.pedir('apps', {}, { tempo: 40000 }).then(r => { appsErro.instalados = ''; cache.apps = r; cacheTs.apps = Date.now(); gravarSnap('apps', r); fim(); }).catch(e => { appsErro.instalados = (e && e.message) || 'Não foi possível listar os programas.'; erro(e); fim(); }).finally(() => { appsBuscando.instalados = false; });
     }
     if (abaApps === 'atualizacoes' && !appsBuscando.atualizacoes && (forcar || !cache.upd)) {
       appsBuscando.atualizacoes = true;
+      appsErro.atualizacoes = '';
       if (forcar) { cache.upd = null; fim(); }
-      cx.tarefa('atualizacoes').then(r => { cache.upd = r; fim(); }).catch(e => { cache.upd = { lista: [], aviso: e.message }; fim(); }).finally(() => { appsBuscando.atualizacoes = false; });
+      cx.tarefa('atualizacoes').then(r => { appsErro.atualizacoes = ''; cache.upd = r; fim(); }).catch(e => { cache.upd = { lista: [], aviso: e.message }; fim(); }).finally(() => { appsBuscando.atualizacoes = false; });
     }
     if (abaApps === 'atalhos' && !appsBuscando.atalhos && (forcar || !cache.atalhos)) {
       appsBuscando.atalhos = true;
+      appsErro.atalhos = '';
       if (forcar) { cache.atalhos = null; fim(); }
-      cx.pedir('atalhos', {}, { tempo: 40000 }).then(r => { cache.atalhos = r; cacheTs.atalhos = Date.now(); gravarSnap('atalhos', r); fim(); }).catch(erro).finally(() => { appsBuscando.atalhos = false; });
+      cx.pedir('atalhos', {}, { tempo: 40000 }).then(r => { appsErro.atalhos = ''; cache.atalhos = r; cacheTs.atalhos = Date.now(); gravarSnap('atalhos', r); fim(); }).catch(e => { appsErro.atalhos = (e && e.message) || 'Não foi possível carregar os atalhos.'; erro(e); fim(); }).finally(() => { appsBuscando.atalhos = false; });
     }
   }
 
@@ -6256,6 +6303,7 @@
         } catch (err) { erro(err); }
         return;
       case 'recarregar-apps': return carregarApps(true);
+      case 'recarregar-arm': armErro = ''; cache.arm = null; render(); return PAG.armazenamento.montar();
       case 'recarregar-mixer': return carregarHardwareControles(true);
       case 'atualizar-todos':
         if (!await confirmar('atualizacoes', 'Atualizar todos os programas?', 'Pode levar alguns minutos. Programas abertos podem fechar.')) return;

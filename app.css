@@ -3604,11 +3604,11 @@ html[data-modo="claro"] .chave.on {
 #avisos .aviso.erro-persist {
   border-color: var(--cor-erro-bd);
   background: var(--cor-erro-sup);
-  color: var(--cor-erro-bg);
+  color: var(--branco);
   justify-content: space-between;
 }
 html[data-modo="claro"] #avisos .aviso.erro-persist {
-  background: var(--cor-erro-bg);
+  background: var(--marinho-1);
   border-color: var(--cor-erro-bd);
   color: var(--cor-erro);
 }
@@ -6502,3 +6502,5 @@ html[data-modo="claro"] .trackpad-area {
 .nx-stream-status { font-size: var(--fs-xs); color: var(--branco-70); display: inline-flex; align-items: center; gap: 6px; }
 .nx-stream-txt { white-space: pre-wrap; }
 .nx-meta-chip { font-size: var(--fs-2xs); color: var(--branco-60); margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; }
+.erro-bloco { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 28px 18px; text-align: center; }
+.erro-bloco-msg { color: var(--branco-80); font-size: var(--fs-sm); max-width: 360px; }

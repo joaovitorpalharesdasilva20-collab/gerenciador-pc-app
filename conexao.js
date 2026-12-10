@@ -298,7 +298,12 @@
           } catch (errHttp) {
             if (!this.mqttOnline) {
               this.httpAtivo = false;
-              return falha(errHttp.name === 'AbortError' ? new Error('O PC não respondeu a tempo') : errHttp);
+              const msgHttp = errHttp && errHttp.name === 'AbortError'
+                ? 'O PC não respondeu a tempo'
+                : (/failed to fetch|networkerror|load failed/i.test(String((errHttp && errHttp.message) || ''))
+                  ? 'Sem conexão com o servidor local do PC'
+                  : ((errHttp && errHttp.message) || 'Falha de comunicação com o PC'));
+              return falha(new Error(msgHttp));
             }
           } finally {
             if (tmrHttp) clearTimeout(tmrHttp);
