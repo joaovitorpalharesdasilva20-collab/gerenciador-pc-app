@@ -15,60 +15,536 @@
     abaModal: 'voz', // voz | botoes | historico
   };
 
-  /* ------------------------------------------------------------------ cálculo de matiz da esfera pela paleta ativa */
-  function calcularFiltroEsfera() {
+  /* ------------------------------------------------------------------ Motor Neural 3D + Esfera Fluida 60 FPS (ChatGPT Voice + J.A.R.V.I.S.) */
+  const NEURAL = {
+    estado: 'ocioso', // ocioso | ouvindo | pensando | falando
+    nivelMic: 0,
+    nivelVoz: 0,
+    rafId: 0,
+    ultimoT: 0,
+    iniciado: false,
+    nos: null,
+    arestas: null,
+    pulsos: [],
+    sprites: {},
+    spritesChave: '',
+    micStream: null,
+    micCtx: null,
+    micAnalyser: null,
+    micBuf: null,
+    paletaCache: null,
+    paletaTs: 0,
+    sim: {
+      rotY: 0,
+      rotX: 0.25,
+      faseFluido: 0,
+      escala: 1,
+      velRot: 0.28,
+      velFluido: 0.35,
+      taxaPulso: 0.12,
+      brilhoNucleo: 0.45,
+      anelAlpha: 0.28,
+      amp: 0,
+    },
+  };
+
+  function _lerCorTemaRGB() {
+    const agora = performance.now();
+    if (NEURAL.paletaCache && (agora - NEURAL.paletaTs) < 900) return NEURAL.paletaCache;
+    let r = 37, g = 99, b = 235; // fallback WAVES Royal Blue
     try {
       const ds = getComputedStyle(document.documentElement).getPropertyValue('--ds').trim();
       const m = ds.match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
-      if (!m) return '';
-      let r = +m[1] / 255, g = +m[2] / 255, b = +m[3] / 255;
-      const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
-      // Cor neutra/branca/prata -> dessatura suavemente mantendo brilho limpo
-      if (d < 0.08) return 'saturate(0.18) brightness(1.18)';
-      let h = 0;
-      if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
-      else if (max === g) h = ((b - r) / d + 2) * 60;
-      else h = ((r - g) / d + 4) * 60;
-      // Vídeo base da esfera é azul elétrico (~206 deg)
-      const rot = Math.round(h - 206);
-      return `hue-rotate(${rot}deg) saturate(1.12)`;
-    } catch (_) {
-      return '';
+      if (m) { r = +m[1]; g = +m[2]; b = +m[3]; }
+    } catch (_) { }
+    // Calcula tons harmônicos: núcleo profundo, primária, ciano/claro, branco luminoso
+    const fundo = [Math.round(r * 0.22), Math.round(g * 0.26), Math.round(Math.min(255, b * 0.42 + 24))];
+    const claro = [Math.min(255, Math.round(r * 0.55 + 115)), Math.min(255, Math.round(g * 0.65 + 95)), Math.min(255, Math.round(b * 0.5 + 130))];
+    NEURAL.paletaCache = {
+      chave: `${r},${g},${b}`,
+      base: [r, g, b],
+      fundo,
+      claro,
+      modoClaro: document.documentElement.getAttribute('data-modo') === 'claro',
+    };
+    NEURAL.paletaTs = agora;
+    return NEURAL.paletaCache;
+  }
+
+  function _garantirGrafoNeural() {
+    if (NEURAL.nos) return;
+    const N = 96;
+    const phi = Math.PI * (3 - Math.sqrt(5));
+    const nos = new Float32Array(N * 4); // x, y, z, fase
+    for (let i = 0; i < N; i++) {
+      const y = 1 - (2 * i) / (N - 1);
+      const rad = Math.sqrt(Math.max(0, 1 - y * y));
+      const theta = phi * i;
+      // Camada mista (75% casca esférica + 25% núcleo interno tipo neurônio 3D)
+      const prof = (i % 4 === 0) ? (0.42 + (i % 7) * 0.055) : (0.76 + ((i * 13) % 10) * 0.018);
+      nos[i * 4] = Math.cos(theta) * rad * prof;
+      nos[i * 4 + 1] = y * prof;
+      nos[i * 4 + 2] = Math.sin(theta) * rad * prof;
+      nos[i * 4 + 3] = (i * 1.6180339) % (Math.PI * 2);
     }
+    const listaArestas = [];
+    for (let i = 0; i < N; i++) {
+      const xi = nos[i * 4], yi = nos[i * 4 + 1], zi = nos[i * 4 + 2];
+      let conex = 0;
+      for (let j = i + 1; j < N && conex < 4; j++) {
+        const dx = xi - nos[j * 4], dy = yi - nos[j * 4 + 1], dz = zi - nos[j * 4 + 2];
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > 0.04 && d2 < 0.34) {
+          listaArestas.push(i, j);
+          conex++;
+        }
+      }
+    }
+    NEURAL.nos = nos;
+    NEURAL.arestas = new Uint16Array(listaArestas);
+    NEURAL.pulsos = [];
+    const totalArestas = NEURAL.arestas.length / 2;
+    for (let k = 0; k < 40; k++) {
+      NEURAL.pulsos.push({
+        ativo: k < 10,
+        aresta: Math.floor((k * 17) % Math.max(1, totalArestas)),
+        t: (k * 0.13) % 1,
+        vel: 0.45 + (k % 5) * 0.14,
+        dir: (k % 2 === 0) ? 1 : -1,
+      });
+    }
+  }
+
+  function _garantirSprites(pal) {
+    if (NEURAL.spritesChave === pal.chave && NEURAL.sprites.no) return NEURAL.sprites;
+    const criar = (c0, c1, c2) => {
+      const cv = document.createElement('canvas');
+      cv.width = 64; cv.height = 64;
+      const g = cv.getContext('2d');
+      const gr = g.createRadialGradient(32, 32, 1, 32, 32, 31);
+      gr.addColorStop(0, c0);
+      gr.addColorStop(0.32, c1);
+      gr.addColorStop(1, c2);
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 64, 64);
+      return cv;
+    };
+    const [r, g, b] = pal.base;
+    const [cr, cg, cb] = pal.claro;
+    NEURAL.sprites = {
+      no: criar(`rgba(255,255,255,0.95)`, `rgba(${cr},${cg},${cb},0.55)`, `rgba(${r},${g},${b},0)`),
+      pulso: criar(`rgba(255,255,255,1)`, `rgba(${cr},${cg},${cb},0.85)`, `rgba(${r},${g},${b},0)`),
+    };
+    NEURAL.spritesChave = pal.chave;
+    return NEURAL.sprites;
+  }
+
+  function _atualizarNivelMic() {
+    if (!NEURAL.micAnalyser || !NEURAL.micBuf) return 0;
+    try {
+      NEURAL.micAnalyser.getByteTimeDomainData(NEURAL.micBuf);
+      let soma = 0;
+      for (let i = 0; i < NEURAL.micBuf.length; i++) {
+        const v = (NEURAL.micBuf[i] - 128) / 128;
+        soma += v * v;
+      }
+      const rms = Math.sqrt(soma / NEURAL.micBuf.length);
+      return Math.min(1, rms * 4.5);
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  async function iniciarMicVisual() {
+    if (NEURAL.micStream || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      const actx = new AC();
+      const src = actx.createMediaStreamSource(stream);
+      const an = actx.createAnalyser();
+      an.fftSize = 256;
+      an.smoothingTimeConstant = 0.75;
+      src.connect(an);
+      NEURAL.micStream = stream;
+      NEURAL.micCtx = actx;
+      NEURAL.micAnalyser = an;
+      NEURAL.micBuf = new Uint8Array(an.fftSize);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function pararMicVisual() {
+    try {
+      if (NEURAL.micStream) NEURAL.micStream.getTracks().forEach(t => t.stop());
+      if (NEURAL.micCtx) NEURAL.micCtx.close();
+    } catch (_) { }
+    NEURAL.micStream = null;
+    NEURAL.micCtx = null;
+    NEURAL.micAnalyser = null;
+    NEURAL.micBuf = null;
+    NEURAL.nivelMic = 0;
+  }
+
+  function definirNivelAudio(nivel, tipo) {
+    const v = Math.max(0, Math.min(1, Number(nivel) || 0));
+    if (tipo === 'mic') NEURAL.nivelMic = v;
+    else NEURAL.nivelVoz = v;
+  }
+
+  function _desenharEsferaCanvas(cv, dt, agoraS, pal, sprites) {
+    const wrap = cv.closest('[data-nx-orb="1"]');
+    const rect = cv.getBoundingClientRect();
+    const cssW = Math.max(36, Math.round(rect.width || (wrap && wrap.offsetWidth) || 136));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const pxW = Math.round(cssW * dpr);
+    if (cv.width !== pxW || cv.height !== pxW) {
+      cv.width = pxW;
+      cv.height = pxW;
+    }
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssW);
+
+    const cx = cssW * 0.5;
+    const cy = cssW * 0.5;
+    const sim = NEURAL.sim;
+    const est = NEURAL.estado;
+    const amp = sim.amp;
+    const respira = Math.sin(agoraS * (est === 'falando' ? 6.2 : est === 'pensando' ? 3.8 : 1.35)) * (est === 'ocioso' ? 0.016 : 0.025);
+    const R = cssW * 0.455 * (sim.escala + respira + amp * 0.065);
+
+    const [r, g, b] = pal.base;
+    const [fr, fg, fb] = pal.fundo;
+    const [cr, cg, cb] = pal.claro;
+    const pf = sim.faseFluido;
+
+    // 1. Recorte esférico limpo (estilo ChatGPT Voice Orb)
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.clip();
+
+    // 1a. Fundo profundo azul/tema da esfera
+    const bgGrad = ctx.createRadialGradient(cx - R * 0.2, cy - R * 0.28, R * 0.08, cx, cy, R * 1.08);
+    bgGrad.addColorStop(0, `rgb(${r},${g},${b})`);
+    bgGrad.addColorStop(0.58, `rgb(${Math.round((r + fr) * 0.5)},${Math.round((g + fg) * 0.5)},${Math.round((b + fb) * 0.52)})`);
+    bgGrad.addColorStop(1, `rgb(${fr},${fg},${fb})`);
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(cx - R - 2, cy - R - 2, R * 2 + 4, R * 2 + 4);
+
+    // 1b. Nuvens fluidas orgânicas estilo ChatGPT Advanced Voice Mode (branco + azul luminoso)
+    ctx.globalCompositeOperation = 'screen';
+    const nuvens = [
+      { ax: Math.cos(pf * 0.72) * 0.36, ay: Math.sin(pf * 0.58) * 0.34 + 0.24, rad: 0.88 + amp * 0.16, cor: `rgba(255,255,255,${(0.74 + amp * 0.22).toFixed(3)})`, mid: `rgba(${cr},${cg},${cb},0.34)` },
+      { ax: Math.sin(pf * 0.91 + 1.4) * 0.42, ay: Math.cos(pf * 0.67 + 0.8) * 0.36 - 0.14, rad: 0.76 + amp * 0.12, cor: `rgba(${cr},${cg},${cb},${(0.62 + sim.brilhoNucleo * 0.25).toFixed(3)})`, mid: `rgba(${r},${g},${b},0.22)` },
+      { ax: Math.cos(pf * 1.18 + 3.1) * 0.32, ay: Math.sin(pf * 1.05 + 2.2) * 0.32 + 0.12, rad: 0.62 + amp * 0.18, cor: `rgba(255,255,255,${(0.45 + amp * 0.35).toFixed(3)})`, mid: `rgba(${cr},${cg},${cb},0.16)` },
+    ];
+    for (let i = 0; i < nuvens.length; i++) {
+      const nv = nuvens[i];
+      const nx = cx + nv.ax * R;
+      const ny = cy + nv.ay * R;
+      const nr = nv.rad * R;
+      const ng = ctx.createRadialGradient(nx, ny, 0, nx, ny, nr);
+      ng.addColorStop(0, nv.cor);
+      ng.addColorStop(0.48, nv.mid);
+      ng.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = ng;
+      ctx.beginPath();
+      ctx.arc(nx, ny, nr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 1c. Ondas receptivas sutis no estado "ouvindo" ou "falando"
+    if (est === 'ouvindo' || est === 'falando') {
+      const nOndas = est === 'falando' ? 2 : 3;
+      for (let k = 0; k < nOndas; k++) {
+        const p = ((agoraS * (est === 'falando' ? 1.1 : 0.75) + k / nOndas) % 1);
+        const rr = R * (0.18 + p * 0.84);
+        const al = Math.sin(p * Math.PI) * (0.22 + amp * 0.35);
+        ctx.strokeStyle = `rgba(255,255,255,${al.toFixed(3)})`;
+        ctx.lineWidth = est === 'falando' ? 1.8 : 1.2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rr, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    // 2. Rede Neural 3D Viva (J.A.R.V.I.S. — Fibonacci Sphere + Axônios Curvos + Sinapses Elétricas)
+    if (cssW >= 54) {
+      const nos = NEURAL.nos;
+      const arestas = NEURAL.arestas;
+      const N = nos.length / 4;
+      const cosY = Math.cos(sim.rotY), sinY = Math.sin(sim.rotY);
+      const cosX = Math.cos(sim.rotX), sinX = Math.sin(sim.rotX);
+      const fov = 2.65;
+      const projX = new Float32Array(N);
+      const projY = new Float32Array(N);
+      const projZ = new Float32Array(N);
+
+      const dispAmp = est === 'falando' ? (0.065 + amp * 0.11) : est === 'pensando' ? 0.055 : est === 'ouvindo' ? (0.03 + amp * 0.07) : 0.02;
+      for (let i = 0; i < N; i++) {
+        let x = nos[i * 4], y = nos[i * 4 + 1], z = nos[i * 4 + 2];
+        const faseNo = nos[i * 4 + 3];
+        const disp = 1 + Math.sin(agoraS * (est === 'pensando' ? 4.2 : 2.1) + faseNo) * dispAmp;
+        x *= disp; y *= disp; z *= disp;
+        // Rotação Y
+        const x1 = x * cosY - z * sinY;
+        const z1 = x * sinY + z * cosY;
+        // Rotação X
+        const y2 = y * cosX - z1 * sinX;
+        const z2 = y * sinX + z1 * cosX;
+        const escProj = fov / (fov - z2);
+        projX[i] = cx + x1 * R * 0.88 * escProj;
+        projY[i] = cy + y2 * R * 0.88 * escProj;
+        projZ[i] = z2;
+      }
+
+      // 2a. Axônios/dendritos em 2 batches (fundo e frente — zero beginPath por aresta!)
+      ctx.globalCompositeOperation = 'lighter';
+      const totalAr = arestas.length / 2;
+      const passoAr = cssW < 92 ? 2 : 1;
+      for (let camada = 0; camada < 2; camada++) {
+        ctx.beginPath();
+        ctx.strokeStyle = camada === 0
+          ? `rgba(${cr},${cg},${cb},${(0.11 + sim.brilhoNucleo * 0.08).toFixed(3)})`
+          : `rgba(255,255,255,${(0.22 + sim.brilhoNucleo * 0.16 + amp * 0.14).toFixed(3)})`;
+        ctx.lineWidth = camada === 0 ? 0.75 : (cssW > 180 ? 1.15 : 0.95);
+        for (let e = 0; e < totalAr; e += passoAr) {
+          const a = arestas[e * 2], bIdx = arestas[e * 2 + 1];
+          const zm = (projZ[a] + projZ[bIdx]) * 0.5;
+          if ((camada === 0 && zm >= 0.05) || (camada === 1 && zm < 0.05)) continue;
+          const ax = projX[a], ay = projY[a], bx = projX[bIdx], by = projY[bIdx];
+          // Curva orgânica puxada suavemente ao centro (efeito dendrito neural esférico)
+          const mx = (ax + bx) * 0.5, my = (ay + by) * 0.5;
+          const qx = mx + (mx - cx) * 0.08, qy = my + (my - cy) * 0.08;
+          ctx.moveTo(ax, ay);
+          ctx.quadraticCurveTo(qx, qy, bx, by);
+        }
+        ctx.stroke();
+      }
+
+      // 2b. Neurônios (somas) com sprite radial pré-renderizado (zero shadowBlur!)
+      const spNo = sprites.no;
+      const tamBaseNo = cssW > 180 ? 9.5 : cssW > 110 ? 7.2 : 5.4;
+      for (let i = 0; i < N; i++) {
+        const z = projZ[i];
+        if (z < -0.55) continue;
+        const profAl = Math.max(0.18, Math.min(1, (z + 0.85) * 0.62));
+        const sz = tamBaseNo * (0.65 + profAl * 0.55) * (i % 7 === 0 ? 1.4 : 1);
+        ctx.globalAlpha = profAl * (0.62 + amp * 0.35);
+        ctx.drawImage(spNo, projX[i] - sz * 0.5, projY[i] - sz * 0.5, sz, sz);
+      }
+
+      // 2c. Impulsos sinápticos elétricos viajando pelos axônios com cauda luminosa
+      const spPulso = sprites.pulso;
+      const tamPulso = cssW > 180 ? 14 : cssW > 110 ? 10.5 : 7.5;
+      for (let k = 0; k < NEURAL.pulsos.length; k++) {
+        const pu = NEURAL.pulsos[k];
+        if (!pu.ativo) continue;
+        const eIdx = pu.aresta * 2;
+        if (eIdx + 1 >= arestas.length) continue;
+        const ia = pu.dir > 0 ? arestas[eIdx] : arestas[eIdx + 1];
+        const ib = pu.dir > 0 ? arestas[eIdx + 1] : arestas[eIdx];
+        const zm = (projZ[ia] + projZ[ib]) * 0.5;
+        if (zm < -0.35) continue;
+        const ax = projX[ia], ay = projY[ia], bx = projX[ib], by = projY[ib];
+        const mx = (ax + bx) * 0.5, my = (ay + by) * 0.5;
+        const qx = mx + (mx - cx) * 0.08, qy = my + (my - cy) * 0.08;
+        const alBase = Math.sin(pu.t * Math.PI) * Math.max(0.35, (zm + 0.85) * 0.65);
+        // Cabeça + 2 pontos de cauda sináptica
+        for (let tr = 0; tr < 3; tr++) {
+          const tt = Math.max(0, pu.t - tr * 0.065);
+          const u = 1 - tt;
+          const px = u * u * ax + 2 * u * tt * qx + tt * tt * bx;
+          const py = u * u * ay + 2 * u * tt * qy + tt * tt * by;
+          const sz = tamPulso * (1 - tr * 0.28) * (1 + amp * 0.25);
+          ctx.globalAlpha = Math.min(1, alBase * (1 - tr * 0.34));
+          ctx.drawImage(spPulso, px - sz * 0.5, py - sz * 0.5, sz, sz);
+        }
+      }
+      ctx.globalAlpha = 1;
+
+      // 2d. Núcleo central sináptico (soma principal estilo J.A.R.V.I.S.)
+      const somaR = R * (0.28 + sim.brilhoNucleo * 0.14 + amp * 0.12);
+      const sg = ctx.createRadialGradient(cx, cy, 0, cx, cy, somaR);
+      sg.addColorStop(0, `rgba(255,255,255,${(0.68 + amp * 0.3).toFixed(3)})`);
+      sg.addColorStop(0.45, `rgba(${cr},${cg},${cb},${(0.32 + sim.brilhoNucleo * 0.24).toFixed(3)})`);
+      sg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(cx, cy, somaR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 3. Acabamento esférico de vidro + borda luminosa interna (profundidade 3D limpa)
+    ctx.globalCompositeOperation = 'source-over';
+    const rim = ctx.createRadialGradient(cx - R * 0.28, cy - R * 0.3, R * 0.12, cx, cy, R);
+    rim.addColorStop(0, 'rgba(255,255,255,0.16)');
+    rim.addColorStop(0.74, 'rgba(255,255,255,0)');
+    rim.addColorStop(0.94, `rgba(${fr},${fg},${fb},0.22)`);
+    rim.addColorStop(1, `rgba(${cr},${cg},${cb},0.52)`);
+    ctx.fillStyle = rim;
+    ctx.fillRect(cx - R - 2, cy - R - 2, R * 2 + 4, R * 2 + 4);
+    ctx.restore();
+
+    // 4. Anel orbital fino J.A.R.V.I.S. fora da esfera (discreto, responde ao estado)
+    if (cssW >= 96) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(sim.anelAlpha + amp * 0.25).toFixed(3)})`;
+      ctx.lineWidth = 1;
+      const rAnel = R + 4.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rAnel, sim.rotY * 1.4, sim.rotY * 1.4 + Math.PI * 1.35);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(255,255,255,${(sim.anelAlpha * 0.7).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rAnel + 2.5, -sim.rotY * 0.9, -sim.rotY * 0.9 + Math.PI * 0.62);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function _tickNeural(ts) {
+    NEURAL.rafId = 0;
+    const canvases = document.querySelectorAll('canvas.nx-orb-canvas');
+    if (!canvases.length) return;
+    if (document.hidden) {
+      NEURAL.ultimoT = 0;
+      NEURAL.rafId = requestAnimationFrame(_tickNeural);
+      return;
+    }
+
+    const dt = NEURAL.ultimoT ? Math.min(0.05, (ts - NEURAL.ultimoT) / 1000) : 0.016;
+    NEURAL.ultimoT = ts;
+    const agoraS = ts / 1000;
+    const est = NEURAL.estado;
+    const sim = NEURAL.sim;
+
+    // Alvos físicos por estado (interpolação suave sem pulos)
+    const alvos = {
+      ocioso:   { velRot: 0.24, velFluido: 0.34, escala: 1.00, brilho: 0.36, anel: 0.22, ativos: 8,  velPulso: 0.42 },
+      ouvindo:  { velRot: 0.46, velFluido: 0.65, escala: 1.03, brilho: 0.56, anel: 0.42, ativos: 16, velPulso: 0.72 },
+      pensando: { velRot: 1.08, velFluido: 1.25, escala: 0.97, brilho: 0.78, anel: 0.62, ativos: 34, velPulso: 1.25 },
+      falando:  { velRot: 0.62, velFluido: 1.05, escala: 1.05, brilho: 0.85, anel: 0.54, ativos: 26, velPulso: 1.05 },
+    }[est] || { velRot: 0.24, velFluido: 0.34, escala: 1.00, brilho: 0.36, anel: 0.22, ativos: 8, velPulso: 0.42 };
+
+    const kLerp = Math.min(1, dt * 5.2);
+    sim.velRot += (alvos.velRot - sim.velRot) * kLerp;
+    sim.velFluido += (alvos.velFluido - sim.velFluido) * kLerp;
+    sim.escala += (alvos.escala - sim.escala) * kLerp;
+    sim.brilhoNucleo += (alvos.brilho - sim.brilhoNucleo) * kLerp;
+    sim.anelAlpha += (alvos.anel - sim.anelAlpha) * kLerp;
+
+    // Amplitude reativa de voz / microfone (real via AnalyserNode ou envelope orgânico natural)
+    let ampAlvo = 0;
+    if (est === 'ouvindo') {
+      const micReal = _atualizarNivelMic();
+      ampAlvo = micReal > 0.02 ? micReal : (0.14 + Math.sin(agoraS * 4.2) * 0.08 + Math.sin(agoraS * 9.3) * 0.05);
+    } else if (est === 'falando') {
+      const envFala = 0.32 + Math.abs(Math.sin(agoraS * 7.4)) * 0.34 + Math.abs(Math.sin(agoraS * 13.1 + 1.2)) * 0.22;
+      ampAlvo = Math.max(NEURAL.nivelVoz, envFala);
+    } else if (est === 'pensando') {
+      ampAlvo = 0.20 + Math.sin(agoraS * 5.5) * 0.12;
+    }
+    sim.amp += (ampAlvo - sim.amp) * Math.min(1, dt * 11);
+
+    sim.rotY += dt * (sim.velRot + sim.amp * 0.55);
+    sim.rotX = 0.24 + Math.sin(agoraS * 0.45) * 0.18;
+    sim.faseFluido += dt * (sim.velFluido + sim.amp * 1.15);
+
+    // Atualiza pool de impulsos sinápticos
+    _garantirGrafoNeural();
+    const totalArestas = Math.max(1, NEURAL.arestas.length / 2);
+    let contAtivos = 0;
+    for (let i = 0; i < NEURAL.pulsos.length; i++) {
+      const pu = NEURAL.pulsos[i];
+      if (pu.ativo) {
+        pu.t += dt * pu.vel * alvos.velPulso * (1 + sim.amp * 0.65);
+        if (pu.t >= 1) {
+          pu.ativo = false;
+          pu.t = 0;
+        } else {
+          contAtivos++;
+        }
+      }
+    }
+    if (contAtivos < alvos.ativos) {
+      for (let i = 0; i < NEURAL.pulsos.length && contAtivos < alvos.ativos; i++) {
+        const pu = NEURAL.pulsos[i];
+        if (!pu.ativo) {
+          pu.ativo = true;
+          pu.t = 0;
+          pu.aresta = Math.floor(Math.random() * totalArestas);
+          pu.vel = 0.55 + Math.random() * 0.65;
+          pu.dir = Math.random() < 0.5 ? 1 : -1;
+          contAtivos++;
+        }
+      }
+    }
+
+    const pal = _lerCorTemaRGB();
+    const sprites = _garantirSprites(pal);
+    for (let i = 0; i < canvases.length; i++) {
+      _desenharEsferaCanvas(canvases[i], dt, agoraS, pal, sprites);
+    }
+
+    const reduzMov = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!reduzMov) {
+      NEURAL.rafId = requestAnimationFrame(_tickNeural);
+    }
+  }
+
+  function montarEsferas() {
+    _garantirGrafoNeural();
+    const canvases = document.querySelectorAll('canvas.nx-orb-canvas');
+    if (!canvases.length) return;
+    if (!NEURAL.rafId) {
+      NEURAL.ultimoT = 0;
+      NEURAL.rafId = requestAnimationFrame(_tickNeural);
+    }
+  }
+
+  function calcularFiltroEsfera() {
+    return '';
   }
 
   function htmlEsfera(opcoes) {
     const o = opcoes || {};
     const tam = o.tamanho || 148;
-    const est = o.estado || 'ocioso'; // ocioso | ouvindo | pensando | falando
+    const est = o.estado || NEURAL.estado || 'ocioso'; // ocioso | ouvindo | pensando | falando
     const mudo = !!o.mudo;
-    const filtro = calcularFiltroEsfera();
-    const reduzMov = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const midia = reduzMov
-      ? `<img class="nx-orb-vid" src="video/nexus_orb_poster.jpg" alt="Esfera NEXUS" data-filter="${filtro}">`
-      : `<video class="nx-orb-vid" src="video/nexus_orb.mp4" poster="video/nexus_orb_poster.jpg" autoplay muted loop playsinline preload="metadata" data-filter="${filtro}"></video>`;
     return `<div class="nx-orb-wrap nx-est-${esc(est)} ${mudo ? 'nx-mudo' : ''}" data-sz="${tam}" data-nx-orb="1">
       <div class="nx-orb-halo" aria-hidden="true"></div>
-      <div class="nx-orb-core">${midia}</div>
+      <div class="nx-orb-core"><canvas class="nx-orb-canvas" aria-hidden="true"></canvas></div>
       ${mudo ? `<span class="nx-orb-mudo-badge" aria-label="Microfone do PC pausado">${I('microfone_off', 'p')}</span>` : ''}
     </div>`;
   }
 
   function atualizarEstadoEsferas(estado, mudo) {
-    const rate = { ocioso: 0.65, ouvindo: 1.2, pensando: 1.45, falando: 1.05 }[estado] || 0.7;
-    const filtro = calcularFiltroEsfera();
+    const est = estado || 'ocioso';
+    NEURAL.estado = est;
+    const rotulos = {
+      ocioso: 'Em espera · Neurônio ativo',
+      ouvindo: 'Ouvindo você…',
+      pensando: 'Processando sinapses…',
+      falando: 'NEXUS falando…',
+    };
     document.querySelectorAll('[data-nx-orb="1"]').forEach(w => {
       w.classList.remove('nx-est-ocioso', 'nx-est-ouvindo', 'nx-est-pensando', 'nx-est-falando');
-      w.classList.add('nx-est-' + (estado || 'ocioso'));
+      w.classList.add('nx-est-' + est);
       if (mudo != null) w.classList.toggle('nx-mudo', !!mudo);
-      const vid = w.querySelector('video.nx-orb-vid');
-      if (vid) {
-        vid.style.filter = filtro;
-        try { vid.playbackRate = rate; } catch (_) {}
-      }
-      const img = w.querySelector('img.nx-orb-vid');
-      if (img) img.style.filter = filtro;
     });
+    const stEl = document.getElementById('nx-hud-estado');
+    if (stEl) {
+      stEl.textContent = rotulos[est] || rotulos.ocioso;
+      stEl.setAttribute('data-est', est);
+    }
+    montarEsferas();
   }
 
   /* ------------------------------------------------------------------ comunicação segura com Helper NEXUS */
@@ -448,7 +924,11 @@
 
   window.GPCNexus = {
     htmlEsfera,
+    montarEsferas,
     atualizarEstadoEsferas,
+    definirNivelAudio,
+    iniciarMicVisual,
+    pararMicVisual,
     calcularFiltroEsfera,
     sincronizarBotoesPainel,
     executarComando,

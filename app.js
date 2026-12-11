@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.15.0';
+  const VERSAO = '2.16.0';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
@@ -30,7 +30,7 @@
   }
   const garantirCapitulosAjuda = () => (window.GPC_CAPITULOS && window.GPC_CAPITULOS.length) ? Promise.resolve() : carregarScript('video/capitulos.js');
   const garantirFinancas = () => window.GPCFinancas ? Promise.resolve() : carregarScript('financas.js?v=8');
-  const garantirNexus = () => window.GPCNexus ? Promise.resolve() : carregarScript('nexus.js?v=2');
+  const garantirNexus = () => window.GPCNexus ? Promise.resolve() : carregarScript('nexus.js?v=3');
   window.GPC_GARANTIR_3D = garantirHardware3D;
 
   /* ------------------------------------------------------------------ armazenamento local */
@@ -1476,17 +1476,21 @@
 
   function falarSe(texto) { if (ultimaFoiVoz && prefs.voz && prefs.falarRespostas) Voz.falar(texto); }
 
-  /* ------------------------------------------------------------------ ponte NEXUS (voz R$ 0 + esfera de plasma + memória de botões) */
+  /* ------------------------------------------------------------------ ponte NEXUS (voz R$ 0 + esfera neural 3D + memória de botões) */
   const apiNexus = () => ({ folha, irPara, paginaAtual: () => pagina, energia, confirmar, aviso, erro });
+  function definirEstadoNexus(est) {
+    if (window.GPCNexus && window.GPCNexus.atualizarEstadoEsferas) {
+      window.GPCNexus.atualizarEstadoEsferas(est);
+    } else {
+      garantirNexus().then(() => window.GPCNexus && window.GPCNexus.atualizarEstadoEsferas && window.GPCNexus.atualizarEstadoEsferas(est)).catch(() => { });
+    }
+  }
   function htmlEsferaNexus(tam, est) {
     if (window.GPCNexus && window.GPCNexus.htmlEsfera) {
       return window.GPCNexus.htmlEsfera({ tamanho: tam || 132, estado: est || 'ocioso' });
     }
-    const reduzMov = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const midia = reduzMov
-      ? '<img class="nx-orb-vid" src="video/nexus_orb_poster.jpg" alt="Esfera NEXUS">'
-      : '<video class="nx-orb-vid" src="video/nexus_orb.mp4" poster="video/nexus_orb_poster.jpg" autoplay muted loop playsinline preload="metadata"></video>';
-    return `<div class="nx-orb-wrap nx-est-${est || 'ocioso'}" data-sz="${tam || 132}" data-nx-orb="1"><div class="nx-orb-halo" aria-hidden="true"></div><div class="nx-orb-core">${midia}</div></div>`;
+    garantirNexus().then(() => window.GPCNexus && window.GPCNexus.montarEsferas && window.GPCNexus.montarEsferas()).catch(() => { });
+    return `<div class="nx-orb-wrap nx-est-${est || 'ocioso'}" data-sz="${tam || 132}" data-nx-orb="1"><div class="nx-orb-halo" aria-hidden="true"></div><div class="nx-orb-core"><canvas class="nx-orb-canvas" aria-hidden="true"></canvas></div></div>`;
   }
 
   /* ------------------------------------------------------------------ comandos de voz / texto */
@@ -1613,6 +1617,7 @@
             } else if (ev.tipo === 'delta') {
               streamStatus = '';
               streamTexto += ev.texto || '';
+              definirEstadoNexus('falando');
               atualizarBolhaStream();
             } else if (ev.tipo === 'final') {
               resultadoFinal = ev.dados || {};
@@ -1643,7 +1648,10 @@
     chat.push({ papel: 'user', texto, ts: Date.now() }); salvarChat();
     streamStatus = 'Conectando ao NEXUS…';
     streamTexto = '';
-    pensando = true; if (pagina === 'assistente') render();
+    pensando = true;
+    definirEstadoNexus('pensando');
+    if (pagina === 'assistente') render();
+    let vaiFalarAoFim = false;
     try {
       const msgs = chat.slice(-20).map(m => ({ papel: m.papel, texto: m.texto }));
       const vaiFalar = prefs.voz && (porVoz ? prefs.falarRespostas : prefs.falarSempre);
@@ -1664,7 +1672,11 @@
       });
       salvarChat();
       if ((r.aprendeu || []).length) { memoriaCache = null; gravarSnap('memoria', null); }
-      if (!porVoz && vaiFalar) Voz.falar(r.texto);
+      if (!porVoz && vaiFalar) {
+        vaiFalarAoFim = true;
+        definirEstadoNexus('falando');
+        Voz.falar(r.texto, () => { if (!conversaAtiva && !pensando) definirEstadoNexus('ocioso'); });
+      }
       if (pagina !== 'assistente' && !$('#voz').classList.contains('on')) aviso('assistente', r.texto, 8000);
       return r;
     } catch (e) {
@@ -1675,7 +1687,11 @@
       chat.push({ papel: 'assistant', texto: msgLimpa, erro: true, ts: Date.now() }); salvarChat();
       if (pagina !== 'assistente') erro(new Error(msgLimpa));
       return { texto: msgLimpa };
-    } finally { pensando = false; streamStatus = ''; streamTexto = ''; if (pagina === 'assistente') render(); }
+    } finally {
+      pensando = false; streamStatus = ''; streamTexto = '';
+      if (!conversaAtiva && !vaiFalarAoFim) definirEstadoNexus('ocioso');
+      if (pagina === 'assistente') render();
+    }
   }
 
   async function executarPendente(i, j) {
@@ -1729,9 +1745,10 @@
     const caixa = $('#voz'), fala = $('#voz-fala'), esf = $('#voz .esfera');
     if (esf) {
       esf.classList.add('nx-host');
-      esf.innerHTML = htmlEsferaNexus(196, 'ouvindo');
+      esf.innerHTML = htmlEsferaNexus(232, 'ouvindo');
     }
     const setEst = s => { window.GPCNexus && window.GPCNexus.atualizarEstadoEsferas && window.GPCNexus.atualizarEstadoEsferas(s); };
+    if (window.GPCNexus && window.GPCNexus.iniciarMicVisual) window.GPCNexus.iniciarMicVisual().catch(() => { });
     conversaAtiva = true; ultimaFoiVoz = true;
     caixa.className = 'on ouvindo';
     $('#voz-fechar').innerHTML = I('cancelar', 'g'); $('#voz-fechar').setAttribute('aria-label', 'Encerrar conversa');
@@ -1759,6 +1776,7 @@
   function fecharConversa() {
     conversaAtiva = false;
     Voz.parar();
+    if (window.GPCNexus && window.GPCNexus.pararMicVisual) window.GPCNexus.pararMicVisual();
     $('#voz').className = '';
     window.GPCNexus && window.GPCNexus.atualizarEstadoEsferas && window.GPCNexus.atualizarEstadoEsferas('ocioso');
     if (pagina === 'assistente') render();
@@ -3154,27 +3172,30 @@
         return `<div class="balao ia">${m.erro ? I('erro', 'p') : ''}${esc(m.texto)}${pend}${feitos || aprendeu ? `<div class="chips-acao">${feitos}${aprendeu}</div>` : ''}${m.viuTela ? `<div class="mini">${I('ver_tela', 'p')}</div>` : ''}${meta}</div>`;
       }).join('');
       const toggle = (ic, k, dicaT) => btn(ic, dicaT, prefs[k] ? 'ativo' : '', `data-pref="${k}"`);
-      const heroVazio = `<div class="nx-chat-hero">
-        <button type="button" class="nx-chat-hero-btn" data-a="conversa" data-dica="Toque para falar com o NEXUS" aria-label="Iniciar conversa por voz com o NEXUS">
-          ${htmlEsferaNexus(136, pensando ? 'pensando' : 'ocioso')}
-        </button>
-        <div class="col gpc-u-933f65">
-          <div class="linha gpc-u-da917e"><b class="gpc-u-cf4951">NEXUS</b><span class="fin-tag ok">Voz R$ 0</span></div>
-          <span class="suave peq gpc-u-c3f3cb">${pcLigado() ? 'Diga "Nexus" perto do PC, toque na esfera ou digite qualquer comando.' : 'PC desligado. Diga ou digite "ligar máquina".'}</span>
-        </div>
+      const estAtual = pensando ? (streamTexto ? 'falando' : 'pensando') : 'ocioso';
+      const txtEstado = estAtual === 'pensando' ? 'Processando sinapses…' : estAtual === 'falando' ? 'NEXUS respondendo…' : 'Em espera · Neurônio ativo';
+      const tamHud = window.innerWidth <= 560 ? 104 : 132;
+      const vazioChat = `<div class="nx-chat-vazio">
+        <span class="suave peq">${pcLigado() ? 'Toque no neurônio acima para conversar por voz ou digite qualquer comando abaixo.' : 'PC desligado. Toque no neurônio ou digite "ligar máquina".'}</span>
       </div>`;
-      return `<section class="cartao vidro chat-card-mob">
+      return `<section class="cartao vidro chat-card-mob nx-assist-shell">
         <div class="nx-chat-topo">
           <button type="button" class="nx-chat-id" data-a="voz-premium" data-dica="Central NEXUS (Voz R$ 0, Face ID e Botões)" aria-label="Abrir Central NEXUS">
-            ${htmlEsferaNexus(44, pensando ? 'pensando' : 'ocioso')}
-            <span class="col gpc-u-3bb8ae"><b class="gpc-u-adaa8d">NEXUS</b><span class="suave peq gpc-u-b65790">Voz R$ 0 · Botões</span></span>
+            <span class="col gpc-u-3bb8ae"><b class="gpc-u-adaa8d">NEXUS</b><span class="suave peq gpc-u-b65790">Núcleo Neural · Voz R$ 0</span></span>
           </button>
+          <div class="u-f1"></div>
           ${btn(prefs.voz ? 'microfone' : 'microfone_off', prefs.voz ? 'Assistente de voz ativo' : 'Assistente de voz desativado', prefs.voz ? 'ativo' : '', 'data-pref="voz"')}
           ${toggle('ver_tela', 'verTela', prefs.verTela ? 'Visão da tela ativada' : 'Visão da tela desativada')}
           ${toggle('internet', 'internet', prefs.internet ? 'Internet ativada' : 'Internet desativada')}
-          <div class="u-f1"></div>${btn('lixeira', 'Apagar conversa', 'perigo', 'data-a="limpar-chat"')}
+          ${btn('lixeira', 'Apagar conversa', 'perigo', 'data-a="limpar-chat"')}
         </div>
-        <div class="chat" id="chat">${msgs || heroVazio}${pensando ? `<div class="balao ia nx-stream-bolha" id="nx-stream-bolha"><div class="nx-stream-status${streamTexto && !streamStatus ? ' u-hide' : ''}" id="nx-stream-status">${esc(streamStatus || 'Conectando ao NEXUS…')}</div><div class="nx-stream-txt" id="nx-stream-txt">${esc(streamTexto)}</div><span class="digitando${streamTexto ? ' u-hide' : ''}" id="nx-stream-dots"><i></i><i></i><i></i></span></div>` : ''}</div>
+        <div class="nx-hud-palco">
+          <button type="button" class="nx-chat-hero-btn" data-a="conversa" data-dica="Conversa por voz em tela cheia" aria-label="Iniciar conversa por voz com o NEXUS">
+            ${htmlEsferaNexus(tamHud, estAtual)}
+          </button>
+          <div class="nx-hud-status" id="nx-hud-estado" data-est="${estAtual}">${esc(txtEstado)}</div>
+        </div>
+        <div class="chat" id="chat">${msgs || vazioChat}${pensando ? `<div class="balao ia nx-stream-bolha" id="nx-stream-bolha"><div class="nx-stream-status${streamTexto && !streamStatus ? ' u-hide' : ''}" id="nx-stream-status">${esc(streamStatus || 'Conectando ao NEXUS…')}</div><div class="nx-stream-txt" id="nx-stream-txt">${esc(streamTexto)}</div><span class="digitando${streamTexto ? ' u-hide' : ''}" id="nx-stream-dots"><i></i><i></i><i></i></span></div>` : ''}</div>
         <form class="entrada" id="form-chat" autocomplete="off">
           ${prefs.voz ? btn('conversa', 'Conversa por voz com NEXUS', 'r g cheio', 'type="button" data-a="conversa"') : ''}
           <div class="campo"><input id="msg" placeholder="${pcLigado() ? 'Fale ou digite para o NEXUS…' : 'Diga ou digite: ligar máquina'}" aria-label="Mensagem" enterkeyhint="send"></div>
@@ -3183,7 +3204,8 @@
     },
     montar() {
       const c = $('#chat'); if (c) c.scrollTop = c.scrollHeight;
-      garantirNexus().then(() => window.GPCNexus && window.GPCNexus.atualizarEstadoEsferas(pensando ? 'pensando' : 'ocioso')).catch(() => { });
+      const estIni = pensando ? (streamTexto ? 'falando' : 'pensando') : 'ocioso';
+      garantirNexus().then(() => window.GPCNexus && window.GPCNexus.atualizarEstadoEsferas(estIni)).catch(() => { });
       $('#form-chat').addEventListener('submit', async e => {
         e.preventDefault(); const t = $('#msg').value.trim(); if (!t) return;
         ultimaFoiVoz = false; $('#msg').value = '';
@@ -6798,7 +6820,27 @@
       case 'voz-rapida': return ouvirUmaVez();
       case 'conversa': return modoConversa();
       case 'ditar':
-        try { ultimaFoiVoz = true; const t = await Voz.ouvir(p => { const m = $('#msg'); if (m) m.value = p; }); if (t) { $('#msg').value = ''; const r = await executarFrase(t); if (r) Voz.falar(r); } } catch (err) { erro(err); }
+        try {
+          ultimaFoiVoz = true;
+          definirEstadoNexus('ouvindo');
+          const t = await Voz.ouvir(p => { const m = $('#msg'); if (m) m.value = p; });
+          if (t) {
+            $('#msg').value = '';
+            definirEstadoNexus('pensando');
+            const r = await executarFrase(t);
+            if (r) {
+              definirEstadoNexus('falando');
+              Voz.falar(r, () => { if (!conversaAtiva && !pensando) definirEstadoNexus('ocioso'); });
+            } else {
+              definirEstadoNexus('ocioso');
+            }
+          } else {
+            definirEstadoNexus('ocioso');
+          }
+        } catch (err) {
+          definirEstadoNexus('ocioso');
+          erro(err);
+        }
         return;
       case 'agendar': return salvarAgendamentoEnergia();
       case 'ag-cancelar-todos': return cancelarAgendamentoEnergia('todos');
