@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.17.0';
+  const VERSAO = '2.17.1';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
