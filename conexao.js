@@ -47,6 +47,8 @@
       this.esp = null;
       this.espNos = {};
       this.espTesteWol = {};
+      this.agendamentos = [];
+      this.agendamentosRev = 0;
       this.temaRemoto = null;
       this.demo = false;
     }
@@ -114,6 +116,16 @@
           this.esp = d.esp;
           if (espMudou) this.emit('esp', this.esp);
         }
+        if (Array.isArray(d.agendamentos)) {
+          const revH = Number(d.agendamentos_rev || 0);
+          if (revH > (this.agendamentosRev || 0) || (revH === 0 && !this.mqttOnline)) {
+            const antJson = JSON.stringify(this.agendamentos || []);
+            const novJson = JSON.stringify(d.agendamentos);
+            this.agendamentos = d.agendamentos;
+            if (revH > (this.agendamentosRev || 0)) this.agendamentosRev = revH;
+            if (antJson !== novJson) this.emit('agendamentos', this.agendamentos);
+          }
+        }
         if (decRes && decRes.resumo) {
           this.resumo = decRes.resumo;
           this.emit('resumo', this.resumo);
@@ -173,7 +185,7 @@
         this.mqttOnline = true;
         const jaOnline = this.online;
         this.online = true;
-        ['estado', 'resumo', 'tema', 'esp/estado', 'esp/nos/+', 'esp/teste_wol/+', 'res/' + this.cid].forEach(s => this.cliente.subscribe(this.t(s), { qos: 1 }));
+        ['estado', 'resumo', 'tema', 'esp/estado', 'esp/agendamentos', 'esp/nos/+', 'esp/teste_wol/+', 'res/' + this.cid].forEach(s => this.cliente.subscribe(this.t(s), { qos: 1 }));
         if (!jaOnline) this.emit('conexao', true);
       };
       const promMqtt = new Promise((ok, falha) => {
@@ -207,7 +219,36 @@
         this.emit('estado', this.estado);
         return;
       }
-      if (topico === this.t('esp/estado')) { this.esp = JSON.parse(texto); this.emit('esp', this.esp); return; }
+      if (topico === this.t('esp/estado')) {
+        this.esp = JSON.parse(texto);
+        if (Array.isArray(this.esp.agendamentos) && Number(this.esp.agendamentos_rev || 0) > (this.agendamentosRev || 0)) {
+          this.agendamentos = this.esp.agendamentos;
+          this.agendamentosRev = Number(this.esp.agendamentos_rev || 0);
+          this.emit('agendamentos', this.agendamentos);
+        }
+        this.emit('esp', this.esp);
+        return;
+      }
+      if (topico === this.t('esp/agendamentos')) {
+        try {
+          const env = JSON.parse(texto);
+          const p = env && env.p, s = env && env.s;
+          if (!p || !s || !this.chaveEsp) return;
+          const sig = Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', this.chaveEsp, enc.encode(p))), x => x.toString(16).padStart(2, '0')).join('');
+          if (sig.length !== s.length) return;
+          let diff = 0;
+          for (let i = 0; i < sig.length; i++) diff |= sig.charCodeAt(i) ^ s.charCodeAt(i);
+          if (diff !== 0) return;
+          const dados = JSON.parse(p);
+          const rev = Number(dados.rev || 0);
+          if (rev > (this.agendamentosRev || 0)) {
+            this.agendamentosRev = rev;
+            this.agendamentos = Array.isArray(dados.itens) ? dados.itens : [];
+            this.emit('agendamentos', this.agendamentos);
+          }
+        } catch (_) { }
+        return;
+      }
       const prefNos = this.t('esp/nos/');
       if (topico.startsWith(prefNos)) {
         const noId = topico.slice(prefNos.length);
@@ -443,6 +484,8 @@
         'realme-rmx3938': { online: true, tipo: 'android', no_id: 'realme-rmx3938', modelo: 'Realme RMX3938', papel: 'reserva', prioridade: 2, bateria_nivel: 56, bateria_carregando: false, fonte_energia: 'bateria', bateria_temp: 32.3, bateria_ts: agoraS, ts: agoraS, versao: 'android-1.6', ip: '192.168.15.3', bot_failover_ativo: false }
       };
       this.espTesteWol = {};
+      this.agendamentos = [];
+      this.agendamentosRev = 0;
       this.t0 = Date.now() / 1000 - 3600 * 5.3;
       this.resumo = this._resumo();
       this.apps = [
@@ -531,6 +574,24 @@
         }
         case 'clipboard_ler': return { ok: true, texto: 'https://gerenciador-pc.demo/exemplo' };
         case 'clipboard_colar': return { ok: true };
+        case 'agendamento_listar': return { ok: true, rev: this.agendamentosRev, agendamentos: this.agendamentos.slice() };
+        case 'agendamento_salvar': {
+          const ag = Object.assign({ id: 'ag-demo-' + Date.now(), ativo: true, criado_em: Math.floor(Date.now() / 1000) }, args || {});
+          const agora = Math.floor(Date.now() / 1000);
+          if (ag.modo !== 'ligar' && !ag.desligar_em && ag.minutos_desligar) ag.desligar_em = agora + (+ag.minutos_desligar) * 60;
+          if (ag.modo !== 'desligar' && !ag.ligar_em && ag.minutos_ligar) ag.ligar_em = agora + (+ag.minutos_ligar) * 60;
+          this.agendamentos = this.agendamentos.filter(x => x.id !== ag.id).concat([ag]).slice(-10);
+          this.agendamentosRev = Date.now();
+          this.emit('agendamentos', this.agendamentos);
+          return { ok: true, agendamento: ag, agendamentos: this.agendamentos.slice(), rev: this.agendamentosRev };
+        }
+        case 'agendamento_cancelar': {
+          const alvo = (args && (args.id || args.alvo_id)) || 'todos';
+          this.agendamentos = alvo === 'todos' ? [] : this.agendamentos.filter(x => x.id !== alvo);
+          this.agendamentosRev = Date.now();
+          this.emit('agendamentos', this.agendamentos);
+          return { ok: true, agendamentos: this.agendamentos.slice(), rev: this.agendamentosRev };
+        }
         default: return { ok: true };
       }
     }
@@ -561,6 +622,20 @@
             this.emit('teste_wol', resp);
           }, 120 + idx * 110);
         });
+        return;
+      }
+      if (acao === 'agendar_energia' && extra && extra.agendamento) {
+        const ag = extra.agendamento;
+        this.agendamentos = this.agendamentos.filter(x => x.id !== ag.id).concat([ag]).slice(-10);
+        this.agendamentosRev = Date.now();
+        this.emit('agendamentos', this.agendamentos);
+        return;
+      }
+      if (acao === 'cancelar_agendamento') {
+        const alvo = (extra && (extra.alvo_id || extra.id_agendamento)) || 'todos';
+        this.agendamentos = alvo === 'todos' ? [] : this.agendamentos.filter(x => x.id !== alvo);
+        this.agendamentosRev = Date.now();
+        this.emit('agendamentos', this.agendamentos);
         return;
       }
       if (acao === 'ligar' || acao === 'pulso' || acao === 'wol') {

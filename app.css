@@ -6504,3 +6504,40 @@ html[data-modo="claro"] .trackpad-area {
 .nx-meta-chip { font-size: var(--fs-2xs); color: var(--branco-60); margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; }
 .erro-bloco { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 28px 18px; text-align: center; }
 .erro-bloco-msg { color: var(--branco-80); font-size: var(--fs-sm); max-width: 360px; }
+
+/* ---- Agendamento de Energia (Ligar / Desligar / Ciclo) ---- */
+.ag-box { display: flex; flex-direction: column; gap: 10px; }
+.ag-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 3px; border-radius: var(--r-md); background: var(--marinho-0); border: 1px solid var(--borda); }
+.ag-seg-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ag-tab { height: 32px; border: 0; border-radius: calc(var(--r-md) - 3px); background: transparent; color: var(--branco-70); font-size: var(--fs-xs); font-weight: 500; cursor: pointer; transition: background 0.15s ease, color 0.15s ease; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 8px; }
+.ag-tab:hover { color: var(--branco); }
+.ag-tab.ativo { background: var(--destaque); color: var(--sobre-destaque); font-weight: 600; }
+.ag-linha-cfg { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ag-campo-box { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: var(--r-md); background: var(--marinho-0); border: 1px solid var(--borda); }
+.ag-slider-row { display: flex; align-items: center; gap: 10px; }
+.ag-slider-row label { font-size: var(--fs-xs); color: var(--branco-70); min-width: 78px; }
+.ag-slider-row input[type="range"] { flex: 1; min-width: 0; }
+.ag-slider-val { font-size: var(--fs-xs); font-weight: 600; color: var(--branco); white-space: nowrap; min-width: 96px; text-align: right; font-variant-numeric: tabular-nums; }
+.ag-horas-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ag-horas-grid.unico { grid-template-columns: 1fr; }
+.ag-hora-campo { display: flex; flex-direction: column; gap: 4px; }
+.ag-hora-campo span { font-size: var(--fs-2xs); color: var(--branco-70); font-weight: 500; }
+.ag-time-input { height: 36px; padding: 0 10px; border-radius: var(--r-sm); border: 1px solid var(--borda); background: var(--marinho-1); color: var(--branco); font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; color-scheme: dark; width: 100%; }
+html[data-modo="claro"] .ag-time-input { color-scheme: light; }
+.ag-time-input:focus { outline: none; border-color: var(--destaque); }
+.ag-previa { font-size: var(--fs-xs); color: var(--branco-70); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ag-previa strong { color: var(--branco); font-weight: 600; }
+.ag-lista { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; border-top: 1px solid var(--borda); padding-top: 10px; }
+.ag-lista-tit { font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--branco-60); font-weight: 600; }
+.ag-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--marinho-0); border: 1px solid var(--borda); }
+.ag-item-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ag-item-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--fs-xs); font-weight: 600; color: var(--branco); }
+.ag-item-sub { font-size: var(--fs-2xs); color: var(--branco-70); font-variant-numeric: tabular-nums; }
+.ag-badge { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 999px; font-size: 10px; font-weight: 600; background: var(--marinho-2); color: var(--branco-80); }
+.ag-badge.dest { background: var(--destaque); color: var(--sobre-destaque); }
+.ag-item-del { width: 28px; height: 28px; border-radius: var(--r-sm); border: 1px solid var(--borda); background: transparent; color: var(--branco-70); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.ag-item-del:hover { color: var(--branco); border-color: var(--cor-erro); background: var(--cor-erro-bg); }
+@media (max-width: 420px) {
+  .ag-slider-row { flex-wrap: wrap; }
+  .ag-slider-val { min-width: 0; }
+}
