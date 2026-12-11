@@ -419,6 +419,12 @@
       return;
     }
 
+    // Economia de GPU/RAM: 30 FPS suaves quando em espera (ocioso); 60 FPS imediatos em ouvindo/pensando/falando
+    if (NEURAL.estado === 'ocioso' && NEURAL.ultimoT && (ts - NEURAL.ultimoT) < 31) {
+      NEURAL.rafId = requestAnimationFrame(_tickNeural);
+      return;
+    }
+
     const dt = NEURAL.ultimoT ? Math.min(0.05, (ts - NEURAL.ultimoT) / 1000) : 0.016;
     NEURAL.ultimoT = ts;
     const agoraS = ts / 1000;

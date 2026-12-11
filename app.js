@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.16.1';
+  const VERSAO = '2.16.2';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
@@ -1195,7 +1195,7 @@
           if (pagina !== 'saude' && pagina !== 'relatorio' && window.Hardware3D && window.Hardware3D.destruirTodas) {
             window.Hardware3D.destruirTodas();
           }
-        }, 90000);
+        }, 8000);
       }
     }
     if (hw3dObserver) { hw3dObserver.disconnect(); hw3dObserver = null; }
