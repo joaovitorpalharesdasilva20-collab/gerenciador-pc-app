@@ -6625,6 +6625,12 @@ html[data-modo="claro"] .trackpad-area {
 .nx-stream-status { font-size: var(--fs-xs); color: var(--branco-70); display: inline-flex; align-items: center; gap: 6px; }
 .nx-stream-txt { white-space: pre-wrap; }
 .nx-meta-chip { font-size: var(--fs-2xs); color: var(--branco-60); margin-top: 8px; display: flex; align-items: center; gap: 6px; }
+.nx-print-wrap { margin-top: 10px; border-radius: var(--raio-m); overflow: hidden; border: 1px solid var(--borda); background: var(--campo-bg); }
+.nx-print-btn { display: block; width: 100%; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
+.nx-print-img { display: block; width: 100%; max-height: 290px; object-fit: cover; }
+.nx-print-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--borda); }
+.nx-print-bar .bt { text-decoration: none; gap: 6px; padding: 0 10px; width: auto; height: 30px; min-height: 30px; font-size: var(--fs-xs); }
+.nx-print-full { display: block; width: 100%; max-height: 70vh; object-fit: contain; border-radius: var(--raio-m); border: 1px solid var(--borda); background: var(--campo-bg); }
 .erro-bloco { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 28px 18px; text-align: center; }
 .erro-bloco-msg { color: var(--branco-80); font-size: var(--fs-sm); max-width: 360px; }
 

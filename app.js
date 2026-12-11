@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.19.0';
+  const VERSAO = '2.20.0';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
@@ -42,7 +42,20 @@
   let par = null;   // carregados em iniciar() (podem estar criptografados pela trava)
   let chat = [];
   let infoPC = ler('gpc_info', null);
-  const salvarChat = () => { Trava.salvar('chat', chat.slice(-60)).catch(() => { }); };
+  const salvarChat = () => {
+    // Preserva até os 2 prints mais recentes no histórico salvo para não estourar cota do localStorage
+    let imgsMantidas = 0;
+    const compacto = chat.slice(-60).reverse().map(m => {
+      if (m && Array.isArray(m.imagens) && m.imagens.length) {
+        if (imgsMantidas < 2) { imgsMantidas++; return m; }
+        const copia = Object.assign({}, m);
+        delete copia.imagens;
+        return copia;
+      }
+      return m;
+    }).reverse();
+    Trava.salvar('chat', compacto).catch(() => { });
+  };
   const salvarPar = () => { Trava.salvar('par', par).catch(() => { }); };
 
   /* ------------------------------------------------------------------ estado da aplicação */
@@ -1702,6 +1715,7 @@
         papel: 'assistant', texto: r.texto,
         pendentes: (r.pendentes || []).map(p => Object.assign({ estado: 'aguardando' }, p)),
         viuTela: r.viu_tela, acoes: r.acoes || [], aprendeu: r.aprendeu || [],
+        imagens: (r.imagens || []).slice(0, 3),
         modelo: r.modelo || '', perfil: r.perfil || '', latenciaMs: r.latencia_ms || 0,
         ts: Date.now()
       });
@@ -1767,6 +1781,7 @@
       chat.push({
         papel: 'assistant', texto: resposta, pendentes: pends,
         acoes: (rv && rv.acoes) || [], aprendeu: (rv && rv.aprendeu) || [],
+        imagens: ((rv && rv.imagens) || []).slice(0, 3),
         modelo: (rv && rv.modelo) || '', perfil: (rv && rv.perfil) || 'rapido', latenciaMs: (rv && rv.latencia_ms) || 0,
         ts: Date.now(),
       });
@@ -3357,13 +3372,16 @@
           abrir_arquivo_ou_pasta: 'pasta', criar_documento: 'documento', copiar_texto: 'copiar', definir_volume: 'vol_mais', definir_brilho: 'vidro_ef', pesquisar_no_navegador: 'buscar',
           criar_lembrete: 'lembrete', abrir_programa: 'abrir', abrir_site: 'site', midia: 'play', esquecer: 'apagar',
           pesquisar_web: 'internet', financas_resumo: 'financas', financas_lancar: 'financas', setup_hardware: 'hardware',
-          enviar_telegram: 'enviar', capturar_webcam: 'camera', controlar_gestos: 'controle' };
+          enviar_print: 'tela', enviar_telegram: 'enviar', capturar_webcam: 'camera', controlar_gestos: 'controle',
+          clicar_tela: 'mouse', criar_pasta: 'pasta', plano_energia: 'energia', macro_producao: 'play',
+          gerenciar_tarefas: 'ok', encerrar_processo: 'fechar_janela', otimizar_render: 'saude', monitorar_render_gpu: 'hardware' };
         const feitos = (m.acoes || []).map(a => `<span class="chip-acao ${a.ok ? '' : 'falhou'}">${I(icAcao[a.acao] || 'ok', 'p')}${esc(a.texto)}</span>`).join('');
         const aprendeu = (m.aprendeu || []).map(r => `<span class="chip-acao memo" data-ir="memoria">${I('aprendeu', 'p')}${esc(r)}</span>`).join('');
+        const imgs = (m.imagens || []).filter(im => im && im.jpeg).map((im, k) => `<div class="nx-print-wrap"><button type="button" class="nx-print-btn" data-nx-print="${i}:${k}" aria-label="Ampliar imagem"><img class="nx-print-img" src="data:image/jpeg;base64,${im.jpeg}" alt="${esc(im.legenda || 'Print da tela do PC')}" loading="lazy"></button><div class="nx-print-bar"><span class="suave peq">${esc(im.legenda || 'Print da tela')}${im.enviado_telegram ? ' · Telegram' : ''}</span><a class="bt p" href="data:image/jpeg;base64,${im.jpeg}" download="print_nopc_${m.ts || i}.jpg" aria-label="Salvar print">${I('baixar', 'p')}<span>Salvar</span></a></div></div>`).join('');
         const seg = m.latenciaMs ? ((m.latenciaMs / 1000).toFixed(1).replace('.', ',') + 's') : '';
         const modCurto = m.modelo ? m.modelo.replace(/^gemini-/, '').replace(/-latest$/, '').replace(/-preview$/, '') : '';
         const meta = (seg || modCurto) ? `<div class="nx-meta-chip">${esc([seg, modCurto, m.perfil === 'inteligente' ? 'análise' : ''].filter(Boolean).join(' · '))}</div>` : '';
-        return `<div class="balao ia">${m.erro ? I('erro', 'p') : ''}${esc(m.texto)}${pend}${feitos || aprendeu ? `<div class="chips-acao">${feitos}${aprendeu}</div>` : ''}${m.viuTela ? `<div class="mini">${I('ver_tela', 'p')}</div>` : ''}${meta}</div>`;
+        return `<div class="balao ia">${m.erro ? I('erro', 'p') : ''}${esc(m.texto)}${imgs}${pend}${feitos || aprendeu ? `<div class="chips-acao">${feitos}${aprendeu}</div>` : ''}${m.viuTela ? `<div class="mini">${I('ver_tela', 'p')}</div>` : ''}${meta}</div>`;
       }).join('');
       const toggle = (ic, k, dicaT) => btn(ic, dicaT, prefs[k] ? 'ativo' : '', `data-pref="${k}"`);
       const estAtual = pensando ? (streamTexto ? 'falando' : 'pensando') : 'ocioso';
@@ -6811,6 +6829,14 @@
       return;
     }
     if (d.avisoPref) { const pr = avisos.prefs || {}; return mudarPrefAviso(d.avisoPref, !pr[d.avisoPref]); }
+    if (d.nxPrint) {
+      const [i, k] = d.nxPrint.split(':').map(Number);
+      const im = chat[i] && chat[i].imagens && chat[i].imagens[k];
+      if (im && im.jpeg) {
+        return folha(`<div class="linha sep u-mb10"><span class="linha">${I('tela', 'p')}<h3>${esc(im.legenda || 'Print da tela')}</h3></span>${btn('cancelar', 'Fechar', 'p r', 'data-folha="ok"')}</div><img class="nx-print-full" src="data:image/jpeg;base64,${im.jpeg}" alt="${esc(im.legenda || 'Print da tela')}"><div class="acoes u-mt12"><a class="bt cheio" href="data:image/jpeg;base64,${im.jpeg}" download="print_nopc_${Date.now()}.jpg">${I('baixar', 'p')}<span>Salvar imagem</span></a>${btn('ok', 'Fechar', 'p r', 'data-folha="ok"')}</div>`, null, 'larga');
+      }
+      return;
+    }
     if (d.pend) { const [i, j] = d.pend.split(':').map(Number); return executarPendente(i, j); }
     if (d.pendNao) { const [i, j] = d.pendNao.split(':').map(Number); chat[i].pendentes[j].estado = 'cancelado'; salvarChat(); return render(); }
 
