@@ -6508,6 +6508,7 @@ html[data-modo="claro"] .trackpad-area {
 /* ---- Agendamento de Energia (Ligar / Desligar / Ciclo) ---- */
 .ag-box { display: flex; flex-direction: column; gap: 10px; }
 .ag-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 3px; border-radius: var(--r-md); background: var(--marinho-0); border: 1px solid var(--borda); }
+.ag-seg-modo { grid-template-columns: minmax(0, 0.95fr) minmax(0, 0.75fr) minmax(0, 1.3fr); }
 .ag-seg-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ag-tab { height: 32px; border: 0; border-radius: calc(var(--r-md) - 3px); background: transparent; color: var(--branco-70); font-size: var(--fs-xs); font-weight: 500; cursor: pointer; transition: background 0.15s ease, color 0.15s ease; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 8px; }
 .ag-tab:hover { color: var(--branco); }
@@ -6540,4 +6541,5 @@ html[data-modo="claro"] .ag-time-input { color-scheme: light; }
 @media (max-width: 420px) {
   .ag-slider-row { flex-wrap: wrap; }
   .ag-slider-val { min-width: 0; }
+  .ag-tab { padding: 0 4px; font-size: var(--fs-2xs); }
 }

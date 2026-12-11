@@ -3674,6 +3674,7 @@
   let agHoraLigar = '07:30';
   let agHoraDesligar = '23:00';
   let agCarregando = false;
+  let agCarregadoTs = 0;
 
   function _agProxTs(hhmm, repetir, aposSeg) {
     const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || '').trim());
@@ -3807,13 +3808,16 @@
 
   async function carregarAgendamentos(silencioso) {
     if (!cx || !pcLigado() || agCarregando) return;
+    if (silencioso && (Date.now() - agCarregadoTs < 15000)) return;
     agCarregando = true;
     try {
       const r = await cx.pedir('agendamento_listar');
+      agCarregadoTs = Date.now();
       if (r && Array.isArray(r.agendamentos)) {
+        const mudou = JSON.stringify(cx.agendamentos || []) !== JSON.stringify(r.agendamentos);
         cx.agendamentos = r.agendamentos;
         if (r.rev) cx.agendamentosRev = r.rev;
-        if (pagina === 'controle') render();
+        if (mudou && pagina === 'controle') render();
       }
     } catch (e) {
       if (!silencioso) erro(e);
@@ -3935,7 +3939,7 @@
         ${gridCampos}
         <div class="ag-seg">
           <button type="button" class="ag-tab ${agRepetir === 'unico' ? 'ativo' : ''}" data-ag-rep="unico">Uma vez</button>
-          <button type="button" class="ag-tab ${agRepetir === 'diario' ? 'ativo' : ''}" data-ag-rep="diario">Todos os dias</button>
+          <button type="button" class="ag-tab ${agRepetir === 'diario' ? 'ativo' : ''}" data-ag-rep="diario">Todo dia</button>
           <button type="button" class="ag-tab ${agRepetir === 'uteis' ? 'ativo' : ''}" data-ag-rep="uteis">Seg–Sex</button>
         </div>
       </div>`;
@@ -3958,14 +3962,14 @@
             <div class="ag-item-top"><span class="ag-badge ${it.modo !== 'desligar' ? 'dest' : ''}">${badgeModo}</span><span>${desc}</span></div>
             <div class="ag-item-sub"><span data-ag-ts="${proxTs || 0}">${_agFmtFalta(proxTs)}</span> · ${_agRotuloRep(it.repetir)}</div>
           </div>
-          <button type="button" class="ag-item-del" data-ag-del="${esc(it.id)}" aria-label="Cancelar agendamento">${I('fechar', 'p')}</button>
+          <button type="button" class="ag-item-del" data-ag-del="${esc(it.id)}" aria-label="Cancelar agendamento">${I('cancelar', 'p')}</button>
         </div>`;
       }).join('')}
     </div>` : '';
 
     return `<section class="cartao vidro c6">${cab('agendar', 'Agendamento de Energia', lista.length ? `<span class="chip">${lista.length} ativo${lista.length > 1 ? 's' : ''}</span>` : '')}
       <div class="ag-box">
-        <div class="ag-seg">
+        <div class="ag-seg ag-seg-modo">
           <button type="button" class="ag-tab ${agModo === 'desligar' ? 'ativo' : ''}" data-ag-modo="desligar">Desligar</button>
           <button type="button" class="ag-tab ${agModo === 'ligar' ? 'ativo' : ''}" data-ag-modo="ligar">Ligar</button>
           <button type="button" class="ag-tab ${agModo === 'ciclo' ? 'ativo' : ''}" data-ag-modo="ciclo">Ligar e Desligar</button>
