@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.17.3';
+  const VERSAO = '2.18.0';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
@@ -1495,8 +1495,8 @@
 
   /* ------------------------------------------------------------------ comandos de voz / texto */
   async function executarFrase(frase) {
-    // 1º: Roteador NEXUS 0-token + Memória de Botões (Windows + Painel) + Face ID vocal
-    if (pcLigado() && cx && !cx.demo && cx.online) {
+    // 1º: Roteador local NEXUS 0-token (só consulta :8768 se estiver ativo e parecer atalho local — zero atraso em perguntas de IA!)
+    if (nexusEscutaGlobal && pareceAtalhoLocalNexus(frase) && pcLigado() && cx && !cx.demo && cx.online) {
       try {
         await garantirNexus();
         const rn = await window.GPCNexus.executarComando(cx, frase, {
@@ -1517,7 +1517,13 @@
       switch (cmd.tipo) {
         case 'ligar': await ligar(); return '';
         case 'energia': await energia(cmd.modo, cmd.minutos); return '';
-        case 'midia': if (!pcLigado()) { falarSe('O PC não está ligado.'); return ''; } await midia(cmd.tecla); aviso(cmd.tecla, nomeIcone(cmd.tecla)); return '';
+        case 'midia': if (!pcLigado()) { falarSe('O PC não está ligado.'); return ''; } await midia(cmd.tecla); aviso(cmd.tecla, nomeIcone(cmd.tecla)); return 'Feito.';
+        case 'volume': if (!pcLigado()) { falarSe('O PC não está ligado.'); return ''; } await cx.pedir('definir_volume', { nivel: cmd.nivel }); aviso('vol_mais', `Volume em ${cmd.nivel}%`); return `Volume em ${cmd.nivel} por cento.`;
+        case 'brilho': if (!pcLigado()) { falarSe('O PC não está ligado.'); return ''; } await cx.pedir('definir_brilho', { nivel: cmd.nivel }); aviso('brilho', `Brilho em ${cmd.nivel}%`); return `Brilho em ${cmd.nivel} por cento.`;
+        case 'fechar': if (!pcLigado()) { falarSe('O PC não está ligado.'); return ''; } await cx.pedir('janela', { acao: 'fechar', alvo: cmd.alvo }); aviso('cancelar', 'Fechando ' + cmd.alvo); return `Fechando ${cmd.alvo}.`;
+        case 'desktop': if (!pcLigado()) { falarSe('O PC não está ligado.'); return ''; } await cx.pedir('janela', { acao: 'mostrar_area_de_trabalho', alvo: '' }); return 'Área de trabalho exibida.';
+        case 'pesquisar': if (!pcLigado()) { falarSe('O PC não está ligado.'); return ''; } await cx.pedir('abrir_url', { url: 'https://www.google.com/search?q=' + encodeURIComponent(cmd.termo) }); aviso('buscar', 'Pesquisando ' + cmd.termo); return `Pesquisando ${cmd.termo} no Google.`;
+        case 'otimizar': if (!pcLigado()) { falarSe('O PC não está ligado.'); return ''; } await cx.pedir('liberar_memoria'); aviso('ok', 'Memória RAM otimizada'); return 'Memória RAM otimizada.';
         case 'status': {
           if (!pcLigado()) { const t = 'O PC está ' + ESTADOS[estadoPC()][0].toLowerCase() + '.'; falarSe(t); aviso(ESTADOS[estadoPC()][1], t); return t; }
           const r = cx.resumo || await cx.pedir('resumo');
@@ -1570,7 +1576,7 @@
     if (box) box.scrollTop = box.scrollHeight;
   }
 
-  async function pedirAssistenteSSE(payload) {
+  async function pedirAssistenteSSE(payload, aoDelta) {
     const podeSSE = cx && !cx.demo && !cx.modoRemotoEstatico && (
       cx.httpAtivo || (typeof location !== 'undefined' && /^(127\.0\.0\.1|localhost)$/i.test(location.hostname))
     );
@@ -1616,9 +1622,11 @@
               atualizarBolhaStream();
             } else if (ev.tipo === 'delta') {
               streamStatus = '';
-              streamTexto += ev.texto || '';
+              const dTxt = ev.texto || '';
+              streamTexto += dTxt;
               definirEstadoNexus('falando');
               atualizarBolhaStream();
+              if (aoDelta && dTxt) aoDelta(dTxt);
             } else if (ev.tipo === 'final') {
               resultadoFinal = ev.dados || {};
             } else if (ev.tipo === 'erro') {
@@ -1652,11 +1660,38 @@
     definirEstadoNexus('pensando');
     if (pagina === 'assistente') render();
     let vaiFalarAoFim = false;
+    let falouNoStream = false;
     try {
       const msgs = chat.slice(-20).map(m => ({ papel: m.papel, texto: m.texto }));
       const vaiFalar = prefs.voz && (porVoz ? prefs.falarRespostas : prefs.falarSempre);
-      const payload = { mensagens: msgs, voz: false, ver_tela: prefs.verTela, internet: prefs.internet, aprender: prefs.aprender, voz_premium: !!(vaiFalar && prefs.vozPremium) };
-      let r = await pedirAssistenteSSE(payload);
+      const usarFilaStream = !porVoz && vaiFalar && !prefs.vozPremium && Voz.suportaFalar && typeof Voz.iniciarFilaFala === 'function';
+      let bufFala = '';
+      if (usarFilaStream) {
+        Voz.iniciarFilaFala(() => { if (!conversaAtiva && !pensando) definirEstadoNexus('ocioso'); });
+      }
+      const aoDelta = usarFilaStream ? (pedaco => {
+        bufFala += pedaco;
+        let m;
+        while ((m = bufFala.match(/^([\s\S]*?[.!?\n])(?:\s+|$)/))) {
+          const frase = m[1].trim();
+          bufFala = bufFala.slice(m[0].length);
+          if (frase.length >= 3) {
+            falouNoStream = true;
+            vaiFalarAoFim = true;
+            Voz.enfileirarFala(frase);
+          }
+        }
+      }) : null;
+      const payload = {
+        mensagens: msgs, voz: false, ver_tela: prefs.verTela, internet: prefs.internet,
+        aprender: prefs.aprender, voz_premium: !!(vaiFalar && prefs.vozPremium),
+        confirmar_acoes: !!prefs.travaAcoes,
+      };
+      let r = await pedirAssistenteSSE(payload, aoDelta);
+      if (usarFilaStream) {
+        if (bufFala.trim()) { falouNoStream = true; vaiFalarAoFim = true; Voz.enfileirarFala(bufFala.trim()); }
+        Voz.finalizarFilaFala();
+      }
       if (!r) {
         streamStatus = 'Conectando via canal seguro…';
         atualizarBolhaStream();
@@ -1672,7 +1707,7 @@
       });
       salvarChat();
       if ((r.aprendeu || []).length) { memoriaCache = null; gravarSnap('memoria', null); }
-      if (!porVoz && vaiFalar) {
+      if (!porVoz && vaiFalar && !falouNoStream) {
         vaiFalarAoFim = true;
         definirEstadoNexus('falando');
         Voz.falar(r.texto, () => { if (!conversaAtiva && !pensando) definirEstadoNexus('ocioso'); });
@@ -1712,6 +1747,35 @@
     salvarChat(); if (pagina === 'assistente') render();
   }
 
+  /** Envia áudio 1-hop direto para o NEXUS executar ferramentas na 1ª fala e responder (~1s). */
+  async function processarAudio1Hop(cap) {
+    const msgs = chat.slice(-8).map(m => ({ papel: m.papel, texto: m.texto }));
+    const rv = await cx.pedir('assistente_voz', {
+      audio: cap.b64, formato: cap.formato || 'webm', mensagens: msgs,
+      ver_tela: prefs.verTela, internet: prefs.internet, aprender: prefs.aprender,
+      confirmar_acoes: !!prefs.travaAcoes,
+    }, { tempo: 30000 });
+    if (rv && rv.silencio) return { silencio: true };
+    if (rv && rv.erro) throw new Error(rv.erro);
+    const tr = (rv && rv.transcricao) ? String(rv.transcricao).trim() : '';
+    const resposta = (rv && rv.texto) ? String(rv.texto).trim() : '';
+    const pends = ((rv && rv.pendentes) || []).map(p => Object.assign({ estado: 'aguardando' }, p));
+    if (tr) chat.push({ papel: 'user', texto: tr, ts: Date.now() });
+    let idxAssist = -1;
+    if (resposta) {
+      idxAssist = chat.length;
+      chat.push({
+        papel: 'assistant', texto: resposta, pendentes: pends,
+        acoes: (rv && rv.acoes) || [], aprendeu: (rv && rv.aprendeu) || [],
+        modelo: (rv && rv.modelo) || '', perfil: (rv && rv.perfil) || 'rapido', latenciaMs: (rv && rv.latencia_ms) || 0,
+        ts: Date.now(),
+      });
+      salvarChat();
+      if ((rv && rv.aprendeu || []).length) { memoriaCache = null; gravarSnap('memoria', null); }
+    }
+    return { silencio: false, tr, resposta, pendentes: pends, idxAssist };
+  }
+
   async function ouvirUmaVez() {
     if (!prefs.voz) {
       prefs.voz = true;
@@ -1724,8 +1788,21 @@
     fab.classList.add('ouvindo');
     aviso('microfone', 'Ouvindo… Fale agora', 3000);
     try {
-      const frase = await Voz.ouvir(t => { if (t) { $('#avisos').innerHTML = ''; aviso('microfone', t, 3000); } });
+      const cap = typeof Voz.ouvirOuAudio === 'function'
+        ? await Voz.ouvirOuAudio(t => { if (t) { $('#avisos').innerHTML = ''; aviso('microfone', t, 3000); } })
+        : { tipo: 'texto', texto: await Voz.ouvir(t => { if (t) { $('#avisos').innerHTML = ''; aviso('microfone', t, 3000); } }) };
       fab.classList.remove('ouvindo');
+      if (!cap || cap.tipo === 'vazio') return;
+      if (cap.tipo === 'audio' && cap.b64 && cx && !cx.demo && pcLigado()) {
+        const res = await processarAudio1Hop(cap);
+        if (pagina === 'assistente') render();
+        if (res && res.resposta) {
+          if (pagina !== 'assistente') aviso('assistente', res.resposta, 6000);
+          Voz.falar(res.resposta);
+        }
+        return;
+      }
+      const frase = (cap.texto || '').trim();
       if (!frase) return;
       aviso('microfone', 'Você disse: "' + frase + '"', 4000);
       const resposta = await executarFrase(frase);
@@ -1798,9 +1875,13 @@
     caixa.className = 'on ouvindo';
     $('#voz-fechar').innerHTML = I('cancelar', 'g'); $('#voz-fechar').setAttribute('aria-label', 'Encerrar conversa');
     $('#voz-teclado').innerHTML = I('teclado', 'g'); $('#voz-teclado').setAttribute('aria-label', 'Modo texto');
+    // Pré-aquece o microfone uma única vez para a ligação inteira (zero 300ms de delay entre turnos!)
+    if (typeof Voz.iniciarSessaoMic === 'function') await Voz.iniciarSessaoMic();
     let silencios = 0;
+    let pendenteVoz = null; // { idxChat, idxPend, descricao } quando ação destrutiva exige "sim"
     while (conversaAtiva) {
-      caixa.className = 'on ouvindo'; setEst('ouvindo'); fala.textContent = 'NEXUS ouvindo…';
+      caixa.className = 'on ouvindo'; setEst('ouvindo');
+      fala.textContent = pendenteVoz ? `Confirma ${pendenteVoz.descricao}? Diga sim ou não…` : 'NEXUS ouvindo…';
       let cap = null;
       try {
         cap = typeof Voz.ouvirOuAudio === 'function'
@@ -1820,32 +1901,35 @@
 
       let resposta = '';
       if (cap.tipo === 'audio' && cap.b64 && cx && !cx.demo && pcLigado()) {
-        // 1-HOP DIRETO: Gemini ouve seu áudio e já responde numa única chamada (~1,6s)!
-        caixa.className = 'on pensando'; setEst('pensando'); fala.textContent = 'Processando sua voz…';
+        // 1-HOP DIRETO: Gemini ouve, executa ferramentas do PC na 1ª fala e responde (~1s)!
+        caixa.className = 'on pensando'; setEst('pensando'); fala.textContent = 'Processando…';
         try {
-          const msgs = chat.slice(-12).map(m => ({ papel: m.papel, texto: m.texto }));
-          const rv = await cx.pedir('assistente_voz', {
-            audio: cap.b64, formato: cap.formato || 'webm', mensagens: msgs,
-            ver_tela: prefs.verTela, internet: prefs.internet, aprender: prefs.aprender,
-          }, { tempo: 30000 });
-          if (rv && rv.silencio) {
+          const res = await processarAudio1Hop(cap);
+          if (res.silencio) {
             if (++silencios >= 3) break;
             continue;
           }
-          if (rv && rv.erro) throw new Error(rv.erro);
-          const tr = (rv && rv.transcricao) ? String(rv.transcricao).trim() : '';
-          if (tr && /^(tchau|encerrar|sair|parar|obrigad[oa],? (e )?tchau)$/i.test(Voz.normalizar(tr))) break;
-          resposta = (rv && rv.texto) ? String(rv.texto).trim() : '';
-          if (tr) chat.push({ papel: 'user', texto: tr, ts: Date.now() });
-          if (resposta) {
-            chat.push({
-              papel: 'assistant', texto: resposta,
-              pendentes: ((rv && rv.pendentes) || []).map(p => Object.assign({ estado: 'aguardando' }, p)),
-              acoes: (rv && rv.acoes) || [], aprendeu: (rv && rv.aprendeu) || [],
-              modelo: (rv && rv.modelo) || '', perfil: (rv && rv.perfil) || 'rapido', latenciaMs: (rv && rv.latencia_ms) || 0,
-              ts: Date.now(),
-            });
-            salvarChat();
+          if (res.tr && /^(tchau|encerrar|sair|parar|obrigad[oa],? (e )?tchau)$/i.test(Voz.normalizar(res.tr))) break;
+          // Se havia ação destrutiva aguardando "sim" na ligação, executa imediatamente!
+          if (pendenteVoz && res.tr) {
+            const conf = Voz.confirmou(res.tr);
+            if (conf === true) {
+              await executarPendente(pendenteVoz.idxChat, pendenteVoz.idxPend);
+              resposta = 'Confirmado e executado.';
+              pendenteVoz = null;
+            } else if (conf === false) {
+              if (chat[pendenteVoz.idxChat] && chat[pendenteVoz.idxChat].pendentes && chat[pendenteVoz.idxChat].pendentes[pendenteVoz.idxPend]) {
+                chat[pendenteVoz.idxChat].pendentes[pendenteVoz.idxPend].estado = 'cancelado';
+                salvarChat();
+              }
+              resposta = 'Ação cancelada.';
+              pendenteVoz = null;
+            }
+          }
+          if (!resposta) resposta = res.resposta || '';
+          if (res.pendentes && res.pendentes.length && res.idxAssist >= 0) {
+            pendenteVoz = { idxChat: res.idxAssist, idxPend: 0, descricao: res.pendentes[0].descricao || res.pendentes[0].acao || 'esta ação' };
+            if (!/confirma|diga sim/i.test(resposta)) resposta = (resposta ? resposta + ' ' : '') + `Confirma ${pendenteVoz.descricao}? Diga sim.`;
           }
         } catch (e) {
           resposta = e.message || 'Não consegui processar o áudio agora.';
@@ -1853,14 +1937,29 @@
       } else {
         const frase = (cap.texto || '').trim();
         if (/^(tchau|encerrar|sair|parar|obrigad[oa],? (e )?tchau)$/i.test(Voz.normalizar(frase))) break;
-        caixa.className = 'on pensando'; setEst('pensando'); fala.textContent = frase;
-        try { resposta = await executarFrase(frase); } catch (e) { resposta = e.message; }
+        if (pendenteVoz) {
+          const conf = Voz.confirmou(frase);
+          if (conf === true) {
+            await executarPendente(pendenteVoz.idxChat, pendenteVoz.idxPend);
+            resposta = 'Confirmado e executado.';
+            pendenteVoz = null;
+          } else if (conf === false) {
+            resposta = 'Ação cancelada.';
+            pendenteVoz = null;
+          }
+        }
+        if (!resposta) {
+          caixa.className = 'on pensando'; setEst('pensando'); fala.textContent = frase;
+          try { resposta = await executarFrase(frase); } catch (e) { resposta = e.message; }
+        }
       }
 
       if (!conversaAtiva) break;
       if (resposta) {
+        if (typeof Voz.definirMicMudo === 'function') Voz.definirMicMudo(true);
         caixa.className = 'on falando'; setEst('falando'); fala.textContent = resposta;
         await new Promise(ok => Voz.falar(resposta, ok));
+        if (typeof Voz.definirMicMudo === 'function') Voz.definirMicMudo(false);
       }
     }
     fecharConversa();
@@ -5680,21 +5779,14 @@
       }, 'larga');
   }
 
-  /* ------------------------------------------------------------------ voz do assistente (NEXUS R$ 0 + fallback) */
+  /* ------------------------------------------------------------------ voz do assistente (<50ms nativa neural; nuvem só se vozPremium=true) */
+  Voz.usarProvedorNuvem = () => !!prefs.vozPremium;
   Voz.provedor = async texto => {
-    if (!cx || cx.demo || !cx.online || !pcLigado()) return null;
-    // 1º: NEXUS TTS 100% gratuito (Edge Neural + cache em disco + fallback Piper offline)
-    if (typeof cx.pedirWebrtc === 'function') {
-      try {
-        const rn = await cx.pedirWebrtc('nexus_falar', { texto }, { tempo: 18000 });
-        if (rn && rn.ok && rn.mp3) return rn.mp3;
-      } catch (_) { }
-    }
-    // 2º: Fallback legado caso vozPremium esteja explicitamente ativa
-    if (prefs.vozPremium) {
-      return cx.pedir('voz_falar', { texto }, { tempo: 30000 }).then(r => r.mp3 || null).catch(() => null);
-    }
-    return null;
+    if (!prefs.vozPremium || !cx || cx.demo || !cx.online || !pcLigado()) return null;
+    try {
+      const r = await cx.pedir('voz_falar', { texto }, { tempo: 8000 });
+      return (r && r.mp3) || null;
+    } catch (_) { return null; }
   };
   document.addEventListener('pointerdown', () => Voz.desbloquear(), { once: true, capture: true });
 
@@ -6922,25 +7014,43 @@
       case 'nexus-escuta-toggle': return alternarEscutaNexusGlobal();
       case 'ditar':
         try {
+          Voz.desbloquear();
           ultimaFoiVoz = true;
           definirEstadoNexus('ouvindo');
           const stHud = $('#nx-hud-estado');
-          const t = await Voz.ouvir(
-            p => { const m = $('#msg'); if (m) m.value = p; },
-            st => { if (stHud) stHud.textContent = st; }
-          );
-          if (t && !/^(gravando|ouvindo|captando|transcrevendo)/i.test(t.trim())) {
+          const cap = typeof Voz.ouvirOuAudio === 'function'
+            ? await Voz.ouvirOuAudio(
+              p => { const m = $('#msg'); if (m) m.value = p; },
+              st => { if (stHud) stHud.textContent = st; }
+            )
+            : { tipo: 'texto', texto: await Voz.ouvir(p => { const m = $('#msg'); if (m) m.value = p; }, st => { if (stHud) stHud.textContent = st; }) };
+          if (cap && cap.tipo === 'audio' && cap.b64 && cx && !cx.demo && pcLigado()) {
             const m = $('#msg'); if (m) m.value = '';
             definirEstadoNexus('pensando');
-            const r = await executarFrase(t);
-            if (r) {
+            if (stHud) stHud.textContent = 'Processando…';
+            const res = await processarAudio1Hop(cap);
+            if (pagina === 'assistente') render();
+            if (res && res.resposta) {
               definirEstadoNexus('falando');
-              Voz.falar(r, () => { if (!conversaAtiva && !pensando) definirEstadoNexus('ocioso'); });
+              Voz.falar(res.resposta, () => { if (!conversaAtiva && !pensando) definirEstadoNexus('ocioso'); });
             } else {
               definirEstadoNexus('ocioso');
             }
           } else {
-            definirEstadoNexus('ocioso');
+            const t = (cap && cap.texto ? cap.texto : '').trim();
+            if (t && !/^(gravando|ouvindo|captando|transcrevendo)/i.test(t)) {
+              const m = $('#msg'); if (m) m.value = '';
+              definirEstadoNexus('pensando');
+              const r = await executarFrase(t);
+              if (r) {
+                definirEstadoNexus('falando');
+                Voz.falar(r, () => { if (!conversaAtiva && !pensando) definirEstadoNexus('ocioso'); });
+              } else {
+                definirEstadoNexus('ocioso');
+              }
+            } else {
+              definirEstadoNexus('ocioso');
+            }
           }
         } catch (err) {
           definirEstadoNexus('ocioso');

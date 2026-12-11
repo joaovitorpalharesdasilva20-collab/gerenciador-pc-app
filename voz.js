@@ -19,13 +19,20 @@
 
     escolherVoz(nome) { this._vozEscolhida = nome || null; },
 
-    /* ---- voz premium (ElevenLabs pelo PC). provedor(texto) -> Promise<mp3 base64 | null> */
+    /* ---- voz premium opcional (ElevenLabs). Por padrão usa voz neural nativa do aparelho (<50ms, zero delay!) ---- */
     provedor: null,
+    usarProvedorNuvem: false,
     _cache: new Map(),
     _el: null,
     _seq: 0,
     _fim: null,
     falando: false,
+    _filaFala: [],
+    _filaAtiva: false,
+    _filaEncerrada: false,
+    _filaFim: null,
+    _sessaoStream: null,
+    _sessaoAtiva: false,
 
     /** iPhone/Safari só tocam som depois de um toque: este toque destrava o tocador para sempre. */
     desbloquear() {
@@ -44,13 +51,28 @@
 
     pararFala() {
       this._seq++;
+      this._filaFala = [];
+      this._filaAtiva = false;
+      this._filaEncerrada = true;
+      this._filaFim = null;
       if (this._el) { try { this._el.pause(); } catch (e) { } }
       if (this.suportaFalar) speechSynthesis.cancel();
       this.falando = false;
       const f = this._fim; this._fim = null; f && f();
     },
 
-    /** Fala com a voz premium quando houver; senão, com a voz do aparelho. */
+    _escolherMelhorVozPt() {
+      const vs = this.vozes();
+      return (
+        vs.find(x => x.name === this._vozEscolhida) ||
+        vs.find(x => /pt-BR/i.test(x.lang) && /Online \(Natural\)|Antonio|Thalita|Francisca/i.test(x.name)) ||
+        vs.find(x => /pt-BR/i.test(x.lang) && /Google|Luciana|Natural|Neural/i.test(x.name)) ||
+        vs.find(x => /pt-BR/i.test(x.lang)) ||
+        vs[0]
+      );
+    },
+
+    /** Fala imediata (<50ms) na voz neural nativa do navegador; só consulta nuvem se vozPremium estiver ativa. */
     falar(texto, aoTerminar) {
       if (!texto) { aoTerminar && aoTerminar(); return; }
       this.pararFala();
@@ -70,14 +92,77 @@
       };
       const pronto = this._cache.get(texto);
       if (pronto) return tocar(pronto);
-      if (this.provedor) {
-        Promise.resolve().then(() => this.provedor(texto)).then(mp3 => mp3 ? tocar(mp3) : navegador()).catch(navegador);
+      const querNuvem = typeof this.usarProvedorNuvem === 'function' ? !!this.usarProvedorNuvem() : !!this.usarProvedorNuvem;
+      if (this.provedor && (querNuvem || !this.suportaFalar)) {
+        let caiu = false;
+        const tmr = this.suportaFalar ? setTimeout(() => { caiu = true; navegador(); }, 2500) : null;
+        Promise.resolve()
+          .then(() => this.provedor(texto))
+          .then(mp3 => {
+            if (tmr) clearTimeout(tmr);
+            if (caiu || seq !== this._seq) return;
+            mp3 ? tocar(mp3) : navegador();
+          })
+          .catch(() => {
+            if (tmr) clearTimeout(tmr);
+            if (!caiu) navegador();
+          });
         return;
       }
       navegador();
     },
 
-    /** Voz do próprio aparelho (gratuita). */
+    /** Fila de fala em streaming: começa a falar a 1ª frase (<50ms) enquanto o resto da resposta ainda chega por SSE! */
+    iniciarFilaFala(aoTerminar) {
+      this.pararFala();
+      this._seq++;
+      this._filaFala = [];
+      this._filaAtiva = false;
+      this._filaEncerrada = false;
+      this._filaFim = aoTerminar || null;
+    },
+
+    enfileirarFala(trecho) {
+      if (!this.suportaFalar) return;
+      const limpo = String(trecho || '').replace(/[*_#`>]/g, '').replace(/https?:\/\/\S+/g, 'o link').trim();
+      if (!limpo) return;
+      this._filaFala.push(limpo);
+      if (!this._filaAtiva) this._drenarFilaFala(this._seq);
+    },
+
+    finalizarFilaFala() {
+      this._filaEncerrada = true;
+      if (!this._filaAtiva && !this._filaFala.length) {
+        const f = this._filaFim; this._filaFim = null;
+        this.falando = false;
+        f && f();
+      }
+    },
+
+    _drenarFilaFala(seq) {
+      if (seq !== this._seq) return;
+      if (!this._filaFala.length) {
+        this._filaAtiva = false;
+        if (this._filaEncerrada) {
+          this.falando = false;
+          const f = this._filaFim; this._filaFim = null; f && f();
+        }
+        return;
+      }
+      this._filaAtiva = true;
+      this.falando = true;
+      const frase = this._filaFala.shift();
+      const u = new SpeechSynthesisUtterance(frase);
+      u.lang = 'pt-BR';
+      const v = this._escolherMelhorVozPt();
+      if (v) u.voice = v;
+      u.rate = 1.10;
+      u.onend = () => this._drenarFilaFala(seq);
+      u.onerror = () => this._drenarFilaFala(seq);
+      speechSynthesis.speak(u);
+    },
+
+    /** Voz do próprio aparelho (neural nativa, <50ms, gratuita). */
     falarNavegador(texto, aoTerminar, interno) {
       if (!this.suportaFalar || !texto) { aoTerminar && aoTerminar(); return; }
       if (!interno) this.pararFala();
@@ -85,14 +170,55 @@
       const limpo = String(texto).replace(/[*_#`>]/g, '').replace(/https?:\/\/\S+/g, 'o link').slice(0, 900);
       const u = new SpeechSynthesisUtterance(limpo);
       u.lang = 'pt-BR';
-      const vs = this.vozes();
-      const v = vs.find(x => x.name === this._vozEscolhida) || vs.find(x => /pt-BR/i.test(x.lang) && /Google|Luciana|Francisca|Thalita|Natural/i.test(x.name)) || vs.find(x => /pt-BR/i.test(x.lang)) || vs[0];
+      const v = this._escolherMelhorVozPt();
       if (v) u.voice = v;
-      u.rate = 1.05;
+      u.rate = 1.10;
       this.falando = true;
       u.onend = () => { this.falando = false; aoTerminar && aoTerminar(); };
       u.onerror = () => { this.falando = false; aoTerminar && aoTerminar(); };
       speechSynthesis.speak(u);
+    },
+
+    /** Mantém o stream do microfone aquecido durante a conversa contínua (economiza ~300ms/turno e não corta a 1ª sílaba). */
+    async iniciarSessaoMic() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
+      this._sessaoAtiva = true;
+      if (this._sessaoStream && this._sessaoStream.getAudioTracks().some(t => t.readyState === 'live')) {
+        this.definirMicMudo(false);
+        return true;
+      }
+      try {
+        this._sessaoStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+        return true;
+      } catch (_) {
+        this._sessaoAtiva = false;
+        this._sessaoStream = null;
+        return false;
+      }
+    },
+
+    definirMicMudo(mudo) {
+      try {
+        if (this._sessaoStream) this._sessaoStream.getAudioTracks().forEach(t => { t.enabled = !mudo; });
+      } catch (_) { }
+    },
+
+    encerrarSessaoMic() {
+      this._sessaoAtiva = false;
+      try { if (this._sessaoStream) this._sessaoStream.getTracks().forEach(t => t.stop()); } catch (_) { }
+      this._sessaoStream = null;
+    },
+
+    _deveUsarGravadorDireto() {
+      const temMedia = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && typeof MediaRecorder !== 'undefined');
+      if (!temMedia) return false;
+      if (!Rec || this._prefGravador) return true;
+      // No Edge/Windows WebView, Web Speech trava ~2s e perde a 1ª frase: vai direto pro gravador VAD 1-hop!
+      // No Chrome/Safari (onde SpeechRecognition entrega texto em 0ms), tenta SpeechRecognition com timeout de 1.2s e cai pro VAD se falhar.
+      const ehEdge = /Edg\//i.test(navigator.userAgent || '');
+      return ehEdge;
     },
 
     parar() {
@@ -101,13 +227,14 @@
       this.ouvindo = false;
       this._cancelado = true;
       try { if (this._mediaRec && this._mediaRec.state === 'recording') this._mediaRec.stop(); } catch (_) { }
-      try { if (this._streamAtivo) this._streamAtivo.getTracks().forEach(t => t.stop()); } catch (_) { }
+      try { if (this._streamAtivo && this._streamAtivo !== this._sessaoStream) this._streamAtivo.getTracks().forEach(t => t.stop()); } catch (_) { }
       try { if (this._vadTimer) clearInterval(this._vadTimer); } catch (_) { }
       try { if (this._vadCtx) this._vadCtx.close(); } catch (_) { }
       this._mediaRec = null;
       this._streamAtivo = null;
       this._vadTimer = null;
       this._vadCtx = null;
+      this.encerrarSessaoMic();
       if (window.GPCNexus && window.GPCNexus.definirNivelAudio) window.GPCNexus.definirNivelAudio(0, 'mic');
     },
 
@@ -146,7 +273,7 @@
           reject(err);
         };
 
-        if (!Rec || this._prefGravador) {
+        if (!Rec || this._prefGravador || this._deveUsarGravadorDireto()) {
           return encerrarComFalha(new Error('Usando gravador VAD direto'), false);
         }
 
@@ -237,7 +364,7 @@
           }
         };
 
-        if (!Rec || this._prefGravador) {
+        if (!Rec || this._prefGravador || this._deveUsarGravadorDireto()) {
           return usarAudioDireto(false);
         }
 
@@ -287,21 +414,29 @@
               try { r.abort(); } catch (_) {}
               usarAudioDireto(true);
             }
-          }, 2000);
+          }, 1200);
         } catch (_) {
           usarAudioDireto(true);
         }
       });
     },
 
-    /** Captura áudio com VAD ultra-responsivo (para 700ms após fim da frase) e anima a Esfera Neural em tempo real. */
+    /** Captura áudio com VAD turbo (para 480ms após fim da frase, reusa stream aquecido e anima a Esfera Neural). */
     async capturarAudioVAD(aoStatus) {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         throw new Error('Microfone não suportado neste navegador.');
       }
       if (this._cancelado) return null;
       aoStatus && aoStatus('Ouvindo você…');
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      let stream = null;
+      let reutilizado = false;
+      if (this._sessaoAtiva && this._sessaoStream && this._sessaoStream.getAudioTracks().some(t => t.readyState === 'live')) {
+        stream = this._sessaoStream;
+        reutilizado = true;
+        this.definirMicMudo(false);
+      } else {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      }
       this._streamAtivo = stream;
       return new Promise((resolve, reject) => {
         let formato = 'webm';
@@ -353,25 +488,27 @@
                 window.GPCNexus.definirNivelAudio(Math.min(1, rms * 5.8), 'mic');
               }
               const agora = Date.now();
-              if (rms > 0.015) {
+              if (rms > 0.013) {
                 if (!falouAlgo) aoStatus && aoStatus('Captando fala…');
                 falouAlgo = true;
                 ultimoSomMs = agora;
               }
               const decorrido = agora - inicioMs;
               const silencio = agora - ultimoSomMs;
-              // Para 700ms depois que você terminar de falar (fluido estilo ChatGPT Voice!)
-              if ((falouAlgo && decorrido >= 800 && silencio >= 700) || (!falouAlgo && decorrido >= 4200) || decorrido >= 8000) {
+              // Para 480ms depois que você terminar de falar (resposta quase instantânea!)
+              if ((falouAlgo && decorrido >= 550 && silencio >= 480) || (!falouAlgo && decorrido >= 4000) || decorrido >= 8000) {
                 if (mediaRecorder.state === 'recording') mediaRecorder.stop();
               }
-            }, 65);
+            }, 55);
           }
         } catch (_) { }
 
         const limparRec = () => {
           try { if (this._vadTimer) clearInterval(this._vadTimer); } catch (_) { }
           try { if (actx) actx.close(); } catch (_) { }
-          try { stream.getTracks().forEach(t => t.stop()); } catch (_) { }
+          if (!reutilizado) {
+            try { stream.getTracks().forEach(t => t.stop()); } catch (_) { }
+          }
           this._vadTimer = null;
           this._vadCtx = null;
           this._streamAtivo = null;
@@ -388,7 +525,7 @@
           if (this._cancelado || !pedacos.length) return resolve(null);
           if (actx && !falouAlgo) return resolve(null);
           const blob = new Blob(pedacos, { type: mimeType || 'audio/webm' });
-          if (blob.size < 650) return resolve(null);
+          if (blob.size < 400) return resolve(null);
           const reader = new FileReader();
           reader.readAsDataURL(blob);
           reader.onloadend = () => {
@@ -398,7 +535,7 @@
           reader.onerror = () => resolve(null);
         };
 
-        mediaRecorder.start(200);
+        mediaRecorder.start(100);
         setTimeout(() => {
           if (mediaRecorder.state === 'recording') mediaRecorder.stop();
         }, 8300);
@@ -437,12 +574,22 @@
       if (/\b(desbloquear|desbloqueia|desbloqueie|digitar senha|digite a senha)\b/.test(t)) return { tipo: 'energia', modo: 'desbloquear' };
       if (/\b(bloquear|bloqueia|bloqueie|travar a tela)\b/.test(t)) return { tipo: 'energia', modo: 'bloquear' };
       if (/\bcancelar (o )?(desligamento|timer)\b/.test(t)) return { tipo: 'energia', modo: 'cancelar' };
+      const volNum = t.match(/\b(?:volume|som)\s+(?:em|no|para|a)?\s*(\d{1,3})\b|\b(?:coloca|poe|deixa|ajusta|define|bota)\s+(?:o\s+)?(?:volume|som)\s+(?:em|no|para|a)?\s*(\d{1,3})\b/);
+      if (volNum) return { tipo: 'volume', nivel: Math.max(0, Math.min(100, +(volNum[1] || volNum[2]))) };
+      const brilhoNum = t.match(/\bbrilho\s+(?:em|no|para|a)?\s*(\d{1,3})\b|\b(?:coloca|poe|deixa|ajusta|define|bota)\s+(?:o\s+)?brilho\s+(?:em|no|para|a)?\s*(\d{1,3})\b/);
+      if (brilhoNum) return { tipo: 'brilho', nivel: Math.max(5, Math.min(100, +(brilhoNum[1] || brilhoNum[2]))) };
       if (/\b(aumentar|aumenta|aumente|subir|sobe)\b.*\bvolume\b|\bvolume (mais|alto)\b/.test(t)) return { tipo: 'midia', tecla: 'vol_mais' };
       if (/\b(diminuir|diminui|diminua|baixar|abaixa|abaixar)\b.*\bvolume\b|\bvolume (menos|baixo)\b/.test(t)) return { tipo: 'midia', tecla: 'vol_menos' };
       if (/\b(mudo|silenciar|tirar o som|sem som)\b/.test(t)) return { tipo: 'midia', tecla: 'mudo' };
       if (/^(pausar|pausa|tocar|toca|continuar|play)\b/.test(t)) return { tipo: 'midia', tecla: 'play' };
       if (/\b(proxima|pular)( musica| faixa)?\b/.test(t)) return { tipo: 'midia', tecla: 'proxima' };
       if (/\b(anterior|voltar musica|musica anterior)\b/.test(t)) return { tipo: 'midia', tecla: 'anterior' };
+      if (/\b(otimizar|liberar)\s+(a\s+)?(memoria|ram|pc)\b|\botimizar agora\b/.test(t)) return { tipo: 'otimizar' };
+      if (/\b(mostrar|exibir)\s+(a\s+)?area de trabalho\b|\bminimizar tudo\b/.test(t)) return { tipo: 'desktop' };
+      const pesq = t.match(/^(?:pesquisar|pesquisa|pesquise|buscar|busca|procurar)\s+(?:no\s+google\s+|na\s+internet\s+)?(.+)$/);
+      if (pesq && pesq[1]) return { tipo: 'pesquisar', termo: pesq[1].trim() };
+      const fechar = t.match(/^(?:fechar|fecha|feche|encerrar|encerra)\s+(?:o\s+|a\s+)?(.+)$/);
+      if (fechar && fechar[1]) return { tipo: 'fechar', alvo: fechar[1].trim() };
       if (/\b(como (esta|ta) (o |a )?(pc|maquina|computador)|status|saude do (pc|computador))\b/.test(t)) return { tipo: 'status' };
       // Agendamento direto por voz sem IA: "daqui a 30 min abra o app X" ou "abra em 10 minutos o X"
       const agendarApp = t.match(/(?:daqui a|em|apos)\s+(\d+)\s*(minutos?|mins?|horas?)\s*(?:abra|abrir|iniciar?|execute?)\s+(?:o |a )?(?:aplicativo |app |programa )?(.+)/) ||
