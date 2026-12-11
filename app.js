@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.16.0';
+  const VERSAO = '2.16.1';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
@@ -1748,7 +1748,6 @@
       esf.innerHTML = htmlEsferaNexus(232, 'ouvindo');
     }
     const setEst = s => { window.GPCNexus && window.GPCNexus.atualizarEstadoEsferas && window.GPCNexus.atualizarEstadoEsferas(s); };
-    if (window.GPCNexus && window.GPCNexus.iniciarMicVisual) window.GPCNexus.iniciarMicVisual().catch(() => { });
     conversaAtiva = true; ultimaFoiVoz = true;
     caixa.className = 'on ouvindo';
     $('#voz-fechar').innerHTML = I('cancelar', 'g'); $('#voz-fechar').setAttribute('aria-label', 'Encerrar conversa');

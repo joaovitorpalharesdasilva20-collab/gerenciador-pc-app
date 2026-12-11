@@ -99,24 +99,40 @@
       try { this._rec && this._rec.abort(); } catch (e) { }
       this.pararFala();
       this.ouvindo = false;
+      this._cancelado = true;
+      try { if (this._mediaRec && this._mediaRec.state === 'recording') this._mediaRec.stop(); } catch (_) { }
+      try { if (this._streamAtivo) this._streamAtivo.getTracks().forEach(t => t.stop()); } catch (_) { }
+      try { if (this._vadTimer) clearInterval(this._vadTimer); } catch (_) { }
+      try { if (this._vadCtx) this._vadCtx.close(); } catch (_) { }
+      this._mediaRec = null;
+      this._streamAtivo = null;
+      this._vadTimer = null;
+      this._vadCtx = null;
+      if (window.GPCNexus && window.GPCNexus.definirNivelAudio) window.GPCNexus.definirNivelAudio(0, 'mic');
     },
 
-    /** Ouve uma frase. Tenta primeiro Web Speech API nativa. Se falhar ou não captar áudio, usa gravação MediaRecorder + transcrição Gemini no PC. */
+    /** Ouve uma frase. Tenta Web Speech API nativa (microfone exclusivo) e cai automaticamente para gravação VAD + Gemini Flash Lite. */
     ouvir(aoParcial) {
       this.pararFala();
+      this._cancelado = false;
       return new Promise(async (resolve, reject) => {
         let terminou = false;
+        let timerSilencio = null;
+        const limparTimer = () => { if (timerSilencio) { clearTimeout(timerSilencio); timerSilencio = null; } };
         const encerrarComSucesso = (txt) => {
           if (terminou) return;
           terminou = true;
+          limparTimer();
           this.ouvindo = false;
           resolve((txt || '').trim());
         };
         const encerrarComFalha = async (err) => {
           if (terminou) return;
           terminou = true;
+          limparTimer();
           this.ouvindo = false;
-          // Fallback automático para gravação de áudio via MediaRecorder + backend Gemini
+          if (this._cancelado) return resolve('');
+          // Fallback automático para gravação de áudio com detecção de voz (VAD) + Gemini Flash Lite
           if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && typeof MediaRecorder !== 'undefined') {
             try {
               const txtGravado = await this.gravarETranscrever(aoParcial);
@@ -133,7 +149,7 @@
         }
 
         let final = '';
-        let timerSilencio = null;
+        let ultimoParcial = '';
         try {
           const r = new Rec();
           this._rec = r;
@@ -150,27 +166,29 @@
             }
             const atual = (final + ' ' + parcial).trim();
             if (atual) {
-              if (timerSilencio) { clearTimeout(timerSilencio); timerSilencio = null; }
+              ultimoParcial = atual;
+              limparTimer();
               aoParcial && aoParcial(atual);
             }
           };
 
           r.onerror = ev => {
-            if (ev.error === 'no-speech' || ev.error === 'aborted') {
-              // No Safari, no-speech acontece frequentemente mesmo falando; fallback para gravação
-              return encerrarComFalha(new Error('no-speech'));
+            if (this._cancelado) return encerrarComSucesso('');
+            if (ev.error === 'not-allowed') {
+              limparTimer();
+              terminou = true;
+              this.ouvindo = false;
+              return reject(new Error('Permita o uso do microfone no navegador para falar com o NEXUS.'));
             }
-            if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
-              return reject(new Error('Permita o uso do microfone no Safari (Ajustes > Safari > Microfone: Permitir).'));
-            }
+            // network, service-not-allowed, audio-capture, no-speech, aborted -> usa gravação direta + Gemini!
             encerrarComFalha(new Error('Erro no microfone: ' + ev.error));
           };
 
           r.onend = () => {
-            if (final.trim()) {
-              encerrarComSucesso(final.trim());
+            const capturado = (final || ultimoParcial).trim();
+            if (capturado) {
+              encerrarComSucesso(capturado);
             } else {
-              // Se terminou sem texto capturado, recorre ao gravador com inteligência artificial
               encerrarComFalha(new Error('Nenhum texto detectado'));
             }
           };
@@ -178,13 +196,13 @@
           this.ouvindo = true;
           r.start();
 
-          // Se em 6 segundos não obtiver nenhum resultado, aciona gravação
+          // Se em 4.5s Web Speech não captar nada (ex.: sem serviço Google no Edge/WebView), aciona gravação VAD + Gemini
           timerSilencio = setTimeout(() => {
-            if (!final.trim()) {
+            if (!(final || ultimoParcial).trim()) {
               try { r.abort(); } catch (_) {}
               encerrarComFalha(new Error('Tempo esgotado'));
             }
-          }, 6000);
+          }, 4500);
 
         } catch (e) {
           encerrarComFalha(e);
@@ -192,25 +210,30 @@
       });
     },
 
-    /** Grava áudio do microfone por alguns segundos ou até silêncio e envia para o backend transcrever com Gemini */
+    /** Grava áudio com detecção automática de voz/silêncio (VAD) + anima Esfera Neural + transcreve no Gemini Flash Lite */
     async gravarETranscrever(aoParcial) {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         throw new Error('Microfone não suportado neste navegador.');
       }
-      aoParcial && aoParcial('Gravando áudio...');
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (this._cancelado) return '';
+      aoParcial && aoParcial('Ouvindo sua voz…');
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      this._streamAtivo = stream;
       return new Promise((resolve, reject) => {
-        let formato = 'mp4';
-        let mimeType = 'audio/mp4';
+        let formato = 'webm';
+        let mimeType = 'audio/webm;codecs=opus';
         if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
           formato = 'webm';
           mimeType = 'audio/webm;codecs=opus';
         } else if (MediaRecorder.isTypeSupported('audio/mp4')) {
           formato = 'mp4';
           mimeType = 'audio/mp4';
-        } else if (MediaRecorder.isTypeSupported('audio/aac')) {
-          formato = 'aac';
-          mimeType = 'audio/aac';
+        } else if (MediaRecorder.isTypeSupported('audio/ogg;codecs=opus')) {
+          formato = 'ogg';
+          mimeType = 'audio/ogg;codecs=opus';
+        } else {
+          formato = 'webm';
+          mimeType = '';
         }
 
         const pedacos = [];
@@ -220,36 +243,79 @@
         } catch (_) {
           mediaRecorder = new MediaRecorder(stream);
         }
+        this._mediaRec = mediaRecorder;
+
+        // Analisador de volume no PRÓPRIO stream (anima Esfera Neural + para ao terminar de falar)
+        let falouAlgo = false;
+        let inicioMs = Date.now();
+        let ultimoSomMs = Date.now();
+        let actx = null;
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) {
+            actx = new AC();
+            this._vadCtx = actx;
+            const src = actx.createMediaStreamSource(stream);
+            const an = actx.createAnalyser();
+            an.fftSize = 256;
+            src.connect(an);
+            const buf = new Uint8Array(an.fftSize);
+            this._vadTimer = setInterval(() => {
+              if (mediaRecorder.state !== 'recording') return;
+              an.getByteTimeDomainData(buf);
+              let s = 0;
+              for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; s += v * v; }
+              const rms = Math.sqrt(s / buf.length);
+              if (window.GPCNexus && window.GPCNexus.definirNivelAudio) {
+                window.GPCNexus.definirNivelAudio(Math.min(1, rms * 5.2), 'mic');
+              }
+              const agora = Date.now();
+              if (rms > 0.018) {
+                falouAlgo = true;
+                ultimoSomMs = agora;
+              }
+              const decorrido = agora - inicioMs;
+              const silencio = agora - ultimoSomMs;
+              // Parou de falar por 1.15s (após falar) OU silêncio total por 4.5s OU teto de 8.5s
+              if ((falouAlgo && decorrido >= 1200 && silencio >= 1150) || (!falouAlgo && decorrido >= 4500) || decorrido >= 8500) {
+                if (mediaRecorder.state === 'recording') mediaRecorder.stop();
+              }
+            }, 80);
+          }
+        } catch (_) { }
+
+        const limparRec = () => {
+          try { if (this._vadTimer) clearInterval(this._vadTimer); } catch (_) { }
+          try { if (actx) actx.close(); } catch (_) { }
+          try { stream.getTracks().forEach(t => t.stop()); } catch (_) { }
+          this._vadTimer = null;
+          this._vadCtx = null;
+          this._streamAtivo = null;
+          this._mediaRec = null;
+          if (window.GPCNexus && window.GPCNexus.definirNivelAudio) window.GPCNexus.definirNivelAudio(0, 'mic');
+        };
 
         mediaRecorder.ondataavailable = ev => {
           if (ev.data && ev.data.size > 0) pedacos.push(ev.data);
         };
 
         mediaRecorder.onstop = async () => {
-          stream.getTracks().forEach(t => t.stop());
-          aoParcial && aoParcial('Transcrevendo voz (NEXUS offline)…');
+          limparRec();
+          if (this._cancelado || !pedacos.length) return resolve('');
+          if (actx && !falouAlgo) return resolve('');
+          aoParcial && aoParcial('Transcrevendo sua voz…');
           try {
-            const blob = new Blob(pedacos, { type: mimeType });
+            const blob = new Blob(pedacos, { type: mimeType || 'audio/webm' });
+            if (blob.size < 800) return resolve('');
             const reader = new FileReader();
             reader.readAsDataURL(blob);
             reader.onloadend = async () => {
               try {
-                const b64 = String(reader.result).split(',')[1];
-                if (!window.cx || typeof window.cx.pedir !== 'function') {
+                const b64 = String(reader.result || '').split(',')[1] || '';
+                if (!b64 || !window.cx || typeof window.cx.pedir !== 'function') {
                   return resolve('');
                 }
-                let r = null;
-                // 1º: NEXUS STT 100% offline e gratuito (Vosk PT-BR no PC)
-                if (typeof window.cx.pedirWebrtc === 'function' && !window.cx.demo && window.cx.online) {
-                  try {
-                    const rn = await window.cx.pedirWebrtc('nexus_transcrever', { audio: b64, formato }, { tempo: 12000 });
-                    if (rn && rn.ok && typeof rn.texto === 'string') r = rn;
-                  } catch (_) {}
-                }
-                // 2º: Fallback para transcrição clássica do agente
-                if (!r) {
-                  r = await window.cx.pedir('voz_transcrever', { audio: b64, formato }, { tempo: 15000 });
-                }
+                const r = await window.cx.pedir('voz_transcrever', { audio: b64, formato }, { tempo: 18000 });
                 if (r && r.texto) {
                   aoParcial && aoParcial(r.texto);
                   resolve(r.texto.trim());
@@ -267,13 +333,13 @@
           }
         };
 
-        // Grava por 4 segundos
-        mediaRecorder.start();
+        mediaRecorder.start(250);
+        // Trava de segurança caso AudioContext não esteja disponível
         setTimeout(() => {
           if (mediaRecorder.state === 'recording') {
             mediaRecorder.stop();
           }
-        }, 4000);
+        }, 8800);
       });
     },
 

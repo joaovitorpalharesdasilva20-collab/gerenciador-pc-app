@@ -443,7 +443,7 @@
     // Amplitude reativa de voz / microfone (real via AnalyserNode ou envelope orgânico natural)
     let ampAlvo = 0;
     if (est === 'ouvindo') {
-      const micReal = _atualizarNivelMic();
+      const micReal = Math.max(_atualizarNivelMic(), NEURAL.nivelMic || 0);
       ampAlvo = micReal > 0.02 ? micReal : (0.14 + Math.sin(agoraS * 4.2) * 0.08 + Math.sin(agoraS * 9.3) * 0.05);
     } else if (est === 'falando') {
       const envFala = 0.32 + Math.abs(Math.sin(agoraS * 7.4)) * 0.34 + Math.abs(Math.sin(agoraS * 13.1 + 1.2)) * 0.22;
