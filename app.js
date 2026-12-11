@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.16.2';
+  const VERSAO = '2.17.0';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
@@ -1655,7 +1655,7 @@
     try {
       const msgs = chat.slice(-20).map(m => ({ papel: m.papel, texto: m.texto }));
       const vaiFalar = prefs.voz && (porVoz ? prefs.falarRespostas : prefs.falarSempre);
-      const payload = { mensagens: msgs, voz: !!porVoz, ver_tela: prefs.verTela, internet: prefs.internet, aprender: prefs.aprender, voz_premium: !!(vaiFalar && prefs.vozPremium) };
+      const payload = { mensagens: msgs, voz: false, ver_tela: prefs.verTela, internet: prefs.internet, aprender: prefs.aprender, voz_premium: !!(vaiFalar && prefs.vozPremium) };
       let r = await pedirAssistenteSSE(payload);
       if (!r) {
         streamStatus = 'Conectando via canal seguro…';
@@ -1737,10 +1737,51 @@
     }
   }
 
-  /* modo conversa contínua, como uma ligação com o NEXUS */
+  let nexusEscutaGlobal = false, nexusEscutaBusy = false, nexusEscutaTs = 0;
+
+  async function carregarEscutaNexusGlobal(forcar) {
+    if (!cx || cx.demo || !pcLigado() || nexusEscutaBusy) return;
+    if (!forcar && (Date.now() - nexusEscutaTs) < 15000) return;
+    try {
+      const r = await cx.pedir('nexus_escuta_status', {}, { tempo: 4000 });
+      nexusEscutaTs = Date.now();
+      if (r && r.ok) {
+        const ant = nexusEscutaGlobal;
+        nexusEscutaGlobal = !!r.ativo;
+        if (ant !== nexusEscutaGlobal && pagina === 'assistente') render();
+      }
+    } catch (_) { }
+  }
+
+  async function alternarEscutaNexusGlobal() {
+    if (!cx || cx.demo || !pcLigado() || nexusEscutaBusy) {
+      if (!pcLigado()) aviso('alerta', 'Ligue o PC para usar a escuta global "IAE NEXUS".');
+      return;
+    }
+    const alvo = !nexusEscutaGlobal;
+    nexusEscutaBusy = true;
+    if (pagina === 'assistente') render();
+    try {
+      const r = await cx.pedir('nexus_escuta_definir', { ativo: alvo }, { tempo: 12000 });
+      if (r && r.erro) throw new Error(r.erro);
+      nexusEscutaGlobal = !!(r && r.ativo);
+      nexusEscutaTs = Date.now();
+      aviso(nexusEscutaGlobal ? 'microfone' : 'microfone_off', (r && r.mensagem) || (nexusEscutaGlobal ? 'Escuta global "IAE NEXUS" ligada' : 'Escuta global desligada'), 3500);
+    } catch (e) {
+      erro(e);
+    } finally {
+      nexusEscutaBusy = false;
+      if (pagina === 'assistente') render();
+    }
+  }
+
+  /* modo conversa contínua, como uma ligação com o NEXUS (1-hop áudio direto ~1,6s!) */
   let conversaAtiva = false;
   async function modoConversa() {
-    if (!Voz.suportaOuvir) { erro(new Error('Este navegador não reconhece voz. No iPhone use o Safari; no Android, o Chrome.')); return; }
+    if (!Voz.suportaOuvir && !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
+      erro(new Error('Este navegador não reconhece voz. No iPhone use o Safari; no Android, o Chrome.'));
+      return;
+    }
     await garantirNexus().catch(() => { });
     const caixa = $('#voz'), fala = $('#voz-fala'), esf = $('#voz .esfera');
     if (esf) {
@@ -1748,6 +1789,11 @@
       esf.innerHTML = htmlEsferaNexus(232, 'ouvindo');
     }
     const setEst = s => { window.GPCNexus && window.GPCNexus.atualizarEstadoEsferas && window.GPCNexus.atualizarEstadoEsferas(s); };
+    // Se "IAE NEXUS" em segundo plano estava ativo, pausa durante a ligação para não disputar microfone
+    const restaurarGlobal = nexusEscutaGlobal;
+    if (restaurarGlobal && cx && !cx.demo && pcLigado()) {
+      cx.pedir('nexus_escuta_definir', { ativo: false }, { tempo: 4000 }).catch(() => { });
+    }
     conversaAtiva = true; ultimaFoiVoz = true;
     caixa.className = 'on ouvindo';
     $('#voz-fechar').innerHTML = I('cancelar', 'g'); $('#voz-fechar').setAttribute('aria-label', 'Encerrar conversa');
@@ -1755,15 +1801,62 @@
     let silencios = 0;
     while (conversaAtiva) {
       caixa.className = 'on ouvindo'; setEst('ouvindo'); fala.textContent = 'NEXUS ouvindo…';
-      let frase = '';
-      try { frase = await Voz.ouvir(t => { fala.textContent = t; }); } catch (e) { fala.textContent = e.message; await new Promise(s => setTimeout(s, 2500)); break; }
+      let cap = null;
+      try {
+        cap = typeof Voz.ouvirOuAudio === 'function'
+          ? await Voz.ouvirOuAudio(t => { fala.textContent = t; }, st => { fala.textContent = st; })
+          : { tipo: 'texto', texto: await Voz.ouvir(t => { fala.textContent = t; }, st => { fala.textContent = st; }) };
+      } catch (e) {
+        fala.textContent = e.message || 'Erro no microfone';
+        await new Promise(s => setTimeout(s, 2200));
+        break;
+      }
       if (!conversaAtiva) break;
-      if (!frase) { if (++silencios >= 3) break; continue; }
+      if (!cap || cap.tipo === 'vazio' || (cap.tipo === 'texto' && !cap.texto)) {
+        if (++silencios >= 3) break;
+        continue;
+      }
       silencios = 0;
-      if (/^(tchau|encerrar|sair|parar|obrigad[oa],? (e )?tchau)$/i.test(Voz.normalizar(frase))) break;
-      caixa.className = 'on pensando'; setEst('pensando'); fala.textContent = frase;
+
       let resposta = '';
-      try { resposta = await executarFrase(frase); } catch (e) { resposta = e.message; }
+      if (cap.tipo === 'audio' && cap.b64 && cx && !cx.demo && pcLigado()) {
+        // 1-HOP DIRETO: Gemini ouve seu áudio e já responde numa única chamada (~1,6s)!
+        caixa.className = 'on pensando'; setEst('pensando'); fala.textContent = 'Processando sua voz…';
+        try {
+          const msgs = chat.slice(-12).map(m => ({ papel: m.papel, texto: m.texto }));
+          const rv = await cx.pedir('assistente_voz', {
+            audio: cap.b64, formato: cap.formato || 'webm', mensagens: msgs,
+            ver_tela: prefs.verTela, internet: prefs.internet, aprender: prefs.aprender,
+          }, { tempo: 30000 });
+          if (rv && rv.silencio) {
+            if (++silencios >= 3) break;
+            continue;
+          }
+          if (rv && rv.erro) throw new Error(rv.erro);
+          const tr = (rv && rv.transcricao) ? String(rv.transcricao).trim() : '';
+          if (tr && /^(tchau|encerrar|sair|parar|obrigad[oa],? (e )?tchau)$/i.test(Voz.normalizar(tr))) break;
+          resposta = (rv && rv.texto) ? String(rv.texto).trim() : '';
+          if (tr) chat.push({ papel: 'user', texto: tr, ts: Date.now() });
+          if (resposta) {
+            chat.push({
+              papel: 'assistant', texto: resposta,
+              pendentes: ((rv && rv.pendentes) || []).map(p => Object.assign({ estado: 'aguardando' }, p)),
+              acoes: (rv && rv.acoes) || [], aprendeu: (rv && rv.aprendeu) || [],
+              modelo: (rv && rv.modelo) || '', perfil: (rv && rv.perfil) || 'rapido', latenciaMs: (rv && rv.latencia_ms) || 0,
+              ts: Date.now(),
+            });
+            salvarChat();
+          }
+        } catch (e) {
+          resposta = e.message || 'Não consegui processar o áudio agora.';
+        }
+      } else {
+        const frase = (cap.texto || '').trim();
+        if (/^(tchau|encerrar|sair|parar|obrigad[oa],? (e )?tchau)$/i.test(Voz.normalizar(frase))) break;
+        caixa.className = 'on pensando'; setEst('pensando'); fala.textContent = frase;
+        try { resposta = await executarFrase(frase); } catch (e) { resposta = e.message; }
+      }
+
       if (!conversaAtiva) break;
       if (resposta) {
         caixa.className = 'on falando'; setEst('falando'); fala.textContent = resposta;
@@ -1771,6 +1864,9 @@
       }
     }
     fecharConversa();
+    if (restaurarGlobal && cx && !cx.demo && pcLigado()) {
+      cx.pedir('nexus_escuta_definir', { ativo: true }, { tempo: 8000 }).catch(() => { });
+    }
   }
   function fecharConversa() {
     conversaAtiva = false;
@@ -3193,6 +3289,10 @@
             ${htmlEsferaNexus(tamHud, estAtual)}
           </button>
           <div class="nx-hud-status" id="nx-hud-estado" data-est="${estAtual}">${esc(txtEstado)}</div>
+          <button type="button" class="nx-wake-btn ${nexusEscutaGlobal ? 'on' : ''}" data-a="nexus-escuta-toggle" ${nexusEscutaBusy ? 'disabled' : ''} data-dica="Ouvir 'IAE NEXUS' mesmo fora do programa NOPC (0 MB RAM quando desligado)">
+            <span class="nx-wake-dot" aria-hidden="true"></span>
+            <span>${nexusEscutaBusy ? 'Alternando…' : (nexusEscutaGlobal ? 'IAE NEXUS · Ativo fora do NOPC' : 'IAE NEXUS · Desligado')}</span>
+          </button>
         </div>
         <div class="chat" id="chat">${msgs || vazioChat}${pensando ? `<div class="balao ia nx-stream-bolha" id="nx-stream-bolha"><div class="nx-stream-status${streamTexto && !streamStatus ? ' u-hide' : ''}" id="nx-stream-status">${esc(streamStatus || 'Conectando ao NEXUS…')}</div><div class="nx-stream-txt" id="nx-stream-txt">${esc(streamTexto)}</div><span class="digitando${streamTexto ? ' u-hide' : ''}" id="nx-stream-dots"><i></i><i></i><i></i></span></div>` : ''}</div>
         <form class="entrada" id="form-chat" autocomplete="off">
@@ -3205,6 +3305,7 @@
       const c = $('#chat'); if (c) c.scrollTop = c.scrollHeight;
       const estIni = pensando ? (streamTexto ? 'falando' : 'pensando') : 'ocioso';
       garantirNexus().then(() => window.GPCNexus && window.GPCNexus.atualizarEstadoEsferas(estIni)).catch(() => { });
+      carregarEscutaNexusGlobal(false);
       $('#form-chat').addEventListener('submit', async e => {
         e.preventDefault(); const t = $('#msg').value.trim(); if (!t) return;
         ultimaFoiVoz = false; $('#msg').value = '';
@@ -6818,13 +6919,18 @@
       case 'limpar-chat': if (await perguntar('lixeira', 'Apagar a conversa?')) { chat = []; salvarChat(); render(); } return;
       case 'voz-rapida': return ouvirUmaVez();
       case 'conversa': return modoConversa();
+      case 'nexus-escuta-toggle': return alternarEscutaNexusGlobal();
       case 'ditar':
         try {
           ultimaFoiVoz = true;
           definirEstadoNexus('ouvindo');
-          const t = await Voz.ouvir(p => { const m = $('#msg'); if (m) m.value = p; });
-          if (t) {
-            $('#msg').value = '';
+          const stHud = $('#nx-hud-estado');
+          const t = await Voz.ouvir(
+            p => { const m = $('#msg'); if (m) m.value = p; },
+            st => { if (stHud) stHud.textContent = st; }
+          );
+          if (t && !/^(gravando|ouvindo|captando|transcrevendo)/i.test(t.trim())) {
+            const m = $('#msg'); if (m) m.value = '';
             definirEstadoNexus('pensando');
             const r = await executarFrase(t);
             if (r) {
@@ -7264,6 +7370,19 @@
     setInterval(() => { if (cx && !document.hidden) { renderNav(); renderTopo(); } }, 30000);
   }
 
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => { });
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    const tinhaSwAtivo = !!navigator.serviceWorker.controller;
+    let recarregandoSw = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!tinhaSwAtivo || recarregandoSw) return;
+      recarregandoSw = true;
+      location.reload();
+    });
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      const checarSw = () => { try { reg.update(); } catch (_) { } };
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) checarSw(); });
+      setInterval(checarSw, 180000);
+    }).catch(() => { });
+  }
   iniciar();
 })();

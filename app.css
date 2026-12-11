@@ -4235,6 +4235,26 @@ html[data-modo="claro"] .fin-tag.critico { color: var(--cor-erro); }
 .nx-hud-status[data-est="falando"] {
   color: var(--branco);
 }
+.nx-wake-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--raio-full);
+  border: 1px solid var(--borda);
+  background: var(--marinho-1);
+  color: var(--branco-70);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+.nx-wake-btn:hover { border-color: var(--destaque); color: var(--branco); }
+.nx-wake-btn.on { background: var(--destaque); border-color: var(--destaque); color: var(--sobre-destaque); }
+.nx-wake-btn:disabled { opacity: 0.6; cursor: wait; }
+.nx-wake-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--branco-50); flex-shrink: 0; }
+.nx-wake-btn.on .nx-wake-dot { background: var(--sobre-destaque); }
 .nx-chat-vazio {
   display: flex;
   align-items: center;
