@@ -5,11 +5,11 @@
   --tx: 244, 246, 250;          /* textos, números e ícones */
   --ds: 37, 99, 235;            /* destaque primário WAVES (#2563EB) */
   --sobre-ds: 255, 255, 255;    /* texto em cima do destaque (5.17:1 WCAG AA) */
-  --f0: 9, 10, 13;              /* canvas fundo (#090A0D) */
-  --f1: 14, 16, 21;             /* superfície nível 1 / cards (#0E1015) */
-  --f2: 11, 12, 16;             /* superfície nível 2 / sub-cards e inputs (#0B0C10) */
-  --f3: 20, 22, 29;             /* superfície elevada / item ativo (#14161D) */
-  --f4: 27, 30, 40;             /* hover / destaque sutil (#1B1E28) */
+  --f0: 8, 9, 12;               /* canvas fundo (#08090C) */
+  --f1: 8, 9, 12;               /* superfície nível 1 / cards (#08090C estilo WAVES) */
+  --f2: 8, 9, 12;               /* superfície nível 2 / sub-cards e caixas (#08090C) */
+  --f3: 18, 20, 26;             /* superfície elevada / item ativo (#12141A) */
+  --f4: 26, 29, 38;             /* hover / destaque sutil (#1A1D26) */
   --fc: 8, 9, 12;               /* fundo unificado das caixas de texto (#08090C) */
   --br: 37, 99, 235;            /* brilho 1 */
   --br2: 29, 78, 216;           /* brilho 2 */
@@ -5491,6 +5491,12 @@ html[data-modo="claro"][data-formato="pc"] #trilho .nav.ativo {
    WAVES DESIGN LANGUAGE (v2.8.0) — Obsidian Matte, régua exata px, 1px hairline
    Sidebar flush 220px/64px · Cabeçalho plano 64px · Cards 12px · Sub-cards 8px
    ========================================================================== */
+html[data-estilo="waves"] {
+  --surf-0: var(--campo-bg);
+  --surf-1: var(--campo-bg);
+  --surf-2: var(--campo-bg);
+  --surf-inset: var(--campo-bg);
+}
 html[data-estilo="waves"] body::before {
   background-color: var(--marinho-0);
   background-image: none;
@@ -5507,20 +5513,28 @@ html[data-estilo="waves"] .cartao.vidro {
 html[data-estilo="waves"] .item,
 html[data-estilo="waves"] .metrica,
 html[data-estilo="waves"] .campo,
-html[data-estilo="waves"] .segmentos {
+html[data-estilo="waves"] .segmentos,
+html[data-estilo="waves"] .manual .peca,
+html[data-estilo="waves"] .capitulo,
+html[data-estilo="waves"] .relatorio td,
+html[data-estilo="waves"] .alerta,
+html[data-estilo="waves"] .cartao > .cab .titulo,
+html[data-estilo="waves"] .item .ico,
+html[data-estilo="waves"] .gpc-u-216f28,
+html[data-estilo="waves"] .gpc-u-de67ad {
   background: var(--marinho-2);
   border: 1px solid var(--borda);
   border-radius: var(--raio-m);
   box-shadow: none;
 }
 html[data-estilo="waves"] .bt {
-  background: var(--marinho-3);
+  background: var(--marinho-2);
   border: 1px solid var(--borda);
   border-radius: var(--raio-m);
   box-shadow: none;
 }
 html[data-estilo="waves"] .bt:hover {
-  background: var(--marinho-4);
+  background: var(--marinho-3);
   border-color: var(--branco-20);
 }
 html[data-estilo="waves"] .bt.cheio {

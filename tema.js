@@ -3,17 +3,17 @@
 (function () {
   'use strict';
   const CHAVE = 'gpc_tema';
-  const TEMA_REV_ATUAL = 2;
+  const TEMA_REV_ATUAL = 3;
   let atual = null;
   let salvoLocal = false;
 
   const PADRAO = {
-    nome: 'WAVES Obsidian', fundo: '#090a0d', brilho: '#2563eb', brilho2: '#1d4ed8', texto: '#f4f6fa', destaque: '#2563eb',
+    nome: 'WAVES Obsidian', fundo: '#08090c', brilho: '#2563eb', brilho2: '#1d4ed8', texto: '#f4f6fa', destaque: '#2563eb',
     vidro: 0, desfoque: 0, borda: 8, raio: 1, tamanho: 100, animado: false, escalaTxt: 'padrao', altoContraste: false, modoAutoClaro: false, rev: TEMA_REV_ATUAL
   };
 
   const PRONTOS = [
-    { nome: 'WAVES Obsidian', fundo: '#090a0d', brilho: '#2563eb', brilho2: '#1d4ed8', texto: '#f4f6fa', destaque: '#2563eb', vidro: 0, desfoque: 0, borda: 8, raio: 1, rev: TEMA_REV_ATUAL },
+    { nome: 'WAVES Obsidian', fundo: '#08090c', brilho: '#2563eb', brilho2: '#1d4ed8', texto: '#f4f6fa', destaque: '#2563eb', vidro: 0, desfoque: 0, borda: 8, raio: 1, rev: TEMA_REV_ATUAL },
     { nome: 'OLED Pitch Black', fundo: '#000000', brilho: '#ff670a', brilho2: '#222226', texto: '#ffffff', destaque: '#ff670a', vidro: 4.0, desfoque: 12, borda: 12, raio: 1 },
     { nome: 'Cyberpunk Neon', fundo: '#06060c', brilho: '#00f0ff', brilho2: '#ff007f', texto: '#ffffff', destaque: '#00f0ff', vidro: 9.0, desfoque: 25, borda: 24, raio: 1.15 },
     { nome: 'Titanium Minimalist', fundo: '#0e1117', brilho: '#64748b', brilho2: '#1e293b', texto: '#f8fafc', destaque: '#38bdf8', vidro: 6.5, desfoque: 18, borda: 15, raio: 0.9 },
@@ -93,11 +93,13 @@
     const preto = [0, 0, 0], branco = [255, 255, 255];
     const [h, s, l] = rgbHsl(f);
     const ehWaves = !claro && (t.vidro === 0 || String(t.nome || '').toLowerCase().includes('waves'));
-    const f0 = claro ? misturar(f, preto, .1) : (ehWaves ? f : misturar(f, preto, .62));
-    const f1 = claro ? misturar(f, preto, .05) : (ehWaves ? [14, 16, 21] : misturar(f, preto, .35));
-    const f2 = claro ? f : (ehWaves ? [11, 12, 16] : f);
-    const f3 = claro ? misturar(f, branco, .35) : (ehWaves ? [20, 22, 29] : hslRgb(h, s, limitar(l + .08, 0, 1)));
-    const f4 = claro ? misturar(f, branco, .6) : (ehWaves ? [27, 30, 40] : hslRgb(h, s, limitar(l + .17, 0, 1)));
+    const ehWavesPadrao = ehWaves && (ef.fundo === '#090a0d' || ef.fundo === '#08090c' || String(t.nome || '').toLowerCase().includes('waves'));
+    const wavesBase = ehWavesPadrao ? [8, 9, 12] : f;
+    const f0 = claro ? misturar(f, preto, .1) : (ehWaves ? wavesBase : misturar(f, preto, .62));
+    const f1 = claro ? misturar(f, preto, .05) : (ehWaves ? wavesBase : misturar(f, preto, .35));
+    const f2 = claro ? f : (ehWaves ? wavesBase : f);
+    const f3 = claro ? misturar(f, branco, .35) : (ehWaves ? [18, 20, 26] : hslRgb(h, s, limitar(l + .08, 0, 1)));
+    const f4 = claro ? misturar(f, branco, .6) : (ehWaves ? [26, 29, 38] : hslRgb(h, s, limitar(l + .17, 0, 1)));
     // texto em cima do destaque: o que tiver mais contraste entre o fundo, branco e quase preto
     const opcoes = [ef.fundo, '#ffffff', '#0b1020'];
     const sobre = opcoes.reduce((m, c) => contraste(c, ef.destaque) > contraste(m, ef.destaque) ? c : m, opcoes[0]);
