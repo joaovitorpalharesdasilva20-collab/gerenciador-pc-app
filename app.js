@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.20.0';
+  const VERSAO = '2.20.1';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
@@ -1259,7 +1259,7 @@
       }
     }
     pg.montar && pg.montar();
-    if (mesmaPagina && scrollAnterior > 0) {
+    if (mesmaPagina && scrollAnterior > 0 && pagina !== 'assistente') {
       requestAnimationFrame(() => { if (pagina === ultimaPaginaRenderizada) window.scrollTo(0, scrollAnterior); });
     }
     // Auto-indexação silenciosa de botões do painel na memória do NEXUS + prefetch ocioso de módulos secundários (zero bloqueio no boot)
@@ -1492,10 +1492,16 @@
   /* ------------------------------------------------------------------ ponte NEXUS (voz R$ 0 + esfera neural 3D + memória de botões) */
   const apiNexus = () => ({ folha, irPara, paginaAtual: () => pagina, energia, confirmar, aviso, erro });
   function definirEstadoNexus(est) {
+    const e = est || 'ocioso';
+    const stHud = document.getElementById('nx-hud-estado');
+    if (stHud) {
+      stHud.dataset.est = e;
+      stHud.textContent = e === 'ouvindo' ? 'NEXUS ouvindo…' : e === 'pensando' ? 'Processando sinapses…' : e === 'falando' ? 'NEXUS respondendo…' : 'Em espera · Neurônio ativo';
+    }
     if (window.GPCNexus && window.GPCNexus.atualizarEstadoEsferas) {
-      window.GPCNexus.atualizarEstadoEsferas(est);
+      window.GPCNexus.atualizarEstadoEsferas(e);
     } else {
-      garantirNexus().then(() => window.GPCNexus && window.GPCNexus.atualizarEstadoEsferas && window.GPCNexus.atualizarEstadoEsferas(est)).catch(() => { });
+      garantirNexus().then(() => window.GPCNexus && window.GPCNexus.atualizarEstadoEsferas && window.GPCNexus.atualizarEstadoEsferas(e)).catch(() => { });
     }
   }
   function htmlEsferaNexus(tam, est) {
@@ -1575,6 +1581,72 @@
     return /^(abrir|abre|ir para|mostrar|mostra|ativar|ativa|desativar|desativa|ligar|liga|desligar|desliga|volume|brilho|pausar|pausa|tocar|toca|mutar|mudo|minimizar|fechar|fecha|gesto|webcam|tela|mouse|financas|finanças|memoria|memória|saude|saúde|ajustes|relatorio|relatório|modo|bot[aã]o|clicar|clica)\b/.test(t);
   }
 
+  function rolarChatFim() {
+    const box = document.getElementById('chat');
+    if (!box) return;
+    box.scrollTop = box.scrollHeight;
+    requestAnimationFrame(() => {
+      const b2 = document.getElementById('chat');
+      if (b2) b2.scrollTop = b2.scrollHeight;
+    });
+  }
+
+  function htmlMensagensChat() {
+    const msgs = chat.map((m, i) => {
+      if (m.papel === 'user') return `<div class="balao eu">${esc(m.texto)}</div>`;
+      const pend = (m.pendentes || []).map((p, j) => `<div class="pendente">${I(MODOS[p.acao] ? MODOS[p.acao][0] : p.acao === 'desinstalar' ? 'desinstalar' : p.acao === 'encerrar' ? 'encerrar' : p.acao === 'limpar_temp' ? 'limpar' : p.acao === 'esvaziar_lixeira' ? 'lixeira' : 'atualizar')}<span>${esc(p.descricao || p.acao)}</span>
+          ${p.estado === 'aguardando' ? btn('cancelar', 'Cancelar', 'p r', `data-pend-nao="${i}:${j}"`) + btn('confirmar', 'Confirmar', 'p r cheio', `data-pend="${i}:${j}"`) : I(p.estado === 'feito' ? 'ok' : p.estado === 'erro' ? 'erro' : 'cancelar')}</div>`).join('');
+      const icAcao = { escrever_texto: 'teclado', enviar: 'enviar', apertar_teclas: 'teclado', focar_janela: 'janela', fechar: 'fechar_janela', controlar_janela: 'janela',
+        abrir_arquivo_ou_pasta: 'pasta', criar_documento: 'documento', copiar_texto: 'copiar', definir_volume: 'vol_mais', definir_brilho: 'vidro_ef', pesquisar_no_navegador: 'buscar',
+        criar_lembrete: 'lembrete', abrir_programa: 'abrir', abrir_site: 'site', midia: 'play', esquecer: 'apagar',
+        pesquisar_web: 'internet', financas_resumo: 'financas', financas_lancar: 'financas', setup_hardware: 'hardware',
+        enviar_print: 'tela', enviar_telegram: 'enviar', capturar_webcam: 'camera', controlar_gestos: 'controle',
+        clicar_tela: 'mouse', criar_pasta: 'pasta', plano_energia: 'energia', macro_producao: 'play',
+        gerenciar_tarefas: 'ok', encerrar_processo: 'fechar_janela', otimizar_render: 'saude', monitorar_render_gpu: 'hardware' };
+      const feitos = (m.acoes || []).map(a => `<span class="chip-acao ${a.ok ? '' : 'falhou'}">${I(icAcao[a.acao] || 'ok', 'p')}${esc(a.texto)}</span>`).join('');
+      const aprendeu = (m.aprendeu || []).map(r => `<span class="chip-acao memo" data-ir="memoria">${I('aprendeu', 'p')}${esc(r)}</span>`).join('');
+      const imgs = (m.imagens || []).filter(im => im && im.jpeg).map((im, k) => `<div class="nx-print-wrap"><button type="button" class="nx-print-btn" data-nx-print="${i}:${k}" aria-label="Ampliar imagem"><img class="nx-print-img" src="data:image/jpeg;base64,${im.jpeg}" alt="${esc(im.legenda || 'Print da tela do PC')}" loading="lazy"></button><div class="nx-print-bar"><span class="suave peq">${esc(im.legenda || 'Print da tela')}${im.enviado_telegram ? ' · Telegram' : ''}</span><a class="bt p" href="data:image/jpeg;base64,${im.jpeg}" download="print_nopc_${m.ts || i}.jpg" aria-label="Salvar print">${I('baixar', 'p')}<span>Salvar</span></a></div></div>`).join('');
+      const seg = m.latenciaMs ? ((m.latenciaMs / 1000).toFixed(1).replace('.', ',') + 's') : '';
+      const modCurto = m.modelo ? m.modelo.replace(/^gemini-/, '').replace(/-latest$/, '').replace(/-preview$/, '') : '';
+      const meta = (seg || modCurto) ? `<div class="nx-meta-chip">${esc([seg, modCurto, m.perfil === 'inteligente' ? 'análise' : ''].filter(Boolean).join(' · '))}</div>` : '';
+      return `<div class="balao ia">${m.erro ? I('erro', 'p') : ''}${esc(m.texto)}${imgs}${pend}${feitos || aprendeu ? `<div class="chips-acao">${feitos}${aprendeu}</div>` : ''}${m.viuTela ? `<div class="mini">${I('ver_tela', 'p')}</div>` : ''}${meta}</div>`;
+    }).join('');
+    const vazioChat = `<div class="nx-chat-vazio">
+        <span class="suave peq">${pcLigado() ? 'Toque no neurônio acima para conversar por voz ou digite qualquer comando abaixo.' : 'PC desligado. Toque no neurônio ou digite "ligar máquina".'}</span>
+      </div>`;
+    const bolhaStream = pensando ? `<div class="balao ia nx-stream-bolha" id="nx-stream-bolha"><div class="nx-stream-status${streamTexto && !streamStatus ? ' u-hide' : ''}" id="nx-stream-status">${esc(streamStatus || 'Conectando ao NEXUS…')}</div><div class="nx-stream-txt" id="nx-stream-txt">${esc(streamTexto)}</div><span class="digitando${streamTexto ? ' u-hide' : ''}" id="nx-stream-dots"><i></i><i></i><i></i></span></div>` : '';
+    return `${msgs || (pensando ? '' : vazioChat)}${bolhaStream}`;
+  }
+
+  function atualizarChatDOM(rolar = true) {
+    if (pagina !== 'assistente') return false;
+    const box = document.getElementById('chat');
+    const palco = document.querySelector('.nx-assist-shell .nx-hud-palco');
+    if (!box || !palco) return false;
+    const deveCompactar = chat.length > 0 || pensando;
+    if (palco.classList.contains('compacto') !== deveCompactar) {
+      render();
+      return true;
+    }
+    const prevScroll = box.scrollTop;
+    box.innerHTML = htmlMensagensChat();
+    const estAtual = pensando ? (streamTexto ? 'falando' : 'pensando') : 'ocioso';
+    definirEstadoNexus(estAtual);
+    if (rolar) rolarChatFim();
+    else box.scrollTop = prevScroll;
+    return true;
+  }
+
+  function atualizarBotaoEscutaNexus() {
+    const bt = document.querySelector('.nx-assist-shell .nx-wake-btn');
+    if (!bt) return false;
+    bt.classList.toggle('on', !!nexusEscutaGlobal);
+    bt.disabled = !!nexusEscutaBusy;
+    const rot = bt.querySelector('.nx-wake-txt');
+    if (rot) rot.textContent = nexusEscutaBusy ? 'Alternando…' : (nexusEscutaGlobal ? 'IAE NEXUS · Ativo fora do NOPC' : 'IAE NEXUS · Desligado');
+    return true;
+  }
+
   function atualizarBolhaStream() {
     const elSt = document.getElementById('nx-stream-status');
     const elTxt = document.getElementById('nx-stream-txt');
@@ -1585,8 +1657,7 @@
     }
     if (elTxt) elTxt.textContent = streamTexto;
     if (elDots) elDots.classList.toggle('u-hide', !!streamTexto);
-    const box = document.getElementById('chat');
-    if (box) box.scrollTop = box.scrollHeight;
+    rolarChatFim();
   }
 
   async function pedirAssistenteSSE(payload, aoDelta) {
@@ -1671,7 +1742,7 @@
     streamTexto = '';
     pensando = true;
     definirEstadoNexus('pensando');
-    if (pagina === 'assistente') render();
+    if (pagina === 'assistente' && !atualizarChatDOM(true)) render();
     let vaiFalarAoFim = false;
     let falouNoStream = false;
     try {
@@ -1739,7 +1810,7 @@
     } finally {
       pensando = false; streamStatus = ''; streamTexto = '';
       if (!conversaAtiva && !vaiFalarAoFim) definirEstadoNexus('ocioso');
-      if (pagina === 'assistente') render();
+      if (pagina === 'assistente' && !atualizarChatDOM(true)) render();
     }
   }
 
@@ -1758,7 +1829,7 @@
       }
       p.estado = 'feito';
     } catch (e) { p.estado = 'erro'; erro(e); }
-    salvarChat(); if (pagina === 'assistente') render();
+    salvarChat(); if (pagina === 'assistente' && !atualizarChatDOM(false)) render();
   }
 
   /** Envia áudio 1-hop direto para o NEXUS executar ferramentas na 1ª fala e responder (~1s). */
@@ -1810,7 +1881,7 @@
       if (!cap || cap.tipo === 'vazio') return;
       if (cap.tipo === 'audio' && cap.b64 && cx && !cx.demo && pcLigado()) {
         const res = await processarAudio1Hop(cap);
-        if (pagina === 'assistente') render();
+        if (pagina === 'assistente' && !atualizarChatDOM(true)) render();
         if (res && res.resposta) {
           if (pagina !== 'assistente') aviso('assistente', res.resposta, 6000);
           Voz.falar(res.resposta);
@@ -1840,7 +1911,7 @@
       if (r && r.ok) {
         const ant = nexusEscutaGlobal;
         nexusEscutaGlobal = !!r.ativo;
-        if (ant !== nexusEscutaGlobal && pagina === 'assistente') render();
+        if (ant !== nexusEscutaGlobal && pagina === 'assistente' && !atualizarBotaoEscutaNexus()) render();
       }
     } catch (_) { }
   }
@@ -1852,7 +1923,7 @@
     }
     const alvo = !nexusEscutaGlobal;
     nexusEscutaBusy = true;
-    if (pagina === 'assistente') render();
+    if (pagina === 'assistente' && !atualizarBotaoEscutaNexus()) render();
     try {
       const r = await cx.pedir('nexus_escuta_definir', { ativo: alvo }, { tempo: 12000 });
       if (r && r.erro) throw new Error(r.erro);
@@ -1863,7 +1934,7 @@
       erro(e);
     } finally {
       nexusEscutaBusy = false;
-      if (pagina === 'assistente') render();
+      if (pagina === 'assistente' && !atualizarBotaoEscutaNexus()) render();
     }
   }
 
@@ -3364,32 +3435,22 @@
 
   PAG.assistente = {
     html() {
-      const msgs = chat.map((m, i) => {
-        if (m.papel === 'user') return `<div class="balao eu">${esc(m.texto)}</div>`;
-        const pend = (m.pendentes || []).map((p, j) => `<div class="pendente">${I(MODOS[p.acao] ? MODOS[p.acao][0] : p.acao === 'desinstalar' ? 'desinstalar' : p.acao === 'encerrar' ? 'encerrar' : p.acao === 'limpar_temp' ? 'limpar' : p.acao === 'esvaziar_lixeira' ? 'lixeira' : 'atualizar')}<span>${esc(p.descricao || p.acao)}</span>
-          ${p.estado === 'aguardando' ? btn('cancelar', 'Cancelar', 'p r', `data-pend-nao="${i}:${j}"`) + btn('confirmar', 'Confirmar', 'p r cheio', `data-pend="${i}:${j}"`) : I(p.estado === 'feito' ? 'ok' : p.estado === 'erro' ? 'erro' : 'cancelar')}</div>`).join('');
-        const icAcao = { escrever_texto: 'teclado', enviar: 'enviar', apertar_teclas: 'teclado', focar_janela: 'janela', fechar: 'fechar_janela', controlar_janela: 'janela',
-          abrir_arquivo_ou_pasta: 'pasta', criar_documento: 'documento', copiar_texto: 'copiar', definir_volume: 'vol_mais', definir_brilho: 'vidro_ef', pesquisar_no_navegador: 'buscar',
-          criar_lembrete: 'lembrete', abrir_programa: 'abrir', abrir_site: 'site', midia: 'play', esquecer: 'apagar',
-          pesquisar_web: 'internet', financas_resumo: 'financas', financas_lancar: 'financas', setup_hardware: 'hardware',
-          enviar_print: 'tela', enviar_telegram: 'enviar', capturar_webcam: 'camera', controlar_gestos: 'controle',
-          clicar_tela: 'mouse', criar_pasta: 'pasta', plano_energia: 'energia', macro_producao: 'play',
-          gerenciar_tarefas: 'ok', encerrar_processo: 'fechar_janela', otimizar_render: 'saude', monitorar_render_gpu: 'hardware' };
-        const feitos = (m.acoes || []).map(a => `<span class="chip-acao ${a.ok ? '' : 'falhou'}">${I(icAcao[a.acao] || 'ok', 'p')}${esc(a.texto)}</span>`).join('');
-        const aprendeu = (m.aprendeu || []).map(r => `<span class="chip-acao memo" data-ir="memoria">${I('aprendeu', 'p')}${esc(r)}</span>`).join('');
-        const imgs = (m.imagens || []).filter(im => im && im.jpeg).map((im, k) => `<div class="nx-print-wrap"><button type="button" class="nx-print-btn" data-nx-print="${i}:${k}" aria-label="Ampliar imagem"><img class="nx-print-img" src="data:image/jpeg;base64,${im.jpeg}" alt="${esc(im.legenda || 'Print da tela do PC')}" loading="lazy"></button><div class="nx-print-bar"><span class="suave peq">${esc(im.legenda || 'Print da tela')}${im.enviado_telegram ? ' · Telegram' : ''}</span><a class="bt p" href="data:image/jpeg;base64,${im.jpeg}" download="print_nopc_${m.ts || i}.jpg" aria-label="Salvar print">${I('baixar', 'p')}<span>Salvar</span></a></div></div>`).join('');
-        const seg = m.latenciaMs ? ((m.latenciaMs / 1000).toFixed(1).replace('.', ',') + 's') : '';
-        const modCurto = m.modelo ? m.modelo.replace(/^gemini-/, '').replace(/-latest$/, '').replace(/-preview$/, '') : '';
-        const meta = (seg || modCurto) ? `<div class="nx-meta-chip">${esc([seg, modCurto, m.perfil === 'inteligente' ? 'análise' : ''].filter(Boolean).join(' · '))}</div>` : '';
-        return `<div class="balao ia">${m.erro ? I('erro', 'p') : ''}${esc(m.texto)}${imgs}${pend}${feitos || aprendeu ? `<div class="chips-acao">${feitos}${aprendeu}</div>` : ''}${m.viuTela ? `<div class="mini">${I('ver_tela', 'p')}</div>` : ''}${meta}</div>`;
-      }).join('');
       const toggle = (ic, k, dicaT) => btn(ic, dicaT, prefs[k] ? 'ativo' : '', `data-pref="${k}"`);
       const estAtual = pensando ? (streamTexto ? 'falando' : 'pensando') : 'ocioso';
       const txtEstado = estAtual === 'pensando' ? 'Processando sinapses…' : estAtual === 'falando' ? 'NEXUS respondendo…' : 'Em espera · Neurônio ativo';
-      const tamHud = window.innerWidth <= 560 ? 104 : 132;
-      const vazioChat = `<div class="nx-chat-vazio">
-        <span class="suave peq">${pcLigado() ? 'Toque no neurônio acima para conversar por voz ou digite qualquer comando abaixo.' : 'PC desligado. Toque no neurônio ou digite "ligar máquina".'}</span>
-      </div>`;
+      const compacto = chat.length > 0 || pensando;
+      const tamHud = compacto ? (window.innerWidth <= 560 ? 48 : 56) : (window.innerWidth <= 560 ? 104 : 132);
+      const wakeLabel = nexusEscutaBusy ? 'Alternando…' : (nexusEscutaGlobal ? 'IAE NEXUS · Ativo fora do NOPC' : 'IAE NEXUS · Desligado');
+      const wakeBtn = `<button type="button" class="nx-wake-btn ${nexusEscutaGlobal ? 'on' : ''}" data-a="nexus-escuta-toggle" ${nexusEscutaBusy ? 'disabled' : ''} data-dica="Ouvir 'IAE NEXUS' mesmo fora do programa NOPC (0 MB RAM quando desligado)">
+            <span class="nx-wake-dot" aria-hidden="true"></span>
+            <span class="nx-wake-txt">${wakeLabel}</span>
+          </button>`;
+      const orbBtn = `<button type="button" class="nx-chat-hero-btn" data-a="conversa" data-dica="Conversa por voz em tela cheia" aria-label="Iniciar conversa por voz com o NEXUS">
+            ${htmlEsferaNexus(tamHud, estAtual)}
+          </button>`;
+      const hudInner = compacto
+        ? `${orbBtn}<div class="nx-hud-info"><div class="nx-hud-status" id="nx-hud-estado" data-est="${estAtual}">${esc(txtEstado)}</div><span class="nx-hud-sub">Toque no neurônio para falar por voz</span></div>${wakeBtn}`
+        : `${orbBtn}<div class="nx-hud-status" id="nx-hud-estado" data-est="${estAtual}">${esc(txtEstado)}</div>${wakeBtn}`;
       return `<section class="cartao vidro chat-card-mob nx-assist-shell">
         <div class="nx-chat-topo">
           <button type="button" class="nx-chat-id" data-a="voz-premium" data-dica="Central NEXUS (Voz R$ 0, Face ID e Botões)" aria-label="Abrir Central NEXUS">
@@ -3401,17 +3462,10 @@
           ${toggle('internet', 'internet', prefs.internet ? 'Internet ativada' : 'Internet desativada')}
           ${btn('lixeira', 'Apagar conversa', 'perigo', 'data-a="limpar-chat"')}
         </div>
-        <div class="nx-hud-palco">
-          <button type="button" class="nx-chat-hero-btn" data-a="conversa" data-dica="Conversa por voz em tela cheia" aria-label="Iniciar conversa por voz com o NEXUS">
-            ${htmlEsferaNexus(tamHud, estAtual)}
-          </button>
-          <div class="nx-hud-status" id="nx-hud-estado" data-est="${estAtual}">${esc(txtEstado)}</div>
-          <button type="button" class="nx-wake-btn ${nexusEscutaGlobal ? 'on' : ''}" data-a="nexus-escuta-toggle" ${nexusEscutaBusy ? 'disabled' : ''} data-dica="Ouvir 'IAE NEXUS' mesmo fora do programa NOPC (0 MB RAM quando desligado)">
-            <span class="nx-wake-dot" aria-hidden="true"></span>
-            <span>${nexusEscutaBusy ? 'Alternando…' : (nexusEscutaGlobal ? 'IAE NEXUS · Ativo fora do NOPC' : 'IAE NEXUS · Desligado')}</span>
-          </button>
+        <div class="nx-hud-palco${compacto ? ' compacto' : ''}">
+          ${hudInner}
         </div>
-        <div class="chat" id="chat">${msgs || vazioChat}${pensando ? `<div class="balao ia nx-stream-bolha" id="nx-stream-bolha"><div class="nx-stream-status${streamTexto && !streamStatus ? ' u-hide' : ''}" id="nx-stream-status">${esc(streamStatus || 'Conectando ao NEXUS…')}</div><div class="nx-stream-txt" id="nx-stream-txt">${esc(streamTexto)}</div><span class="digitando${streamTexto ? ' u-hide' : ''}" id="nx-stream-dots"><i></i><i></i><i></i></span></div>` : ''}</div>
+        <div class="chat" id="chat">${htmlMensagensChat()}</div>
         <form class="entrada" id="form-chat" autocomplete="off">
           ${prefs.voz ? btn('conversa', 'Conversa por voz com NEXUS', 'r g cheio', 'type="button" data-a="conversa"') : ''}
           <div class="campo"><input id="msg" placeholder="${pcLigado() ? 'Fale ou digite para o NEXUS…' : 'Diga ou digite: ligar máquina'}" aria-label="Mensagem" enterkeyhint="send"></div>
@@ -3419,7 +3473,8 @@
         </form></section>`;
     },
     montar() {
-      const c = $('#chat'); if (c) c.scrollTop = c.scrollHeight;
+      rolarChatFim();
+      if (window.scrollY > 0) window.scrollTo(0, 0);
       const estIni = pensando ? (streamTexto ? 'falando' : 'pensando') : 'ocioso';
       garantirNexus().then(() => window.GPCNexus && window.GPCNexus.atualizarEstadoEsferas(estIni)).catch(() => { });
       carregarEscutaNexusGlobal(false);
@@ -3438,13 +3493,13 @@
               const respTxt = rn.fala || 'Pronto.';
               if (rn.mp3) Voz.guardarAudio(respTxt, rn.mp3);
               chat.push({ papel: 'assistant', texto: respTxt, ts: Date.now() });
-              salvarChat(); render();
+              salvarChat(); if (!atualizarChatDOM(true)) render();
               if (prefs.voz && prefs.falarSempre) Voz.falar(respTxt);
               return;
             }
           } catch (_) { nexusHelperOfflineAte = Date.now() + 60000; }
         }
-        if (Voz.interpretar(t) || !pcLigado()) { chat.push({ papel: 'user', texto: t, ts: Date.now() }); salvarChat(); render(); const r = await executarFrase(t); if (r) { chat.push({ papel: 'assistant', texto: r, ts: Date.now() }); salvarChat(); render(); } return; }
+        if (Voz.interpretar(t) || !pcLigado()) { chat.push({ papel: 'user', texto: t, ts: Date.now() }); salvarChat(); if (!atualizarChatDOM(true)) render(); const r = await executarFrase(t); if (r) { chat.push({ papel: 'assistant', texto: r, ts: Date.now() }); salvarChat(); if (!atualizarChatDOM(true)) render(); } return; }
         perguntarIA(t, false);
       });
     }
@@ -7055,7 +7110,7 @@
             definirEstadoNexus('pensando');
             if (stHud) stHud.textContent = 'Processando…';
             const res = await processarAudio1Hop(cap);
-            if (pagina === 'assistente') render();
+            if (pagina === 'assistente' && !atualizarChatDOM(true)) render();
             if (res && res.resposta) {
               definirEstadoNexus('falando');
               Voz.falar(res.resposta, () => { if (!conversaAtiva && !pensando) definirEstadoNexus('ocioso'); });
