@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.20.2';
+  const VERSAO = '2.20.3';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
@@ -4437,9 +4437,12 @@
     if (monitoresBrilho.length <= 1) return '';
     return monitoresBrilho.map(m => {
       const val = m.brilho != null ? Math.max(0, Math.min(100, Math.round(m.brilho))) : brilhoAtual;
-      const tagModo = m.modo === 'gamma' ? ' · Software' : (m.modo === 'ddc' ? ' · DDC' : '');
-      const btnSync = m.modo === 'ddc'
-        ? `<button type="button" class="bt p r btn-brilho-sync" data-mon-sync="${m.index}" data-dica="Ressincronizar brilho 100% (destrava DDC/Realtek)" aria-label="Ressincronizar brilho de ${esc(m.nome)}">${I('recarregar')}</button>`
+      const tagModo = m.modo === 'gamma' ? ' · Software' : (m.modo === 'ddc_hibrido' ? ' · Híbrido' : (m.modo === 'ddc' ? ' · DDC' : ''));
+      const dicaSync = m.modo === 'ddc_hibrido'
+        ? 'Destravar brilho real de fábrica (VCP 0x05 + Gamma 100%)'
+        : 'Ressincronizar brilho 100% (destrava DDC/Realtek)';
+      const btnSync = (m.modo === 'ddc' || m.modo === 'ddc_hibrido')
+        ? `<button type="button" class="bt p r btn-brilho-sync" data-mon-sync="${m.index}" data-dica="${dicaSync}" aria-label="Ressincronizar brilho de ${esc(m.nome)}">${I('recarregar')}</button>`
         : '';
       return `
       <div class="linha sep peq gpc-u-3f8fff">
@@ -4532,9 +4535,12 @@
         if (sl) sl.value = 100;
         const tx = $(`#txt-brilho-mon-${idx}`);
         if (tx) tx.textContent = '100%';
-        enfileirarBrilho(`mon-${idx}`, { nivel: 100, monitor: idx, forcar_sync: true }, (res) => {
+        const ehHibrido = !!(alvo && alvo.modo === 'ddc_hibrido');
+        enfileirarBrilho(`mon-${idx}`, { nivel: 100, monitor: idx, forcar_sync: true, restaurar_fabrica: ehHibrido }, (res) => {
           if (res && res.verificado === false) {
             aviso('tela', `Monitor ${idx + 1}: Gamma restaurado para 100%, mas DDC não respondeu`);
+          } else if (ehHibrido) {
+            aviso('tela', `Monitor ${idx + 1} destravado no brilho real de fábrica (VCP 0x05 + Gamma 100%)`);
           } else {
             aviso('tela', `Monitor ${idx + 1} ressincronizado em 100% (DDC + Gamma)`);
           }
