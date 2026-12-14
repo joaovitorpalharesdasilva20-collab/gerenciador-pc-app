@@ -4230,6 +4230,18 @@ html[data-modo="claro"] .fin-tag.critico { color: var(--cor-erro); }
   background: radial-gradient(circle at 50% 42%, rgba(var(--ds), 0.14), rgba(var(--f0), 0.72) 68%);
   border: 1px solid var(--borda);
   flex-shrink: 0;
+  transition: border-color 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.nx-hud-palco.nx-palco-ativo {
+  border-color: var(--destaque);
+  box-shadow: 0 0 0 1px var(--destaque), 0 10px 28px rgba(var(--ds), 0.22);
+}
+.nx-hud-status-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 .nx-hud-palco.compacto {
   flex-direction: row;
@@ -6717,4 +6729,358 @@ html[data-modo="claro"] .ag-time-input { color-scheme: light; }
   .ag-slider-row { flex-wrap: wrap; }
   .ag-slider-val { min-width: 0; }
   .ag-tab { padding: 0 4px; font-size: var(--fs-2xs); }
+}
+
+/* ==========================================================================
+   NEXUS Dynamic Island (v2.21.0 — Mola Assimétrica + Equalizador 5 Barras)
+   100% tokens WAVES Obsidian (var(--marinho-0) + var(--destaque)), zero hex/rgba soltos.
+   ========================================================================== */
+.nx-island {
+  position: fixed;
+  top: calc(10px + var(--seguro-topo));
+  left: 50%;
+  z-index: 68;
+  width: min(376px, calc(100vw - 24px));
+  min-height: 44px;
+  padding: 6px 10px 6px 8px;
+  border-radius: var(--raio-full);
+  background: var(--marinho-0);
+  border: 1px solid var(--borda);
+  color: var(--branco);
+  box-shadow: 0 18px 46px var(--sombra-forte), 0 0 0 1px var(--borda);
+  transform: translateX(-50%) translateY(-140%) scale(0.92);
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+  will-change: transform, width, opacity;
+  transition:
+    transform 0.4s cubic-bezier(0.32, 0, 0.2, 1),
+    opacity 0.22s ease,
+    width 0.38s cubic-bezier(0.32, 0, 0.2, 1),
+    border-radius 0.34s cubic-bezier(0.32, 0, 0.2, 1),
+    box-shadow 0.32s ease,
+    border-color 0.28s ease;
+}
+.nx-island::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 68% 55% at 50% 0%, rgba(var(--ds), 0.16), transparent 72%);
+  opacity: 0.9;
+}
+.nx-island.on {
+  transform: translateX(-50%) translateY(0) scale(1);
+  opacity: 1;
+  pointer-events: auto;
+  transition:
+    transform 0.44s cubic-bezier(0.22, 1.18, 0.36, 1),
+    opacity 0.2s ease,
+    width 0.42s cubic-bezier(0.22, 1.16, 0.36, 1),
+    border-radius 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.32s ease,
+    border-color 0.28s ease;
+}
+.nx-island.glow {
+  border-color: var(--destaque);
+  box-shadow: 0 18px 46px var(--sombra-forte), 0 0 0 2px var(--destaque), 0 0 24px rgba(var(--ds), 0.42);
+}
+.nx-island[data-tipo="processando"] {
+  width: min(368px, calc(100vw - 24px));
+  padding: 6px 14px 6px 8px;
+}
+.nx-island[data-tipo="confirmacao"] {
+  width: min(400px, calc(100vw - 20px));
+  border-radius: var(--raio-g);
+  padding: 13px 14px 12px;
+}
+.nx-island[data-tipo="midia"] {
+  width: min(372px, calc(100vw - 24px));
+  border-radius: var(--raio-g);
+  padding: 12px 14px;
+}
+.nx-island[data-tipo="resultado"] {
+  width: min(392px, calc(100vw - 20px));
+  border-radius: var(--raio-g);
+  padding: 12px 14px;
+}
+@keyframes nxIslIn {
+  from { opacity: 0; transform: scale(0.95); filter: blur(2px); }
+  to { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+.nx-isl-body {
+  position: relative;
+  z-index: 1;
+  animation: nxIslIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.nx-isl-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.nx-isl-rec {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cor-erro);
+  flex-shrink: 0;
+  animation: nxRecPulse 1.15s ease-in-out infinite;
+}
+@keyframes nxRecPulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.88); }
+  50% { opacity: 1; transform: scale(1.12); }
+}
+.nx-isl-txt {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  color: var(--branco);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nx-isl-txt.vazio {
+  color: var(--branco-60);
+}
+.nx-isl-mini {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--branco-08);
+  color: var(--branco-70);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.14s ease, color 0.14s ease, transform 0.12s ease;
+}
+.nx-isl-mini:hover { background: var(--branco-14); color: var(--branco); }
+.nx-isl-mini:active { transform: scale(0.94); }
+.nx-isl-mini .ic { width: 13px; height: 13px; }
+.nx-isl-orb-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--destaque);
+  box-shadow: 0 0 12px rgba(var(--ds), 0.85);
+  flex-shrink: 0;
+  animation: nxOrbPing 1.1s ease-in-out infinite;
+}
+@keyframes nxOrbPing {
+  0%, 100% { transform: scale(0.85); opacity: 0.65; }
+  50% { transform: scale(1.22); opacity: 1; }
+}
+.nx-isl-sweep {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 0;
+  height: 2px;
+  overflow: hidden;
+  border-radius: var(--raio-full);
+}
+.nx-isl-sweep::after {
+  content: '';
+  display: block;
+  width: 34%;
+  height: 100%;
+  border-radius: var(--raio-full);
+  background: var(--destaque);
+  animation: nxSweep 1.15s ease-in-out infinite;
+}
+@keyframes nxSweep {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(340%); }
+}
+.nx-isl-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.nx-isl-head-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+.nx-isl-kicker {
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--destaque);
+  letter-spacing: 0.02em;
+}
+.nx-isl-tit {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--branco);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nx-isl-sub {
+  font-size: var(--fs-xs);
+  color: var(--branco-60);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nx-isl-preview {
+  padding: 9px 11px;
+  margin-bottom: 10px;
+  border-radius: var(--r-md);
+  background: var(--marinho-1);
+  border: 1px solid var(--borda);
+  font-size: var(--fs-xs);
+  color: var(--branco-80);
+  line-height: 1.38;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.nx-isl-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.nx-isl-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--fs-2xs);
+  color: var(--branco-60);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nx-isl-acoes {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.nx-isl-bt {
+  height: 30px;
+  padding: 0 13px;
+  border-radius: var(--raio-full);
+  border: 1px solid var(--borda);
+  background: var(--branco-08);
+  color: var(--branco-80);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.14s ease, border-color 0.14s ease;
+}
+.nx-isl-bt:hover { background: var(--branco-14); color: var(--branco); }
+.nx-isl-bt:active { transform: scale(0.97); }
+.nx-isl-bt.cheio {
+  background: var(--destaque);
+  border-color: var(--destaque);
+  color: var(--sobre-destaque);
+}
+.nx-isl-bt.cheio:hover { filter: brightness(1.08); }
+@media (max-width: 420px) {
+  .nx-isl-bt { padding: 0 10px; font-size: var(--fs-2xs); }
+  .nx-isl-hint { gap: 5px; }
+}
+.nx-isl-badge-sq {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-md);
+  background: var(--marinho-1);
+  border: 1px solid rgba(var(--ds), 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.nx-isl-midia-col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+.nx-isl-prog {
+  width: 100%;
+  height: 4px;
+  margin-top: 5px;
+  border: 0;
+  border-radius: var(--raio-full);
+  overflow: hidden;
+  background: var(--branco-14);
+  appearance: none;
+  -webkit-appearance: none;
+}
+.nx-isl-prog::-webkit-progress-bar { background: var(--branco-14); border-radius: var(--raio-full); }
+.nx-isl-prog::-webkit-progress-value { background: var(--destaque); border-radius: var(--raio-full); transition: width 0.25s ease; }
+.nx-isl-prog::-moz-progress-bar { background: var(--destaque); border-radius: var(--raio-full); }
+.nx-isl-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--cor-ok);
+}
+.nx-isl-ok.erro { color: var(--cor-erro); }
+.nx-isl-resp {
+  font-size: var(--fs-sm);
+  color: var(--branco-80);
+  line-height: 1.42;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Equalizador 5 barras reativo ao microfone (reusado na Ilha Global + Palco NEXUS IA) */
+.nx-eq {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.nx-eq i {
+  display: block;
+  width: 3px;
+  height: 16px;
+  border-radius: var(--raio-full);
+  background: var(--branco);
+  transform-origin: center;
+  transform: scaleY(0.24);
+  transition: transform 0.08s ease-out, background-color 0.2s ease;
+}
+.nx-eq.azul i { background: var(--destaque); }
+.nx-eq.ativo i { animation: nxEqWave 0.72s ease-in-out infinite alternate; }
+.nx-eq.ativo i:nth-child(1) { animation-delay: 0.00s; }
+.nx-eq.ativo i:nth-child(2) { animation-delay: 0.14s; }
+.nx-eq.ativo i:nth-child(3) { animation-delay: 0.28s; }
+.nx-eq.ativo i:nth-child(4) { animation-delay: 0.18s; }
+.nx-eq.ativo i:nth-child(5) { animation-delay: 0.06s; }
+.nx-eq[data-lv="1"] i:nth-child(odd) { transform: scaleY(0.32); }
+.nx-eq[data-lv="2"] i:nth-child(even) { transform: scaleY(0.55); }
+.nx-eq[data-lv="3"] i { transform: scaleY(0.72); }
+.nx-eq[data-lv="4"] i { transform: scaleY(0.88); }
+.nx-eq[data-lv="5"] i { transform: scaleY(1); }
+@keyframes nxEqWave {
+  0% { transform: scaleY(0.26); }
+  50% { transform: scaleY(0.92); }
+  100% { transform: scaleY(0.38); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nx-island, .nx-isl-body, .nx-isl-rec, .nx-isl-orb-dot, .nx-isl-sweep::after, .nx-eq.ativo i {
+    animation: none;
+    transition: none;
+  }
 }

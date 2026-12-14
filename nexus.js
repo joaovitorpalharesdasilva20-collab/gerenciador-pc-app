@@ -498,11 +498,24 @@
     for (let i = 0; i < canvases.length; i++) {
       _desenharEsferaCanvas(canvases[i], dt, agoraS, pal, sprites);
     }
+    _atualizarEqualizadoresDOM(sim.amp);
 
     const reduzMov = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!reduzMov) {
       NEURAL.rafId = requestAnimationFrame(_tickNeural);
     }
+  }
+
+  let _ultimoEqLv = -1;
+  function _atualizarEqualizadoresDOM(amp) {
+    const ativo = NEURAL.estado === 'ouvindo' || NEURAL.estado === 'falando';
+    const lv = ativo ? Math.max(1, Math.min(5, Math.round(amp * 5))) : 0;
+    if (lv === _ultimoEqLv) return;
+    _ultimoEqLv = lv;
+    document.querySelectorAll('.nx-eq').forEach(el => {
+      if (lv > 0) el.setAttribute('data-lv', String(lv));
+      else el.removeAttribute('data-lv');
+    });
   }
 
   function montarEsferas() {
@@ -550,7 +563,167 @@
       stEl.textContent = rotulos[est] || rotulos.ocioso;
       stEl.setAttribute('data-est', est);
     }
+    const palco = document.querySelector('.nx-hud-palco');
+    if (palco) palco.classList.toggle('nx-palco-ativo', est !== 'ocioso');
+    const eqPalco = document.getElementById('nx-palco-eq');
+    if (eqPalco) eqPalco.classList.toggle('ativo', est === 'ouvindo' || est === 'falando');
     montarEsferas();
+  }
+
+  /* ------------------------------------------------------------------ Ilha Global Dynamic Island (Web/PWA PC & iPhone) */
+  const ILHA = {
+    timerFechar: 0,
+    timerHide: 0,
+    timerGlow: 0,
+    callbacks: {},
+    tipoAtual: 'oculto',
+  };
+
+  function _htmlEq(azul, ativo) {
+    return `<span class="nx-eq${azul ? ' azul' : ''}${ativo ? ' ativo' : ''}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>`;
+  }
+
+  function _ligarCliquesIlha(el) {
+    el.querySelectorAll('[data-nx-isl]').forEach(bt => {
+      bt.addEventListener('click', ev => {
+        ev.stopPropagation();
+        const ac = bt.dataset.nxIsl;
+        if (ac === 'fechar') {
+          if (typeof ILHA.callbacks.aoCancelar === 'function') ILHA.callbacks.aoCancelar();
+          fecharIlha();
+        } else if (ac === 'abrir') {
+          if (typeof ILHA.callbacks.aoAbrir === 'function') ILHA.callbacks.aoAbrir();
+          fecharIlha();
+        } else if (ac === 'sim') {
+          const fn = ILHA.callbacks.aoConfirmar;
+          fecharIlha();
+          if (typeof fn === 'function') fn();
+        } else if (ac === 'nao') {
+          const fn = ILHA.callbacks.aoRecusar;
+          fecharIlha();
+          if (typeof fn === 'function') fn();
+        }
+      });
+    });
+  }
+
+  function mostrarIlha(tipo, dados) {
+    const el = document.getElementById('nx-island');
+    if (!el) return;
+    const d = dados || {};
+    clearTimeout(ILHA.timerFechar);
+    clearTimeout(ILHA.timerHide);
+    clearTimeout(ILHA.timerGlow);
+    ILHA.callbacks = {
+      aoAbrir: d.aoAbrir || null,
+      aoCancelar: d.aoCancelar || null,
+      aoConfirmar: d.aoConfirmar || null,
+      aoRecusar: d.aoRecusar || null,
+    };
+    ILHA.tipoAtual = tipo || 'escutando';
+    el.hidden = false;
+    el.dataset.tipo = ILHA.tipoAtual;
+
+    let corpo = '';
+    if (ILHA.tipoAtual === 'escutando') {
+      const txt = String(d.texto || '').trim();
+      corpo = `<div class="nx-isl-body"><div class="nx-isl-row">
+        ${htmlEsfera({ tamanho: 24, estado: 'ouvindo' })}
+        <span class="nx-isl-rec" aria-hidden="true"></span>
+        <span class="nx-isl-txt${txt ? '' : ' vazio'}" id="nx-isl-live-txt">${esc(txt || 'Fale…')}</span>
+        ${_htmlEq(false, true)}
+        <button type="button" class="nx-isl-mini" data-nx-isl="abrir" aria-label="Abrir NEXUS IA">${I('abrir', 'p')}</button>
+        <button type="button" class="nx-isl-mini" data-nx-isl="fechar" aria-label="Cancelar escuta">${I('cancelar', 'p')}</button>
+      </div></div>`;
+    } else if (ILHA.tipoAtual === 'processando') {
+      corpo = `<div class="nx-isl-body"><div class="nx-isl-row">
+        ${htmlEsfera({ tamanho: 24, estado: 'pensando' })}
+        <span class="nx-isl-txt">${esc(d.etapa || d.texto || 'Processando sinapses…')}</span>
+        <span class="nx-isl-orb-dot" aria-hidden="true"></span>
+      </div><div class="nx-isl-sweep" aria-hidden="true"></div></div>`;
+    } else if (ILHA.tipoAtual === 'confirmacao') {
+      corpo = `<div class="nx-isl-body">
+        <div class="nx-isl-head">
+          ${htmlEsfera({ tamanho: 30, estado: 'ouvindo' })}
+          <div class="nx-isl-head-info">
+            <span class="nx-isl-kicker">NEXUS · confirmar ação?</span>
+            <span class="nx-isl-tit">${esc(d.titulo || 'Ação no PC')}</span>
+          </div>
+          <button type="button" class="nx-isl-mini" data-nx-isl="fechar" aria-label="Fechar">${I('cancelar', 'p')}</button>
+        </div>
+        <div class="nx-isl-preview">${esc(d.descricao || d.texto || 'Deseja executar esta ação?')}</div>
+        <div class="nx-isl-foot">
+          <span class="nx-isl-hint">${_htmlEq(true, true)}<span>ouvindo… pode falar</span></span>
+          <span class="nx-isl-acoes">
+            <button type="button" class="nx-isl-bt" data-nx-isl="nao">Não</button>
+            <button type="button" class="nx-isl-bt cheio" data-nx-isl="sim">Sim, executar</button>
+          </span>
+        </div>
+      </div>`;
+    } else if (ILHA.tipoAtual === 'midia') {
+      const pct = Math.max(0, Math.min(100, Math.round(d.progresso != null ? d.progresso : 65)));
+      corpo = `<div class="nx-isl-body"><div class="nx-isl-row">
+        <div class="nx-isl-badge-sq">${htmlEsfera({ tamanho: 28, estado: d.tocando === false ? 'ocioso' : 'falando' })}</div>
+        <div class="nx-isl-midia-col">
+          <span class="nx-isl-tit">${esc(d.titulo || 'Controle de mídia')}</span>
+          <span class="nx-isl-sub">${esc(d.subtitulo || 'NOPC')}</span>
+          <progress class="nx-isl-prog" max="100" value="${pct}"></progress>
+        </div>
+        ${_htmlEq(true, d.tocando !== false)}
+      </div></div>`;
+    } else {
+      const okSt = d.ok !== false;
+      corpo = `<div class="nx-isl-body">
+        <div class="nx-isl-head">
+          ${htmlEsfera({ tamanho: 24, estado: d.falando ? 'falando' : 'ocioso' })}
+          <span class="nx-isl-tit">NEXUS</span>
+          <span class="nx-isl-ok${okSt ? '' : ' erro'}">${okSt ? 'Concluído ✓' : 'Atenção'}</span>
+          <div class="u-f1"></div>
+          ${d.falando ? _htmlEq(true, true) : ''}
+          <button type="button" class="nx-isl-mini" data-nx-isl="abrir" aria-label="Abrir NEXUS IA">${I('abrir', 'p')}</button>
+          <button type="button" class="nx-isl-mini" data-nx-isl="fechar" aria-label="Fechar">${I('cancelar', 'p')}</button>
+        </div>
+        <div class="nx-isl-resp">${esc(d.resposta || d.texto || 'Pronto.')}</div>
+      </div>`;
+    }
+
+    el.innerHTML = corpo;
+    _ligarCliquesIlha(el);
+    montarEsferas();
+
+    // Dispara mola elástica de abertura + flash glow #2563EB (380ms)
+    requestAnimationFrame(() => {
+      el.classList.add('on', 'glow');
+      ILHA.timerGlow = setTimeout(() => el.classList.remove('glow'), 420);
+    });
+
+    if (d.autoFecharMs && d.autoFecharMs > 0) {
+      ILHA.timerFechar = setTimeout(() => fecharIlha(), d.autoFecharMs);
+    }
+  }
+
+  function atualizarTextoIlha(texto) {
+    const el = document.getElementById('nx-isl-live-txt');
+    if (!el) return;
+    const t = String(texto || '').trim();
+    el.textContent = t || 'Fale…';
+    el.classList.toggle('vazio', !t);
+  }
+
+  function fecharIlha() {
+    const el = document.getElementById('nx-island');
+    if (!el) return;
+    clearTimeout(ILHA.timerFechar);
+    clearTimeout(ILHA.timerGlow);
+    ILHA.tipoAtual = 'oculto';
+    el.classList.remove('on', 'glow');
+    clearTimeout(ILHA.timerHide);
+    ILHA.timerHide = setTimeout(() => {
+      if (!el.classList.contains('on')) {
+        el.hidden = true;
+        el.innerHTML = '';
+      }
+    }, 430);
   }
 
   /* ------------------------------------------------------------------ comunicação segura com Helper NEXUS */
@@ -941,6 +1114,7 @@
     executarAcaoPainel,
     abrirCentral,
     pedir,
+    Ilha: { mostrar: mostrarIlha, atualizarTexto: atualizarTextoIlha, fechar: fecharIlha },
     status: () => state.status,
   };
 })();
