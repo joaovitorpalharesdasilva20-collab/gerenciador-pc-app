@@ -38,6 +38,7 @@
       this.mqttOnline = false;
       this._timerPulso = null;
       this._falhasHttp = 0;
+      this._httpEstavel404 = false;
       this.modoRemotoEstatico = (typeof location !== 'undefined') && (
         /\.(pages\.dev|github\.io|vercel\.app|netlify\.app)$/i.test(location.hostname) ||
         new URLSearchParams(location.search).get('remoto') === '1'
@@ -86,20 +87,23 @@
 
     async _tentarPulso() {
       if (typeof location === 'undefined' || location.protocol === 'file:' || this.modoRemotoEstatico) return false;
-      // Se ja estiver em hospedagem estatica (404/405 consecutivo) e MQTT online, evita polling inutil de /api/pulso
-      if (this._falhasHttp >= 2 && this.mqttOnline) return false;
+      // Só silencia /api/pulso quando o servidor realmente retornou 404/405 (hospedagem estática);
+      // em localhost/LAN/túnel, falhas temporárias (ex: reinício do servidor NOPC) sempre se auto-recuperam!
+      if (this._httpEstavel404 && this.mqttOnline) return false;
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const tmr = ctrl ? setTimeout(() => ctrl.abort(), 3500) : null;
       try {
         const resp = await fetch('/api/pulso?t=' + Date.now(), { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
         if (resp.status === 404 || resp.status === 405) {
           this._falhasHttp += 2;
+          if (this._falhasHttp >= 2) this._httpEstavel404 = true;
           throw new Error('HTTP ' + resp.status);
         }
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         const d = await resp.json();
         if (!d || !d.ok || !d.estado || !d.resumo) throw new Error('Pulso inválido');
         this._falhasHttp = 0;
+        this._httpEstavel404 = false;
         const decRes = await this.abrir(d.resumo);
         this.httpAtivo = true;
         if (!this.online) {
@@ -142,6 +146,12 @@
       } finally {
         if (tmr) clearTimeout(tmr);
       }
+    }
+
+    async forcarReconexaoHttp() {
+      this._falhasHttp = 0;
+      this._httpEstavel404 = false;
+      return this._tentarPulso();
     }
 
     async conectar() {

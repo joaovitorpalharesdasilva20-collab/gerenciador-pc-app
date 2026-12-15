@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.21.0';
+  const VERSAO = '2.21.1';
 
   /* ------------------------------------------------------------------ carregamento sob demanda (lazy-load) */
   const _scriptsCarregados = new Map();
@@ -1439,8 +1439,10 @@
           await dormir(1000);
         }
 
-        if (cx && typeof cx._tentarPulso === 'function') {
-          cx._tentarPulso().catch(() => { });
+        if (cx && typeof cx.forcarReconexaoHttp === 'function') {
+          await cx.forcarReconexaoHttp().catch(() => { });
+        } else if (cx && typeof cx._tentarPulso === 'function') {
+          await cx._tentarPulso().catch(() => { });
         }
         if (cx && typeof cx.pedir === 'function') {
           cx.pedir('resumo').then(r => { if (r) { cache.resumo = r; render(); } }).catch(() => { });
