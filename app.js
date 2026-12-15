@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.22.0';
+  const VERSAO = '2.23.0';
 
   /* Contexto compartilhado pelos módulos extraídos em painel_*.js (getters preservam estado vivo) */
   let _ctxModCache = null;
@@ -2500,6 +2500,11 @@
     }, camEhRemoto() ? 950 : 650);
   }
 
+  let _modEstudio = null;
+  const modEstudio = () => _modEstudio || (_modEstudio = window.GPCMod && window.GPCMod.criarWebcamEstudio ? window.GPCMod.criarWebcamEstudio(ctxMod()) : null);
+  const htmlCardEstudio = () => { const m = modEstudio(); return m ? m.htmlCardEstudio() : ''; };
+  const montarEventosEstudio = () => { const m = modEstudio(); if (m) m.montarEventosEstudio(); };
+
   PAG.webcam = {
     html() {
       if (!pcLigado()) return offline();
@@ -2557,6 +2562,7 @@
           <button type="button" class="bt bt-icone-so" data-a="cam-snap" data-dica="Atualizar Foto" title="Atualizar Foto" aria-label="Atualizar Foto">${I('recarregar')}<span class="sr-only">Foto</span></button>
           <button type="button" class="bt bt-icone-so" data-a="cam-baixar" data-dica="Salvar Foto" title="Salvar Foto" aria-label="Salvar Foto">${I('baixar')}<span class="sr-only">Salvar</span></button>
         </div>
+        ${htmlCardEstudio()}
         <div class="cam-sentinela-card ${sentinelaEst.ativo ? 'ativo' : ''}" id="cam-sentinela-card">
           <div class="sentinela-linha">
             <button type="button" class="bt bt-icone-so ${sentinelaEst.ativo ? 'ativo cheio' : ''}" data-a="sentinela-toggle" data-dica="${sentinelaEst.ativo ? 'Sentinela: ATIVO (toque para desativar)' : 'Ativar Modo Sentinela'}" title="${sentinelaEst.ativo ? 'Sentinela: ATIVO' : 'Ativar Modo Sentinela'}" aria-label="${sentinelaEst.ativo ? 'Sentinela: ATIVO' : 'Ativar Modo Sentinela'}">${I('seguranca')}<span class="sr-only">${sentinelaEst.ativo ? 'Sentinela Ativo' : 'Ativar Sentinela'}</span></button>
@@ -2578,6 +2584,7 @@
       aplicarTransformCam();
       ligarPanZoomCam($('#box-cam'));
       carregarSentinela();
+      montarEventosEstudio();
 
       // Tenta WebRTC 30 FPS primeiro (carregando tela_webrtc.js sob demanda); se indisponível, cai suavemente para MQTT
       const vEl = $('#rtc-video-cam');

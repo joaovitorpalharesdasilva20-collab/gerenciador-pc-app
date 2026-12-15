@@ -1,8 +1,8 @@
 /* Guarda o painel no aparelho para abrir rápido e funcionar mesmo com internet ruim */
-const VERSAO = 'gpc-2.22.0';
+const VERSAO = 'gpc-2.23.0';
 const ARQUIVOS = [
   './', 'index.html', 'app.css', 'hig_componentes.css', 'waves_layout.css',
-  'app.js', 'painel_agendador.js', 'painel_hw_gestos.js', 'painel_setup_relatorio.js', 'painel_ponte_diag.js',
+  'app.js', 'painel_agendador.js', 'painel_hw_gestos.js', 'painel_setup_relatorio.js', 'painel_ponte_diag.js', 'painel_webcam_estudio.js',
   'conexao.js', 'voz.js', 'trava.js',
   'icones.js', 'tema.js', 'nexus.js', 'tela_webrtc.js', 'financas.js',
   'hardware2d.js', 'hardware3d.js', 'lib/paho-mqtt.js',

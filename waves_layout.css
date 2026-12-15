@@ -2712,3 +2712,157 @@ html[data-modo="claro"] .ag-time-input { color-scheme: light; }
   }
 }
 
+/* --- Estúdio Pro da Webcam (UVC Hardware + Cinema Grading + Antes/Depois · v2.23.0) --- */
+.cam-est-card {
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: var(--raio-g);
+  background: var(--vidro);
+  border: 1px solid var(--borda);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cam-est-card.ativo {
+  border-color: var(--destaque);
+}
+.cam-est-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cam-est-tit-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.cam-est-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--destaque);
+  flex-shrink: 0;
+}
+.cam-est-tit {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--texto);
+  line-height: 1.25;
+}
+.cam-est-topo-acoes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cam-est-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cam-est-preset {
+  font-size: var(--fs-xs);
+  padding: 6px 11px;
+}
+.cam-est-barra-comp {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+  border-top: 1px solid var(--borda);
+}
+.cam-est-win-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: var(--raio-m);
+  background: var(--fundo);
+  border: 1px solid var(--borda);
+}
+.cam-est-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  color: var(--texto);
+  cursor: pointer;
+  user-select: none;
+}
+.cam-est-check input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--destaque);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.cam-est-diag {
+  margin: 0;
+  line-height: 1.45;
+}
+.cam-est-detalhes {
+  border-top: 1px solid var(--borda);
+  padding-top: 8px;
+}
+.cam-est-grade {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 12px;
+}
+.cam-est-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--raio-m);
+  background: var(--fundo);
+  border: 1px solid var(--borda);
+}
+.cam-est-subtit {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--suave);
+}
+.cam-est-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--borda);
+}
+.cam-est-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cam-est-slider.desabilitado {
+  opacity: 0.45;
+}
+.cam-est-slider-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--fs-xs);
+  color: var(--texto);
+}
+.cam-est-range {
+  width: 100%;
+  accent-color: var(--destaque);
+  cursor: pointer;
+}
+@media (max-width: 780px) {
+  .cam-est-grade {
+    grid-template-columns: 1fr;
+  }
+}
+
