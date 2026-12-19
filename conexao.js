@@ -37,6 +37,9 @@
       this.httpAtivo = false;
       this.mqttOnline = false;
       this._timerPulso = null;
+      this._timerReconc = null;
+      this._ultimoReconc = 0;
+      this._encerrado = false;
       this._falhasHttp = 0;
       this._httpEstavel404 = false;
       this.modoRemotoEstatico = (typeof location !== 'undefined') && (
@@ -111,7 +114,7 @@
           this.emit('conexao', true);
         }
         const estAnt = this.estado;
-        const estMudou = !estAnt || estAnt.estado !== d.estado.estado || estAnt.nome !== d.estado.nome || !!estAnt.pausado !== !!d.estado.pausado || estAnt.versao !== d.estado.versao;
+        const estMudou = !estAnt || estAnt.estado !== d.estado.estado || estAnt.nome !== d.estado.nome || !!estAnt.pausado !== !!d.estado.pausado || estAnt.versao !== d.estado.versao || estAnt.ip !== d.estado.ip;
         this.estado = d.estado;
         if (estMudou) this.emit('estado', this.estado);
         if (d.esp && (!this.esp || !this.mqttOnline)) {
@@ -154,7 +157,54 @@
       return this._tentarPulso();
     }
 
+    _reconectarRedeImediata(forcarReabertura) {
+      if (this._encerrado) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      const agora = Date.now();
+      if (agora - (this._ultimoReconc || 0) < 1200) return;
+      this._ultimoReconc = agora;
+
+      this._falhasHttp = 0;
+      if (!this.modoRemotoEstatico && !this._httpEstavel404) {
+        this._tentarPulso();
+      }
+      if (!this.cliente || !this.par) return;
+      const p = this.par;
+      const conectarAgora = () => {
+        if (this._encerrado || !this.cliente) return;
+        try {
+          if (typeof this.cliente.isConnected === 'function' && this.cliente.isConnected()) return;
+          this.cliente.connect({
+            useSSL: p.t !== false, userName: p.u, password: p.s,
+            keepAliveInterval: 30, timeout: 20, cleanSession: true, reconnect: true,
+            onFailure: () => {
+              this.mqttOnline = false;
+              if (!this.httpAtivo && this.online) {
+                this.online = false;
+                this.emit('conexao', false);
+              }
+            }
+          });
+        } catch (_) { }
+      };
+      try {
+        const conectado = typeof this.cliente.isConnected === 'function' && this.cliente.isConnected();
+        if (forcarReabertura && conectado) {
+          this.mqttOnline = false;
+          try { this.cliente.disconnect(); } catch (_) { }
+          if (this._timerReconc) clearTimeout(this._timerReconc);
+          this._timerReconc = setTimeout(() => {
+            this._timerReconc = null;
+            conectarAgora();
+          }, 220);
+        } else if (!conectado) {
+          conectarAgora();
+        }
+      } catch (_) { }
+    }
+
     async conectar() {
+      this._encerrado = false;
       await this.preparar();
       const okHttp = this.modoRemotoEstatico ? false : await this._tentarPulso();
       if (this._timerPulso) clearInterval(this._timerPulso);
@@ -166,19 +216,35 @@
       if (typeof document !== 'undefined' && !this._visListener) {
         this._visListener = () => {
           if (document.hidden) return;
-          if (!this.modoRemotoEstatico) this._tentarPulso();
-          // Ao voltar do segundo plano no iPhone (PWA standalone), garante reconexao imediata do MQTT
-          try {
-            if (this.cliente && typeof this.cliente.isConnected === 'function' && !this.cliente.isConnected()) {
-              const p = this.par;
-              this.cliente.connect({
-                useSSL: p.t !== false, userName: p.u, password: p.s, keepAliveInterval: 30, timeout: 20, cleanSession: true, reconnect: true
-              });
-            }
-          } catch (_) { }
+          // Ao voltar do segundo plano no iPhone (PWA standalone), garante reconexao imediata do MQTT/HTTP
+          this._reconectarRedeImediata(false);
         };
         document.addEventListener('visibilitychange', this._visListener);
         window.addEventListener('focus', this._visListener);
+      }
+      if (typeof window !== 'undefined' && !this._onlineListener) {
+        this._onlineListener = () => this._reconectarRedeImediata(true);
+        this._offlineListener = () => {
+          this.mqttOnline = false;
+          this.httpAtivo = false;
+          if (this._timerReconc) { clearTimeout(this._timerReconc); this._timerReconc = null; }
+          if (this.online) {
+            this.online = false;
+            this.emit('conexao', false, 'Sem conexão de rede');
+          }
+        };
+        window.addEventListener('online', this._onlineListener);
+        window.addEventListener('offline', this._offlineListener);
+      }
+      if (typeof navigator !== 'undefined' && navigator.connection && typeof navigator.connection.addEventListener === 'function' && !this._netChangeListener) {
+        this._netChangeListener = () => {
+          if (navigator.onLine === false) {
+            if (this._offlineListener) this._offlineListener();
+            return;
+          }
+          this._reconectarRedeImediata(true);
+        };
+        navigator.connection.addEventListener('change', this._netChangeListener);
       }
 
       const p = this.par;
@@ -475,7 +541,24 @@
     }
 
     sair() {
+      this._encerrado = true;
       if (this._timerPulso) { clearInterval(this._timerPulso); this._timerPulso = null; }
+      if (this._timerReconc) { clearTimeout(this._timerReconc); this._timerReconc = null; }
+      if (typeof document !== 'undefined' && this._visListener) {
+        try { document.removeEventListener('visibilitychange', this._visListener); } catch (_) { }
+      }
+      if (typeof window !== 'undefined') {
+        if (this._visListener) try { window.removeEventListener('focus', this._visListener); } catch (_) { }
+        if (this._onlineListener) try { window.removeEventListener('online', this._onlineListener); } catch (_) { }
+        if (this._offlineListener) try { window.removeEventListener('offline', this._offlineListener); } catch (_) { }
+      }
+      if (typeof navigator !== 'undefined' && navigator.connection && typeof navigator.connection.removeEventListener === 'function' && this._netChangeListener) {
+        try { navigator.connection.removeEventListener('change', this._netChangeListener); } catch (_) { }
+      }
+      this._visListener = null;
+      this._onlineListener = null;
+      this._offlineListener = null;
+      this._netChangeListener = null;
       try { this.cliente && this.cliente.disconnect(); } catch (e) { }
     }
   }
