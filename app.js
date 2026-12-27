@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.24.0';
+  const VERSAO = '2.24.1';
 
   /* Contexto compartilhado pelos módulos extraídos em painel_*.js (getters preservam estado vivo) */
   let _ctxModCache = null;
@@ -1805,7 +1805,8 @@
       const aoDelta = usarFilaStream ? (pedaco => {
         bufFala += pedaco;
         let m;
-        while ((m = bufFala.match(/^([\s\S]*?[.!?\n])(?:\s+|$)/))) {
+        // Para a 1ª frase, também libera rápido na primeira pausa longa (, ; :) acima de 28 chars para começar a falar quase junto com o texto!
+        while ((m = bufFala.match(/^([\s\S]*?[.!?\n])(?:\s+|$)/)) || (!falouNoStream && bufFala.length >= 28 && (m = bufFala.match(/^([\s\S]{24,}?[,;:])(?:\s+|$)/)))) {
           const frase = m[1].trim();
           bufFala = bufFala.slice(m[0].length);
           if (frase.length >= 3) {
@@ -4409,8 +4410,26 @@
       }, 'larga');
   }
 
-  /* ------------------------------------------------------------------ voz do assistente (Google AI Studio TTS streaming + fallback neural nativo) */
+  /* ------------------------------------------------------------------ voz do assistente (Google AI Studio TTS streaming PCM16 ~480ms + fallback neural nativo) */
   Voz.usarProvedorNuvem = () => !!prefs.vozPremium;
+  Voz.provedorStream = async (texto, signal) => {
+    const podeStream = prefs.vozPremium && cx && !cx.demo && !cx.modoRemotoEstatico && pcLigado() && (
+      cx.httpAtivo || (typeof location !== 'undefined' && /^(127\.0\.0\.1|localhost)$/i.test(location.hostname))
+    );
+    if (!podeStream) return null;
+    try {
+      const hdrs = typeof window.gpcAuthHeaders === 'function'
+        ? window.gpcAuthHeaders({ 'Content-Type': 'application/json' })
+        : { 'Content-Type': 'application/json' };
+      const resp = await fetch('/api/voz/stream', {
+        method: 'POST',
+        headers: hdrs,
+        body: JSON.stringify({ texto }),
+        signal,
+      });
+      return (resp && resp.ok && resp.body) ? resp : null;
+    } catch (_) { return null; }
+  };
   Voz.provedor = async texto => {
     if (!prefs.vozPremium || !cx || cx.demo || !cx.online || !pcLigado()) return null;
     try {

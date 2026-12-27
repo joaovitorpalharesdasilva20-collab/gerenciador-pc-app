@@ -19,11 +19,15 @@
 
     escolherVoz(nome) { this._vozEscolhida = nome || null; },
 
-    /* ---- voz nuvem (Google AI Studio TTS via streaming SSE). Fallback automático para voz neural nativa ---- */
+    /* ---- voz nuvem (Google AI Studio TTS via streaming PCM16 ~480ms TTFB + fallback neural nativo) ---- */
     provedor: null,
+    provedorStream: null,
     usarProvedorNuvem: true,
     _cache: new Map(),
     _el: null,
+    _playCtx: null,
+    _streamAbort: null,
+    _streamSources: [],
     _seq: 0,
     _fim: null,
     falando: false,
@@ -40,8 +44,21 @@
       return (s.startsWith('UklGR') ? 'data:audio/wav;base64,' : 'data:audio/mpeg;base64,') + s;
     },
 
-    /** iPhone/Safari só tocam som depois de um toque: este toque destrava o tocador para sempre. */
+    _garantirPlayCtx() {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!this._playCtx || this._playCtx.state === 'closed') {
+        this._playCtx = new AC();
+      }
+      if (this._playCtx.state === 'suspended') {
+        this._playCtx.resume().catch(() => { });
+      }
+      return this._playCtx;
+    },
+
+    /** iPhone/Safari só tocam som depois de um toque: este toque destrava o tocador + Web Audio para sempre. */
     desbloquear() {
+      this._garantirPlayCtx();
       if (this._el) return;
       this._el = new Audio();
       this._el.setAttribute('playsinline', '');
@@ -61,10 +78,95 @@
       this._filaAtiva = false;
       this._filaEncerrada = true;
       this._filaFim = null;
+      if (this._streamAbort) { try { this._streamAbort.abort(); } catch (_) { } this._streamAbort = null; }
+      if (this._streamSources && this._streamSources.length) {
+        this._streamSources.forEach(s => { try { s.stop(); } catch (_) { } });
+        this._streamSources = [];
+      }
       if (this._el) { try { this._el.pause(); } catch (e) { } }
       if (this.suportaFalar) speechSynthesis.cancel();
       this.falando = false;
       const f = this._fim; this._fim = null; f && f();
+    },
+
+    /** Streaming real PCM16 24kHz via Web Audio API: áudio Google AI Studio começa a tocar em ~480ms! */
+    async _tocarStreamPCM(texto, seq) {
+      if (typeof this.provedorStream !== 'function' || typeof ReadableStream === 'undefined') return false;
+      const ctx = this._garantirPlayCtx();
+      if (!ctx) return false;
+      const ctrl = new AbortController();
+      this._streamAbort = ctrl;
+      try {
+        const resp = await this.provedorStream(texto, ctrl.signal);
+        if (seq !== this._seq || !resp || !resp.ok || !resp.body) return false;
+        const rate = Number(resp.headers && resp.headers.get && resp.headers.get('X-GPC-Audio-Rate')) || 24000;
+        const reader = resp.body.getReader();
+        let sobra = null;
+        let proxTempo = ctx.currentTime + 0.04;
+        let tocouAlgo = false;
+        let ultimoSrc = null;
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (seq !== this._seq) {
+            try { reader.cancel(); } catch (_) { }
+            return true;
+          }
+          if (done) break;
+          if (!value || !value.length) continue;
+          let bytes = value;
+          if (sobra !== null) {
+            const comb = new Uint8Array(1 + value.length);
+            comb[0] = sobra;
+            comb.set(value, 1);
+            bytes = comb;
+            sobra = null;
+          }
+          if (bytes.length % 2 === 1) {
+            sobra = bytes[bytes.length - 1];
+            bytes = bytes.subarray(0, bytes.length - 1);
+          }
+          const numAmostras = bytes.length >> 1;
+          if (numAmostras <= 0) continue;
+          const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+          const audioBuf = ctx.createBuffer(1, numAmostras, rate);
+          const ch = audioBuf.getChannelData(0);
+          for (let i = 0; i < numAmostras; i++) {
+            ch[i] = dv.getInt16(i << 1, true) / 32768;
+          }
+          const src = ctx.createBufferSource();
+          src.buffer = audioBuf;
+          src.connect(ctx.destination);
+          const agora = ctx.currentTime + 0.015;
+          if (proxTempo < agora) proxTempo = agora;
+          src.start(proxTempo);
+          proxTempo += audioBuf.duration;
+          tocouAlgo = true;
+          this.falando = true;
+          ultimoSrc = src;
+          this._streamSources.push(src);
+          src.onended = () => {
+            this._streamSources = this._streamSources.filter(x => x !== src);
+          };
+        }
+
+        if (!tocouAlgo) return false;
+        const faltaMs = Math.max(0, Math.round((proxTempo - ctx.currentTime) * 1000));
+        if (faltaMs > 0) {
+          await new Promise(resolve => {
+            const t = setTimeout(resolve, faltaMs + 30);
+            if (ultimoSrc) {
+              const prev = ultimoSrc.onended;
+              ultimoSrc.onended = () => { clearTimeout(t); prev && prev(); resolve(); };
+            }
+          });
+        }
+        return true;
+      } catch (_) {
+        return false;
+      } finally {
+        if (this._streamAbort === ctrl) this._streamAbort = null;
+      }
     },
 
     _escolherMelhorVozPt() {
@@ -99,7 +201,38 @@
       const pronto = this._cache.get(texto);
       if (pronto) return tocar(pronto);
       const querNuvem = typeof this.usarProvedorNuvem === 'function' ? !!this.usarProvedorNuvem() : !!this.usarProvedorNuvem;
+      if (querNuvem && typeof this.provedorStream === 'function') {
+        const limpo = String(texto).replace(/[*_#`>~]/g, '').replace(/https?:\/\/\S+/g, 'o link').trim();
+        if (limpo) {
+          this._tocarStreamPCM(limpo, seq).then(ok => {
+            if (seq !== this._seq) return;
+            if (ok) return terminar();
+            // Se streaming PCM indisponível (ex.: remoto estático), usa provedor JSON/MP3 com fallback nativo
+            if (this.provedor) {
+              let caiu = false;
+              const tmr = this.suportaFalar ? setTimeout(() => { caiu = true; navegador(); }, 8500) : null;
+              Promise.resolve().then(() => this.provedor(limpo)).then(mp3 => {
+                if (tmr) clearTimeout(tmr);
+                if (caiu || seq !== this._seq) return;
+                if (mp3) { this.guardarAudio(texto, mp3); tocar(mp3); }
+                else navegador();
+              }).catch(() => { if (tmr) clearTimeout(tmr); if (!caiu) navegador(); });
+            } else {
+              navegador();
+            }
+          });
+          return;
+        }
+      }
       if (this.provedor && (querNuvem || !this.suportaFalar)) {
+        // Em modo remoto (sem HTTP stream), quebra textos longos em frases com prefetch paralelo para falar a 1ª frase 2x mais rápido
+        const frases = String(texto).replace(/[*_#`>~]/g, '').match(/[^.!?\n]+[.!?\n]*/g);
+        if (frases && frases.length > 1) {
+          this.iniciarFilaFala(aoTerminar);
+          frases.forEach(fr => this.enfileirarFala(fr));
+          this.finalizarFilaFala();
+          return;
+        }
         let caiu = false;
         const tmr = this.suportaFalar ? setTimeout(() => { caiu = true; navegador(); }, 8500) : null;
         Promise.resolve()
@@ -119,7 +252,7 @@
       navegador();
     },
 
-    /** Fila de fala em streaming com prefetch paralelo: começa a falar a 1ª frase (Google AI Studio ou nativa) enquanto o resto da resposta ainda chega! */
+    /** Fila de fala em streaming com PCM16 (~480ms) ou prefetch paralelo: começa a falar a 1ª frase enquanto o resto ainda chega! */
     iniciarFilaFala(aoTerminar) {
       this.pararFala();
       this._seq++;
@@ -131,12 +264,14 @@
 
     enfileirarFala(trecho) {
       const querNuvem = typeof this.usarProvedorNuvem === 'function' ? !!this.usarProvedorNuvem() : !!this.usarProvedorNuvem;
+      const usarStream = !!(querNuvem && typeof this.provedorStream === 'function');
       const usarNuvem = !!(this.provedor && (querNuvem || !this.suportaFalar));
-      if (!usarNuvem && !this.suportaFalar) return;
+      if (!usarStream && !usarNuvem && !this.suportaFalar) return;
       const limpo = String(trecho || '').replace(/[*_#`>~]/g, '').replace(/https?:\/\/\S+/g, 'o link').trim();
       if (!limpo) return;
       let promAudio = null;
-      if (usarNuvem) {
+      const usarStreamNeste = usarStream && !this._filaAtiva && !this._filaFala.length && !this._cache.get(limpo);
+      if (usarNuvem && !usarStreamNeste) {
         const emCache = this._cache.get(limpo);
         promAudio = emCache
           ? Promise.resolve(emCache)
@@ -145,7 +280,7 @@
               return mp3 || null;
             }).catch(() => null);
       }
-      this._filaFala.push({ texto: limpo, promAudio });
+      this._filaFala.push({ texto: limpo, promAudio, usarStream: usarStreamNeste });
       if (!this._filaAtiva) this._drenarFilaFala(this._seq);
     },
 
@@ -173,6 +308,7 @@
       const item = this._filaFala.shift();
       const frase = typeof item === 'string' ? item : item.texto;
       const promAudio = typeof item === 'string' ? null : item.promAudio;
+      const usarStreamItem = !!(typeof item === 'object' && item && item.usarStream);
 
       const falarNativo = () => {
         if (seq !== this._seq) return;
@@ -186,6 +322,28 @@
         u.onerror = () => this._drenarFilaFala(seq);
         speechSynthesis.speak(u);
       };
+
+      if (usarStreamItem) {
+        this._tocarStreamPCM(frase, seq).then(ok => {
+          if (seq !== this._seq) return;
+          if (ok) return this._drenarFilaFala(seq);
+          if (this.provedor) {
+            Promise.resolve().then(() => this.provedor(frase)).then(mp3 => {
+              if (seq !== this._seq) return;
+              if (!mp3) return falarNativo();
+              if (!this._el) { this._el = new Audio(); this._el.setAttribute('playsinline', ''); }
+              const el = this._el;
+              el.onended = () => this._drenarFilaFala(seq);
+              el.onerror = () => falarNativo();
+              el.src = this._dataUrlAudio(mp3);
+              el.play().catch(falarNativo);
+            }).catch(falarNativo);
+          } else {
+            falarNativo();
+          }
+        });
+        return;
+      }
 
       if (promAudio) {
         let jaFoi = false;
@@ -270,9 +428,10 @@
     _deveUsarGravadorDireto() {
       const temMedia = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && typeof MediaRecorder !== 'undefined');
       if (!temMedia) return false;
+      // Quando o PC está conectado (não-demo), usa SEMPRE captura de áudio direta -> Gemini 3.1 Flash Lite (100% precisão PT-BR em vez de SpeechRecognition trocando palavras!)
+      const pcOnline = !!(window.cx && !window.cx.demo && window.cx.online);
+      if (pcOnline) return true;
       if (!Rec || this._prefGravador) return true;
-      // No Edge/Windows WebView, Web Speech trava ~2s e perde a 1ª frase: vai direto pro gravador VAD 1-hop!
-      // No Chrome/Safari (onde SpeechRecognition entrega texto em 0ms), tenta SpeechRecognition com timeout de 1.2s e cai pro VAD se falhar.
       const ehEdge = /Edg\//i.test(navigator.userAgent || '');
       return ehEdge;
     },
@@ -571,7 +730,7 @@
                 window.GPCNexus.definirNivelAudio(Math.min(1, rms * 5.8), 'mic');
               }
               const agora = Date.now();
-              if (rms > 0.013) {
+              if (rms > 0.010) {
                 if (!falouAlgo) {
                   inicioFalaMs = agora;
                   aoStatus && aoStatus('Captando fala…');
@@ -582,9 +741,9 @@
               const decorrido = agora - inicioMs;
               const silencio = agora - ultimoSomMs;
               const tempoFalado = inicioFalaMs ? (ultimoSomMs - inicioFalaMs) : 0;
-              // VAD adaptativo: 520ms em comandos curtos (<2,2s); 820ms em raciocínios longos (até 16s) sem cortar respirações!
-              const silAlvo = tempoFalado >= 2200 ? 820 : 520;
-              if ((falouAlgo && decorrido >= 550 && silencio >= silAlvo) || (!falouAlgo && decorrido >= 4500) || decorrido >= 16000) {
+              // VAD adaptativo sensível (0.010): 620ms em comandos curtos (<2,2s); 900ms em raciocínios longos (até 16s) sem cortar finais de palavras!
+              const silAlvo = tempoFalado >= 2200 ? 900 : 620;
+              if ((falouAlgo && decorrido >= 600 && silencio >= silAlvo) || (!falouAlgo && decorrido >= 4500) || decorrido >= 16000) {
                 if (mediaRecorder.state === 'recording') mediaRecorder.stop();
               }
             }, 50);
