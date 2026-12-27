@@ -5,6 +5,9 @@
 
   const PRESETS_PADRAO = [
     { id: 'estudio_pro', nome: 'Estúdio Pro', desc: 'Estilo Reel: exposição manual, preto firme e branco sem estourar' },
+    { id: 'visao_noturna', nome: 'Visão Noturna Real', desc: 'Exposição longa UVC + CLAHE + redução temporal de ruído em cor natural' },
+    { id: 'noturno_nvg', nome: 'Noturno Verde NVG', desc: 'Visão noturna real em baixa luz com fósforo verde tático P43' },
+    { id: 'termico_sim', nome: 'Térmico (Simulado)', desc: 'Paleta visual FLIR Ironbow (simulação por luminosidade; não mede calor real)' },
     { id: 'cinema_quente', nome: 'Cinema Quente', desc: 'Contraste cinematográfico, pele quente e vinheta de lente' },
     { id: 'baixa_luz', nome: 'Noturno / Anti-RGB', desc: 'Recupera rosto no escuro mantendo LEDs sem estourar' },
     { id: 'natural', nome: 'Natural / Meet', desc: 'Equilíbrio limpo e natural para chamadas de vídeo' },
@@ -12,11 +15,14 @@
   ];
 
   const PRESET_VALS = {
-    estudio_pro: { ativo: true, auto_exposicao: false, exposicao: -6, ganho: 26, brilho: 0, contraste: 36, saturacao: 34, gamma: 122, nitidez_hw: 4, auto_wb: true, temperatura_wb: 4600, backlight: 0, curva_s: 38, protecao_branco: 62, sombras: 18, temperatura_cor: 8, vibracao: 14, nitidez_sw: 30, vinheta: 18 },
-    cinema_quente: { ativo: true, auto_exposicao: false, exposicao: -6, ganho: 22, brilho: -2, contraste: 40, saturacao: 32, gamma: 114, nitidez_hw: 4, auto_wb: true, temperatura_wb: 4200, backlight: 0, curva_s: 52, protecao_branco: 68, sombras: 12, temperatura_cor: 20, vibracao: 10, nitidez_sw: 26, vinheta: 28 },
-    baixa_luz: { ativo: true, auto_exposicao: false, exposicao: -6, ganho: 48, brilho: 2, contraste: 34, saturacao: 30, gamma: 162, nitidez_hw: 3, auto_wb: true, temperatura_wb: 4800, backlight: 0, curva_s: 24, protecao_branco: 74, sombras: 34, temperatura_cor: 4, vibracao: 10, nitidez_sw: 18, vinheta: 10 },
-    natural: { ativo: true, auto_exposicao: true, exposicao: -5, ganho: 0, brilho: -6, contraste: 34, saturacao: 32, gamma: 102, nitidez_hw: 3, auto_wb: true, temperatura_wb: 5000, backlight: 1, curva_s: 14, protecao_branco: 30, sombras: 8, temperatura_cor: 2, vibracao: 6, nitidez_sw: 14, vinheta: 0 },
-    cru: { ativo: false, auto_exposicao: true, exposicao: -5, ganho: 0, brilho: 0, contraste: 34, saturacao: 40, gamma: 105, nitidez_hw: 2, auto_wb: true, temperatura_wb: 5000, backlight: 0, curva_s: 0, protecao_branco: 0, sombras: 0, temperatura_cor: 0, vibracao: 0, nitidez_sw: 0, vinheta: 0 },
+    estudio_pro: { ativo: true, auto_exposicao: false, exposicao: -6, ganho: 26, brilho: 0, contraste: 36, saturacao: 34, gamma: 122, nitidez_hw: 4, auto_wb: true, temperatura_wb: 4600, backlight: 0, curva_s: 38, protecao_branco: 62, sombras: 18, temperatura_cor: 8, vibracao: 14, nitidez_sw: 30, vinheta: 18, modo_visao: 'normal', intensidade_visao: 0, reducao_ruido: 0 },
+    visao_noturna: { ativo: true, auto_exposicao: false, exposicao: -3, ganho: 85, brilho: 6, contraste: 36, saturacao: 34, gamma: 185, nitidez_hw: 3, auto_wb: true, temperatura_wb: 4800, backlight: 1, curva_s: 14, protecao_branco: 48, sombras: 45, temperatura_cor: 0, vibracao: 8, nitidez_sw: 20, vinheta: 8, modo_visao: 'noturno_cor', intensidade_visao: 78, reducao_ruido: 68 },
+    noturno_nvg: { ativo: true, auto_exposicao: false, exposicao: -3, ganho: 90, brilho: 8, contraste: 38, saturacao: 30, gamma: 190, nitidez_hw: 3, auto_wb: true, temperatura_wb: 4800, backlight: 1, curva_s: 18, protecao_branco: 40, sombras: 48, temperatura_cor: 0, vibracao: 0, nitidez_sw: 26, vinheta: 24, modo_visao: 'noturno_nvg', intensidade_visao: 85, reducao_ruido: 72 },
+    termico_sim: { ativo: true, auto_exposicao: false, exposicao: -5, ganho: 44, brilho: 0, contraste: 38, saturacao: 36, gamma: 135, nitidez_hw: 2, auto_wb: true, temperatura_wb: 4800, backlight: 0, curva_s: 0, protecao_branco: 0, sombras: 0, temperatura_cor: 0, vibracao: 0, nitidez_sw: 0, vinheta: 12, modo_visao: 'termico', intensidade_visao: 76, reducao_ruido: 58 },
+    cinema_quente: { ativo: true, auto_exposicao: false, exposicao: -6, ganho: 22, brilho: -2, contraste: 40, saturacao: 32, gamma: 114, nitidez_hw: 4, auto_wb: true, temperatura_wb: 4200, backlight: 0, curva_s: 52, protecao_branco: 68, sombras: 12, temperatura_cor: 20, vibracao: 10, nitidez_sw: 26, vinheta: 28, modo_visao: 'normal', intensidade_visao: 0, reducao_ruido: 0 },
+    baixa_luz: { ativo: true, auto_exposicao: false, exposicao: -6, ganho: 48, brilho: 2, contraste: 34, saturacao: 30, gamma: 162, nitidez_hw: 3, auto_wb: true, temperatura_wb: 4800, backlight: 0, curva_s: 24, protecao_branco: 74, sombras: 34, temperatura_cor: 4, vibracao: 10, nitidez_sw: 18, vinheta: 10, modo_visao: 'normal', intensidade_visao: 0, reducao_ruido: 0 },
+    natural: { ativo: true, auto_exposicao: true, exposicao: -5, ganho: 0, brilho: -6, contraste: 34, saturacao: 32, gamma: 102, nitidez_hw: 3, auto_wb: true, temperatura_wb: 5000, backlight: 1, curva_s: 14, protecao_branco: 30, sombras: 8, temperatura_cor: 2, vibracao: 6, nitidez_sw: 14, vinheta: 0, modo_visao: 'normal', intensidade_visao: 0, reducao_ruido: 0 },
+    cru: { ativo: false, auto_exposicao: true, exposicao: -5, ganho: 0, brilho: 0, contraste: 34, saturacao: 40, gamma: 105, nitidez_hw: 2, auto_wb: true, temperatura_wb: 5000, backlight: 0, curva_s: 0, protecao_branco: 0, sombras: 0, temperatura_cor: 0, vibracao: 0, nitidez_sw: 0, vinheta: 0, modo_visao: 'normal', intensidade_visao: 0, reducao_ruido: 0 },
   };
 
   const SLIDERS_UVC = [
@@ -38,6 +44,8 @@
     { k: 'vibracao', nome: 'Vibração de Cores', min: -40, max: 50, sufixo: '' },
     { k: 'nitidez_sw', nome: 'Nitidez Estúdio', min: 0, max: 100, sufixo: '%' },
     { k: 'vinheta', nome: 'Vinheta de Lente', min: 0, max: 60, sufixo: '%' },
+    { k: 'intensidade_visao', nome: 'Ganho Visão Noturna / Térmico', min: 0, max: 100, sufixo: '%' },
+    { k: 'reducao_ruido', nome: 'Redução Temporal de Ruído', min: 0, max: 100, sufixo: '%' },
   ];
 
   window.GPCMod.criarWebcamEstudio = function (ctx) {
@@ -137,6 +145,16 @@
         </div>
 
         <div class="cam-est-barra-comp">
+          <span class="suave peq">Visão Noturna &amp; Térmico</span>
+          <div class="segmentos" role="group" aria-label="Modo de visão computacional">
+            <button type="button" class="bt ${(cfg.modo_visao || 'normal') === 'normal' ? 'ativo' : ''}" data-est-visao="normal"><b>Normal</b></button>
+            <button type="button" class="bt ${cfg.modo_visao === 'noturno_cor' ? 'ativo' : ''}" data-est-visao="noturno_cor" data-dica="Visão noturna real: exposição longa UVC + CLAHE + limpeza temporal de ruído"><b>Noturno Cor</b></button>
+            <button type="button" class="bt ${cfg.modo_visao === 'noturno_nvg' ? 'ativo' : ''}" data-est-visao="noturno_nvg" data-dica="Visão noturna real com fósforo verde tático P43"><b>NVG Verde</b></button>
+            <button type="button" class="bt ${cfg.modo_visao === 'termico' ? 'ativo' : ''}" data-est-visao="termico" data-dica="Simulador visual FLIR Ironbow (webcam USB comum não lê calor real)"><b>Térmico Sim.</b></button>
+          </div>
+        </div>
+
+        <div class="cam-est-barra-comp">
           <span class="suave peq">Comparação ao vivo</span>
           <div class="segmentos" role="group" aria-label="Comparar antes e depois">
             <button type="button" class="bt ${cfg.comparacao === 'depois' ? 'ativo' : ''}" data-est-comp="depois"><b>Depois</b></button>
@@ -217,6 +235,11 @@
 
       card.querySelectorAll('[data-est-comp]').forEach(b => {
         b.classList.toggle('ativo', cfg.comparacao === b.dataset.estComp);
+      });
+
+      const mvAtual = cfg.modo_visao || 'normal';
+      card.querySelectorAll('[data-est-visao]').forEach(b => {
+        b.classList.toggle('ativo', mvAtual === b.dataset.estVisao);
       });
 
       card.querySelectorAll('[data-est-check]').forEach(chk => {
@@ -327,6 +350,25 @@
           const patch = { comparacao: modo };
           if (!cfg.ativo && modo !== 'antes') patch.ativo = true;
           enviarPatchImediato(patch);
+        });
+      });
+
+      card.querySelectorAll('[data-est-visao]').forEach(b => {
+        b.addEventListener('click', () => {
+          const mv = b.dataset.estVisao;
+          const mapaPreset = { noturno_cor: 'visao_noturna', noturno_nvg: 'noturno_nvg', termico: 'termico_sim' };
+          const pid = mapaPreset[mv];
+          if (pid && PRESET_VALS[pid]) {
+            Object.assign(cfg, PRESET_VALS[pid], { preset: pid });
+            enviarPatchImediato(
+              { preset: pid, aplicar_preset: true, ativo: true },
+              mv === 'termico'
+                ? 'Modo Térmico (simulação visual FLIR Ironbow) ativado'
+                : 'Visão Noturna Real ativada no backend (UVC + CLAHE + Denoise)'
+            );
+          } else {
+            enviarPatchImediato({ modo_visao: 'normal', ativo: true }, 'Modo de visão normal restaurado');
+          }
         });
       });
 

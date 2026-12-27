@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.24.4';
+  const VERSAO = '2.24.5';
 
   /* Contexto compartilhado pelos módulos extraídos em painel_*.js (getters preservam estado vivo) */
   let _ctxModCache = null;
