@@ -502,12 +502,12 @@
               <input type="range" id="gst-sl-vol" min="0.5" max="2.0" step="0.1" value="${sensVol}" aria-label="Sensibilidade de Volume e Scroll">
             </div>
             <div class="col u-g4">
-              <div class="linha sep peq"><span>Velocidade do cursor no ar</span><b id="gst-val-air-sens">${Number(cfg.air_mouse_sensibilidade || 1).toFixed(1).replace('.', ',')}×</b></div>
-              <input type="range" id="gst-sl-air-sens" min="0.65" max="1.45" step="0.05" value="${Number(cfg.air_mouse_sensibilidade || 1)}" aria-label="Velocidade do cursor no ar">
+              <div class="linha sep peq"><span>Velocidade do cursor no ar</span><b id="gst-val-air-sens">${Number(cfg.air_mouse_sensibilidade || 0.75).toFixed(2).replace('.', ',')}×</b></div>
+              <input type="range" id="gst-sl-air-sens" min="0.25" max="1.50" step="0.05" value="${Number(cfg.air_mouse_sensibilidade || 0.75)}" aria-label="Velocidade do cursor no ar">
             </div>
             <div class="col u-g4">
-              <div class="linha sep peq"><span>Estabilidade do cursor</span><b id="gst-val-air-smooth">${Math.round(Number(cfg.air_mouse_suavidade ?? 0.72) * 100)}%</b></div>
-              <input type="range" id="gst-sl-air-smooth" min="0.2" max="0.95" step="0.05" value="${Number(cfg.air_mouse_suavidade ?? 0.72)}" aria-label="Estabilidade do cursor">
+              <div class="linha sep peq"><span>Estabilidade do cursor</span><b id="gst-val-air-smooth">${Math.round(Number(cfg.air_mouse_suavidade ?? 0.78) * 100)}%</b></div>
+              <input type="range" id="gst-sl-air-smooth" min="0.2" max="0.95" step="0.05" value="${Number(cfg.air_mouse_suavidade ?? 0.78)}" aria-label="Estabilidade do cursor">
             </div>
           </div>
 
@@ -631,7 +631,7 @@
         const v = Number(slAirSens.value);
         cfg.air_mouse_sensibilidade = v;
         const lbl = raizF.querySelector('#gst-val-air-sens');
-        if (lbl) lbl.textContent = `${v.toFixed(1).replace('.', ',')}×`;
+        if (lbl) lbl.textContent = `${v.toFixed(2).replace('.', ',')}×`;
         salvarParcial({ air_mouse_sensibilidade: v });
       });
       const slAirSmooth = raizF.querySelector('#gst-sl-air-smooth');
