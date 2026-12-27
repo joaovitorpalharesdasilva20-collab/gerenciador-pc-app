@@ -23,6 +23,11 @@
     provedor: null,
     provedorStream: null,
     usarProvedorNuvem: true,
+    micGanhoDb: 6,
+    definirGanhoDb(db) {
+      const n = Number(db);
+      this.micGanhoDb = isFinite(n) ? Math.max(0, Math.min(18, Math.round(n))) : 6;
+    },
     _cache: new Map(),
     _el: null,
     _playCtx: null,
@@ -688,21 +693,16 @@
         }
 
         const pedacos = [];
-        let mediaRecorder;
-        try {
-          mediaRecorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-        } catch (_) {
-          mediaRecorder = new MediaRecorder(stream);
-        }
-        this._mediaRec = mediaRecorder;
-
         let falouAlgo = false;
         let inicioMs = Date.now();
         let inicioFalaMs = 0;
         let ultimoSomMs = Date.now();
         let actx = null;
         let actxReutilizado = false;
-        let srcNode = null;
+        let nosAudio = [];
+        let streamGravacao = stream;
+        let an = null;
+
         try {
           const AC = window.AudioContext || window.webkitAudioContext;
           if (AC) {
@@ -715,44 +715,111 @@
               if (reutilizado) { this._sessaoCtx = actx; actxReutilizado = true; }
             }
             this._vadCtx = actxReutilizado ? null : actx;
-            srcNode = actx.createMediaStreamSource(stream);
-            const an = actx.createAnalyser();
+            const srcNode = actx.createMediaStreamSource(stream);
+            nosAudio.push(srcNode);
+
+            // Cadeia vocal de estúdio: Passa-alta 85Hz -> Ganho digital (+dB) -> Compressor anti-clipping -> Analyser + MediaRecorder
+            let cauda = srcNode;
+            if (typeof actx.createBiquadFilter === 'function') {
+              const hp = actx.createBiquadFilter();
+              hp.type = 'highpass';
+              hp.frequency.value = 85;
+              cauda.connect(hp);
+              cauda = hp;
+              nosAudio.push(hp);
+            }
+            if (typeof actx.createGain === 'function') {
+              const g = actx.createGain();
+              const db = Math.max(0, Math.min(18, Number(this.micGanhoDb) || 0));
+              g.gain.value = Math.pow(10, db / 20);
+              cauda.connect(g);
+              cauda = g;
+              nosAudio.push(g);
+            }
+            if (typeof actx.createDynamicsCompressor === 'function') {
+              const comp = actx.createDynamicsCompressor();
+              comp.threshold.value = -18;
+              comp.knee.value = 12;
+              comp.ratio.value = 4;
+              comp.attack.value = 0.005;
+              comp.release.value = 0.12;
+              cauda.connect(comp);
+              cauda = comp;
+              nosAudio.push(comp);
+            }
+            an = actx.createAnalyser();
             an.fftSize = 256;
-            srcNode.connect(an);
-            const buf = new Uint8Array(an.fftSize);
-            this._vadTimer = setInterval(() => {
-              if (mediaRecorder.state !== 'recording') return;
-              an.getByteTimeDomainData(buf);
-              let s = 0;
-              for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; s += v * v; }
-              const rms = Math.sqrt(s / buf.length);
-              if (window.GPCNexus && window.GPCNexus.definirNivelAudio) {
-                window.GPCNexus.definirNivelAudio(Math.min(1, rms * 5.8), 'mic');
+            cauda.connect(an);
+            nosAudio.push(an);
+
+            if (typeof actx.createMediaStreamDestination === 'function') {
+              const dest = actx.createMediaStreamDestination();
+              cauda.connect(dest);
+              nosAudio.push(dest);
+              if (dest.stream && dest.stream.getAudioTracks().length) {
+                streamGravacao = dest.stream;
               }
-              const agora = Date.now();
-              if (rms > 0.010) {
-                if (!falouAlgo) {
-                  inicioFalaMs = agora;
-                  aoStatus && aoStatus('Captando fala…');
-                }
-                falouAlgo = true;
-                ultimoSomMs = agora;
-              }
-              const decorrido = agora - inicioMs;
-              const silencio = agora - ultimoSomMs;
-              const tempoFalado = inicioFalaMs ? (ultimoSomMs - inicioFalaMs) : 0;
-              // VAD adaptativo sensível (0.010): 620ms em comandos curtos (<2,2s); 900ms em raciocínios longos (até 16s) sem cortar finais de palavras!
-              const silAlvo = tempoFalado >= 2200 ? 900 : 620;
-              if ((falouAlgo && decorrido >= 600 && silencio >= silAlvo) || (!falouAlgo && decorrido >= 4500) || decorrido >= 16000) {
-                if (mediaRecorder.state === 'recording') mediaRecorder.stop();
-              }
-            }, 50);
+            }
           }
         } catch (_) { }
 
+        let mediaRecorder;
+        try {
+          mediaRecorder = new MediaRecorder(streamGravacao, mimeType ? { mimeType } : undefined);
+        } catch (_) {
+          mediaRecorder = new MediaRecorder(streamGravacao);
+        }
+        this._mediaRec = mediaRecorder;
+
+        if (an) {
+          const buf = new Uint8Array(an.fftSize);
+          let pisoRuido = 0;
+          let amostrasPiso = 0;
+          this._vadTimer = setInterval(() => {
+            if (mediaRecorder.state !== 'recording') return;
+            an.getByteTimeDomainData(buf);
+            let s = 0;
+            for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; s += v * v; }
+            const rms = Math.sqrt(s / buf.length);
+            const agora = Date.now();
+            const decorrido = agora - inicioMs;
+
+            // Calibração rápida do piso de ruído nos primeiros 200ms para trabalhar com ganho alto em dB sem travar
+            if (amostrasPiso < 4 && decorrido < 220) {
+              pisoRuido = amostrasPiso === 0 ? rms : (pisoRuido * 0.6 + rms * 0.4);
+              amostrasPiso++;
+            }
+            const limiar = Math.max(0.012, Math.min(0.18, pisoRuido * 1.72));
+            const ehVoz = rms > limiar;
+            if (!ehVoz && !falouAlgo) {
+              pisoRuido = pisoRuido * 0.88 + rms * 0.12;
+            }
+            if (window.GPCNexus && window.GPCNexus.definirNivelAudio) {
+              const normViz = Math.max(0, (rms - pisoRuido * 0.85) * 6.2);
+              window.GPCNexus.definirNivelAudio(Math.min(1, normViz), 'mic');
+            }
+            if (ehVoz) {
+              if (!falouAlgo) {
+                inicioFalaMs = agora;
+                aoStatus && aoStatus('Captando fala…');
+              }
+              falouAlgo = true;
+              ultimoSomMs = agora;
+            }
+            const silencio = agora - ultimoSomMs;
+            const tempoFalado = inicioFalaMs ? (ultimoSomMs - inicioFalaMs) : 0;
+            // VAD adaptativo com ganho em dB: 620ms em comandos curtos (<2,2s); 900ms em raciocínios longos (até 16s)!
+            const silAlvo = tempoFalado >= 2200 ? 900 : 620;
+            if ((falouAlgo && decorrido >= 600 && silencio >= silAlvo) || (!falouAlgo && decorrido >= 4500) || decorrido >= 16000) {
+              if (mediaRecorder.state === 'recording') mediaRecorder.stop();
+            }
+          }, 50);
+        }
+
         const limparRec = () => {
           try { if (this._vadTimer) clearInterval(this._vadTimer); } catch (_) { }
-          try { if (srcNode) srcNode.disconnect(); } catch (_) { }
+          nosAudio.forEach(n => { try { n && typeof n.disconnect === 'function' && n.disconnect(); } catch (_) { } });
+          nosAudio = [];
           if (!actxReutilizado) {
             try { if (actx) actx.close(); } catch (_) { }
           }

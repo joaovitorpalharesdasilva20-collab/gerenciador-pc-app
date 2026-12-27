@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.24.1';
+  const VERSAO = '2.24.2';
 
   /* Contexto compartilhado pelos módulos extraídos em painel_*.js (getters preservam estado vivo) */
   let _ctxModCache = null;
@@ -52,16 +52,17 @@
   }
   const garantirCapitulosAjuda = () => (window.GPC_CAPITULOS && window.GPC_CAPITULOS.length) ? Promise.resolve() : carregarScript('video/capitulos.js');
   const garantirFinancas = () => window.GPCFinancas ? Promise.resolve() : carregarScript('financas.js?v=8');
-  const garantirNexus = () => window.GPCNexus ? Promise.resolve() : carregarScript('nexus.js?v=5');
+  const garantirNexus = () => window.GPCNexus ? Promise.resolve() : carregarScript('nexus.js?v=6');
   window.GPC_GARANTIR_3D = garantirHardware3D;
 
   /* ------------------------------------------------------------------ armazenamento local */
   const ler = (k, padrao) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; } };
   const gravar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
-  const prefs = Object.assign({ voz: true, verTela: false, internet: true, vozNome: '', falarRespostas: true, falarSempre: true, vozPremium: true, aprender: true, travaTempo: 1, travaAcoes: true, confirmacaoDupla: false }, ler('gpc_prefs', {}));
+  const prefs = Object.assign({ voz: true, verTela: false, internet: true, vozNome: '', falarRespostas: true, falarSempre: true, vozPremium: true, micGanhoDb: 6, aprender: true, travaTempo: 1, travaAcoes: true, confirmacaoDupla: false }, ler('gpc_prefs', {}));
   const salvarPrefs = () => gravar('gpc_prefs', prefs);
   if (!prefs.v13) { prefs.internet = true; prefs.v13 = true; salvarPrefs(); }  // 1.3: o assistente pesquisa na internet quando precisar
   if (!prefs.v24Voz) { prefs.vozPremium = true; prefs.v24Voz = true; salvarPrefs(); }  // 2.24: voz padrão via Google AI Studio API
+  if (window.Voz && typeof window.Voz.definirGanhoDb === 'function') window.Voz.definirGanhoDb(prefs.micGanhoDb);
   let par = null;   // carregados em iniciar() (podem estar criptografados pela trava)
   let chat = [];
   let infoPC = ler('gpc_info', null);
@@ -1521,6 +1522,7 @@
   const apiNexus = () => ({
     folha, irPara, paginaAtual: () => pagina, energia, confirmar, aviso, erro,
     definirVozPremium: (ativo, nome) => { prefs.vozPremium = !!ativo; if (nome !== undefined) prefs.vozPremiumNome = nome; prefs.v24Voz = true; salvarPrefs(); },
+    definirGanhoMicDb: db => { const n = Math.max(0, Math.min(18, Math.round(Number(db) || 0))); prefs.micGanhoDb = n; salvarPrefs(); if (window.Voz && typeof window.Voz.definirGanhoDb === 'function') window.Voz.definirGanhoDb(n); },
   });
   function definirEstadoNexus(est) {
     const e = est || 'ocioso';

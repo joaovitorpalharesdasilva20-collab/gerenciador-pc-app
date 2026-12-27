@@ -932,6 +932,8 @@
             <div class="linha sep gpc-m-b3adbc"><span class="linha">${I('microfone', 'p')}Escuta contínua "Nexus" no PC</span><button type="button" class="chave ${cfg.mic_ativo ? 'on' : ''}" data-nx-cfg="mic_ativo" role="switch" aria-checked="${cfg.mic_ativo}" aria-label="Escuta contínua Nexus no PC"></button></div>
             <div class="linha sep gpc-m-b3adbc"><span class="linha">${I('tela', 'p')}Mini esfera flutuante no Windows</span><button type="button" class="chave ${cfg.hud_visivel ? 'on' : ''}" data-nx-cfg="hud_visivel" role="switch" aria-checked="${cfg.hud_visivel}" aria-label="Mini esfera flutuante no Windows"></button></div>
             <div class="linha sep gpc-m-b3adbc"><span class="linha">${I('seguranca', 'p')}Face ID vocal em ações sensíveis</span><button type="button" class="chave ${cfg.biometria_sensivel ? 'on' : ''}" data-nx-cfg="biometria_sensivel" role="switch" aria-checked="${cfg.biometria_sensivel}" aria-label="Face ID vocal em ações sensíveis"></button></div>
+            <label class="faixa-linha"><span class="linha">${I('microfone', 'p')}Sensibilidade do microfone (ganho)<b data-nx-ganho-v>+${Math.round(Number(cfg.mic_ganho_db != null ? cfg.mic_ganho_db : 6))} dB</b></span>
+              <input type="range" data-nx-ganho min="0" max="18" step="1" value="${Math.round(Number(cfg.mic_ganho_db != null ? cfg.mic_ganho_db : 6))}" aria-label="Sensibilidade do microfone em decibéis"></label>
 
             <h4 class="sub">${I('voz_premium', 'p')}Voz Google AI Studio (Streaming)</h4>
             <div class="segmentos gpc-m-05b38d">
@@ -1023,6 +1025,22 @@
             desenharModal();
           } catch (e) { api.erro(e); }
         }));
+        const rngGanho = raiz.querySelector('input[data-nx-ganho]');
+        if (rngGanho) {
+          let tmrGanho = null;
+          rngGanho.addEventListener('input', () => {
+            const db = Math.max(0, Math.min(18, Math.round(Number(rngGanho.value) || 0)));
+            const lbl = raiz.querySelector('[data-nx-ganho-v]');
+            if (lbl) lbl.textContent = '+' + db + ' dB';
+            if (state.status && state.status.config) state.status.config.mic_ganho_db = db;
+            if (window.Voz && typeof window.Voz.definirGanhoDb === 'function') window.Voz.definirGanhoDb(db);
+            if (api && typeof api.definirGanhoMicDb === 'function') api.definirGanhoMicDb(db);
+            clearTimeout(tmrGanho);
+            tmrGanho = setTimeout(() => {
+              pedir(cx, 'nexus_config', { mic_ganho_db: db }).catch(() => { });
+            }, 300);
+          });
+        }
         raiz.querySelectorAll('[data-nx-voz]').forEach(b => b.addEventListener('click', async () => {
           const v = b.dataset.nxVoz;
           const mapaGem = { gemini_charon: 'Charon', gemini_orus: 'Orus', gemini_fenrir: 'Fenrir', gemini_puck: 'Puck', gemini_kore: 'Kore' };
