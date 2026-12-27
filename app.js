@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const I = window.icone;
-  const VERSAO = '2.23.1';
+  const VERSAO = '2.24.0';
 
   /* Contexto compartilhado pelos módulos extraídos em painel_*.js (getters preservam estado vivo) */
   let _ctxModCache = null;
@@ -52,15 +52,16 @@
   }
   const garantirCapitulosAjuda = () => (window.GPC_CAPITULOS && window.GPC_CAPITULOS.length) ? Promise.resolve() : carregarScript('video/capitulos.js');
   const garantirFinancas = () => window.GPCFinancas ? Promise.resolve() : carregarScript('financas.js?v=8');
-  const garantirNexus = () => window.GPCNexus ? Promise.resolve() : carregarScript('nexus.js?v=4');
+  const garantirNexus = () => window.GPCNexus ? Promise.resolve() : carregarScript('nexus.js?v=5');
   window.GPC_GARANTIR_3D = garantirHardware3D;
 
   /* ------------------------------------------------------------------ armazenamento local */
   const ler = (k, padrao) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; } };
   const gravar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
-  const prefs = Object.assign({ voz: true, verTela: false, internet: true, vozNome: '', falarRespostas: true, falarSempre: true, vozPremium: false, aprender: true, travaTempo: 1, travaAcoes: true, confirmacaoDupla: false }, ler('gpc_prefs', {}));
+  const prefs = Object.assign({ voz: true, verTela: false, internet: true, vozNome: '', falarRespostas: true, falarSempre: true, vozPremium: true, aprender: true, travaTempo: 1, travaAcoes: true, confirmacaoDupla: false }, ler('gpc_prefs', {}));
   const salvarPrefs = () => gravar('gpc_prefs', prefs);
   if (!prefs.v13) { prefs.internet = true; prefs.v13 = true; salvarPrefs(); }  // 1.3: o assistente pesquisa na internet quando precisar
+  if (!prefs.v24Voz) { prefs.vozPremium = true; prefs.v24Voz = true; salvarPrefs(); }  // 2.24: voz padrão via Google AI Studio API
   let par = null;   // carregados em iniciar() (podem estar criptografados pela trava)
   let chat = [];
   let infoPC = ler('gpc_info', null);
@@ -1517,7 +1518,10 @@
   function falarSe(texto) { if (ultimaFoiVoz && prefs.voz && prefs.falarRespostas) Voz.falar(texto); }
 
   /* ------------------------------------------------------------------ ponte NEXUS (voz R$ 0 + esfera neural 3D + memória de botões) */
-  const apiNexus = () => ({ folha, irPara, paginaAtual: () => pagina, energia, confirmar, aviso, erro });
+  const apiNexus = () => ({
+    folha, irPara, paginaAtual: () => pagina, energia, confirmar, aviso, erro,
+    definirVozPremium: (ativo, nome) => { prefs.vozPremium = !!ativo; if (nome !== undefined) prefs.vozPremiumNome = nome; prefs.v24Voz = true; salvarPrefs(); },
+  });
   function definirEstadoNexus(est) {
     const e = est || 'ocioso';
     const stHud = document.getElementById('nx-hud-estado');
@@ -1793,7 +1797,7 @@
     try {
       const msgs = chat.slice(-20).map(m => ({ papel: m.papel, texto: m.texto }));
       const vaiFalar = prefs.voz && (porVoz ? prefs.falarRespostas : prefs.falarSempre);
-      const usarFilaStream = !porVoz && vaiFalar && !prefs.vozPremium && Voz.suportaFalar && typeof Voz.iniciarFilaFala === 'function';
+      const usarFilaStream = !porVoz && vaiFalar && (Voz.suportaFalar || !!prefs.vozPremium) && typeof Voz.iniciarFilaFala === 'function';
       let bufFala = '';
       if (usarFilaStream) {
         Voz.iniciarFilaFala(() => { if (!conversaAtiva && !pensando) definirEstadoNexus('ocioso'); });
@@ -1813,7 +1817,7 @@
       }) : null;
       const payload = {
         mensagens: msgs, voz: false, ver_tela: prefs.verTela, internet: prefs.internet,
-        aprender: prefs.aprender, voz_premium: !!(vaiFalar && prefs.vozPremium),
+        aprender: prefs.aprender, voz_premium: !!(vaiFalar && prefs.vozPremium && !usarFilaStream),
         confirmar_acoes: !!prefs.travaAcoes,
       };
       let r = await pedirAssistenteSSE(payload, aoDelta);
@@ -4405,12 +4409,12 @@
       }, 'larga');
   }
 
-  /* ------------------------------------------------------------------ voz do assistente (<50ms nativa neural; nuvem só se vozPremium=true) */
+  /* ------------------------------------------------------------------ voz do assistente (Google AI Studio TTS streaming + fallback neural nativo) */
   Voz.usarProvedorNuvem = () => !!prefs.vozPremium;
   Voz.provedor = async texto => {
     if (!prefs.vozPremium || !cx || cx.demo || !cx.online || !pcLigado()) return null;
     try {
-      const r = await cx.pedir('voz_falar', { texto }, { tempo: 8000 });
+      const r = await cx.pedir('voz_falar', { texto }, { tempo: 12000 });
       return (r && r.mp3) || null;
     } catch (_) { return null; }
   };
@@ -4438,7 +4442,7 @@
     const lista = vozBusca ? (vozBusca.erro ? `<div class="alerta">${I('alerta')}<div>${esc(vozBusca.erro)}</div></div>`
       : (vozBusca.minhas || []).concat(vozBusca.biblioteca || []).map(resultado).join('') || vazio('voz_premium', 'Nenhuma voz encontrada')) : '';
     folha(`<div class="linha sep u-mb6"><span class="linha"><span class="titulo-folha">${I('voz_premium', 'g')}</span><h3>Voz do assistente</h3></span>${btn('confirmar', 'Pronto', 'r cheio', 'data-folha="ok"')}</div>
-      <div class="segmentos gpc-u-e038d2">${btn('celular', 'Voz do aparelho (grátis)', usar ? '' : 'ativo', 'data-voz-modo="0"')}${btn('voz_premium', 'Voz realista do ElevenLabs', usar ? 'ativo' : '', 'data-voz-modo="1"')}</div>
+      <div class="segmentos gpc-u-e038d2">${btn('celular', 'Voz do aparelho (grátis)', usar ? '' : 'ativo', 'data-voz-modo="0"')}${btn('voz_premium', 'Voz Google AI Studio / Nuvem', usar ? 'ativo' : '', 'data-voz-modo="1"')}</div>
       ${!pcLigado() || (cx && cx.demo) ? `<div class="alerta">${I('info')}<div>Ligue o PC para configurar: a chave do ElevenLabs fica guardada só nele.</div></div>` : `
       <div class="linha peq ${vozPronta ? '' : 'suave'} u-mb8">${I(vozPronta ? 'ok' : 'info', 'p')}${vozPronta ? 'Voz pronta: <b class="gpc-u-641307">' + esc(v.nome || v.voz_edge || v.voice_id || v.motor) + '</b>' + (v.motor ? ` <span class="suave">(${esc(v.motor)})</span>` : '') : 'Siga os 3 passos abaixo.'}</div>
       <h4 class="sub">${I('pin', 'p')}1. Chave da API</h4>

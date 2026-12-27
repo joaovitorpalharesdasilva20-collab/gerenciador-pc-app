@@ -898,7 +898,7 @@
 
     const desenharModal = () => {
       const st = state.status;
-      const cfg = (st && st.config) || { mic_ativo: true, voz_motor: 'edge', voz_edge: 'pt-BR-AntonioNeural', hud_visivel: true, biometria_sensivel: true };
+      const cfg = (st && st.config) || { mic_ativo: true, voz_motor: 'gemini', voz_gemini: 'Charon', voz_edge: 'pt-BR-AntonioNeural', hud_visivel: true, biometria_sensivel: true };
       const bio = (st && st.biometria) || { cadastrada: false, amostras: 0, recomendado: 3 };
       const online = !!(st && st.ativo);
       const segAba = [
@@ -911,7 +911,10 @@
       if (!online) {
         corpo = `<div class="alerta">${I('info')}<div>O Helper Desktop NEXUS inicia automaticamente com o PC. Verifique se o PC está ligado.</div></div>`;
       } else if (state.abaModal === 'voz') {
-        const motorSel = cfg.voz_motor === 'piper' ? 'piper' : (cfg.voz_edge === 'pt-BR-FabioNeural' ? 'edge_fabio' : (cfg.voz_motor === 'navegador' ? 'navegador' : 'edge_antonio'));
+        const vozGemAtual = String(cfg.voz_gemini || 'Charon');
+        const motorSel = cfg.voz_motor === 'gemini'
+          ? ('gemini_' + vozGemAtual.toLowerCase())
+          : (cfg.voz_motor === 'piper' ? 'piper' : (cfg.voz_edge === 'pt-BR-FabioNeural' ? 'edge_fabio' : (cfg.voz_motor === 'navegador' ? 'navegador' : 'edge_antonio')));
         corpo = `
           <div class="col gpc-m-1e6890">
             <div class="nx-central-topo">
@@ -919,7 +922,7 @@
               <div class="col gpc-m-2192d6">
                 <div class="linha gpc-m-076239">
                   <b class="gpc-m-adaa8d">NEXUS Ativo</b>
-                  <span class="fin-tag ok">R$ 0 · Grátis</span>
+                  <span class="fin-tag ok">${cfg.voz_motor === 'gemini' ? 'Google AI Studio TTS' : 'Voz Local / Grátis'}</span>
                   ${st.vosk_pronto ? '<span class="fin-tag">Vosk PT-BR Offline</span>' : ''}
                 </div>
                 <span class="suave peq">Diga <b>"Nexus"</b> perto do PC, use <b>Ctrl+Shift+Espaço</b> ou toque na esfera no celular.</span>
@@ -930,7 +933,14 @@
             <div class="linha sep gpc-m-b3adbc"><span class="linha">${I('tela', 'p')}Mini esfera flutuante no Windows</span><button type="button" class="chave ${cfg.hud_visivel ? 'on' : ''}" data-nx-cfg="hud_visivel" role="switch" aria-checked="${cfg.hud_visivel}" aria-label="Mini esfera flutuante no Windows"></button></div>
             <div class="linha sep gpc-m-b3adbc"><span class="linha">${I('seguranca', 'p')}Face ID vocal em ações sensíveis</span><button type="button" class="chave ${cfg.biometria_sensivel ? 'on' : ''}" data-nx-cfg="biometria_sensivel" role="switch" aria-checked="${cfg.biometria_sensivel}" aria-label="Face ID vocal em ações sensíveis"></button></div>
 
-            <h4 class="sub">${I('voz_premium', 'p')}Voz gratuita do NEXUS (R$ 0)</h4>
+            <h4 class="sub">${I('voz_premium', 'p')}Voz Google AI Studio (Streaming)</h4>
+            <div class="segmentos gpc-m-05b38d">
+              <button type="button" class="bt p ${motorSel === 'gemini_charon' ? 'ativo' : ''}" data-nx-voz="gemini_charon">Charon</button>
+              <button type="button" class="bt p ${motorSel === 'gemini_orus' ? 'ativo' : ''}" data-nx-voz="gemini_orus">Orus</button>
+              <button type="button" class="bt p ${motorSel === 'gemini_fenrir' ? 'ativo' : ''}" data-nx-voz="gemini_fenrir">Fenrir</button>
+              <button type="button" class="bt p ${motorSel === 'gemini_puck' ? 'ativo' : ''}" data-nx-voz="gemini_puck">Puck</button>
+              <button type="button" class="bt p ${motorSel === 'gemini_kore' ? 'ativo' : ''}" data-nx-voz="gemini_kore">Kore</button>
+            </div>
             <div class="segmentos gpc-m-05b38d">
               <button type="button" class="bt p ${motorSel === 'edge_antonio' ? 'ativo' : ''}" data-nx-voz="edge_antonio">Antonio</button>
               <button type="button" class="bt p ${motorSel === 'edge_fabio' ? 'ativo' : ''}" data-nx-voz="edge_fabio">Fabio</button>
@@ -1015,14 +1025,27 @@
         }));
         raiz.querySelectorAll('[data-nx-voz]').forEach(b => b.addEventListener('click', async () => {
           const v = b.dataset.nxVoz;
-          const payload = v === 'piper' ? { voz_motor: 'piper' }
+          const mapaGem = { gemini_charon: 'Charon', gemini_orus: 'Orus', gemini_fenrir: 'Fenrir', gemini_puck: 'Puck', gemini_kore: 'Kore' };
+          const payload = mapaGem[v] ? { voz_motor: 'gemini', voz_gemini: mapaGem[v], modelo_gemini: 'gemini-3.8-flash-lite-tts' }
+            : v === 'piper' ? { voz_motor: 'piper' }
             : v === 'navegador' ? { voz_motor: 'navegador' }
             : v === 'edge_fabio' ? { voz_motor: 'edge', voz_edge: 'pt-BR-FabioNeural' }
             : { voz_motor: 'edge', voz_edge: 'pt-BR-AntonioNeural' };
+          const payloadAgente = mapaGem[v] ? { motor: 'gemini', voz_gemini: mapaGem[v], modelo_gemini: 'gemini-3.8-flash-lite-tts', nome: 'Google AI Studio · ' + mapaGem[v] }
+            : v === 'piper' ? { motor: 'piper' }
+            : v === 'edge_fabio' ? { motor: 'edge', voz_edge: 'pt-BR-FabioNeural' }
+            : v === 'edge_antonio' ? { motor: 'edge', voz_edge: 'pt-BR-AntonioNeural' }
+            : null;
           try {
             const r = await pedir(cx, 'nexus_config', payload);
             if (r && r.config && state.status) state.status.config = r.config;
-            api.aviso('ok', 'Voz do NEXUS atualizada (R$ 0)');
+            if (payloadAgente && cx && typeof cx.pedir === 'function') {
+              await cx.pedir('voz_salvar', payloadAgente, { tempo: 8000 }).catch(() => { });
+            }
+            if (api && typeof api.definirVozPremium === 'function') {
+              api.definirVozPremium(v !== 'navegador', mapaGem[v] ? ('Google AI Studio · ' + mapaGem[v]) : v);
+            }
+            api.aviso('ok', mapaGem[v] ? ('Voz Google AI Studio (' + mapaGem[v] + ') ativada') : 'Voz do NEXUS atualizada');
             desenharModal();
           } catch (e) { api.erro(e); }
         }));
@@ -1037,12 +1060,20 @@
           const a = b.dataset.nxAcao;
           try {
             if (a === 'testar-voz') {
-              const r = await pedir(cx, 'nexus_falar', { texto: 'Olá! Eu sou o Nexus, seu assistente gratuito e integrado ao Gerenciador PC.' }, 20000);
-              if (r && r.mp3 && window.Voz) {
-                window.Voz.guardarAudio('nx_teste', r.mp3);
-                window.Voz.falar('nx_teste');
-              } else if (window.Voz) {
-                window.Voz.falarNavegador('Olá! Eu sou o Nexus.');
+              const fraseTeste = 'Olá! Eu sou o Nexus falando pela API de voz do Google AI Studio, pronto e muito mais rápido.';
+              const motorAtivo = (state.status && state.status.config && state.status.config.voz_motor) || 'gemini';
+              if (motorAtivo === 'navegador' && window.Voz) {
+                window.Voz.falarNavegador(fraseTeste);
+              } else {
+                const r = motorAtivo === 'gemini' && cx && typeof cx.pedir === 'function'
+                  ? await cx.pedir('voz_falar', { texto: fraseTeste }, { tempo: 18000 }).catch(() => null)
+                  : await pedir(cx, 'nexus_falar', { texto: fraseTeste }, 20000);
+                if (r && r.mp3 && window.Voz) {
+                  window.Voz.guardarAudio('nx_teste', r.mp3);
+                  window.Voz.falar('nx_teste');
+                } else if (window.Voz) {
+                  window.Voz.falarNavegador('Olá! Eu sou o Nexus.');
+                }
               }
             } else if (a === 'gravar-bio') {
               state.gravandoBio = true;
